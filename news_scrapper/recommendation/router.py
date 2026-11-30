@@ -12,6 +12,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 
 from core.settings import NEWS_RUNTIME_DIR
+from news_scrapper.newsroom_visibility import general_news_items
 from .identity import clear_viewer_cookie, resolve_viewer
 from .candidates import article_id, collect_candidates
 from .events import aggregate_quality_metrics
@@ -98,7 +99,7 @@ def _profile_and_articles(request: Request) -> tuple[str, list[dict]]:
             payload = json.load(handle)
     except (OSError, json.JSONDecodeError):
         return profile, []
-    articles = payload if isinstance(payload, list) else []
+    articles = general_news_items(payload) if isinstance(payload, list) else []
     if UNIFIED_CORPUS_ENABLED:
         visible = legacy.filter_viewer_hidden(articles, request, "default")
         visible = legacy.filter_viewer_hidden(visible, request, "broadcast")
@@ -708,7 +709,7 @@ def following_threads(request: Request, response: Response):
             *legacy.get_viewer_saved_items(request, "default"),
             *legacy.get_viewer_saved_items(request, "broadcast"),
         ]
-    threads = build_following_threads(saved, articles)
+    threads = build_following_threads(general_news_items(saved), articles)
     return {"status": "success", "threads": threads, "count": len(threads), "scope": "current_viewer_only"}
 
 
