@@ -61,6 +61,7 @@ from news_scrapper.runtime_safety import (
     sweep_orphan_runtime_files,
 )
 from news_scrapper.personalization import PersonalizationService
+from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.recommendation.identity import bind_viewer_request, set_viewer_cookie
 from news_scrapper.access_control import service as capability_service
 from news_scrapper.source_catalog import (
@@ -4874,7 +4875,7 @@ def get_briefing_meta(request: Request):
         return {
             "last_updated": datetime.datetime.fromtimestamp(os.path.getmtime(latest)).isoformat(),
             "filename": os.path.basename(latest),
-            "count": len(data),
+            "count": len(general_news_items(data)),
             "profile": public_profile_name(profile),
         }
     except Exception:
@@ -4893,7 +4894,7 @@ def get_latest_briefing(request: Request):
     if latest:
         try:
             with open(latest, "r", encoding="utf-8") as file_obj:
-                data = json.load(file_obj)
+                data = general_news_items(json.load(file_obj))
                 if data and len(data) > 0:
                     visible_data = apply_learned_regions(
                         filter_viewer_hidden(data, request, profile),
@@ -5453,7 +5454,7 @@ def search_archive(
         target_sites=target_sites,
         limit=None,
     )
-    visible_results = filter_viewer_hidden(result.get("results", []), request, profile)
+    visible_results = filter_viewer_hidden(general_news_items(result.get("results", [])), request, profile)
     if sort == "date_desc":
         visible_results.sort(key=lambda article: (
             str(article.get("archive_date") or article.get("date") or ""),
@@ -5574,8 +5575,8 @@ def archive_article(
         raise HTTPException(status_code=400, detail="Provide link, url, or title.")
     from news_scrapper.recommendation.router import _resolve_shared_article
     article = _resolve_shared_article(request, detail)
-    if article is None:
-        raise HTTPException(status_code=404, detail="This article is no longer available in the retained archive.")
+    if article is None or is_regional_newsroom_only(article):
+        raise HTTPException(status_code=404, detail="This article is not available in general archive search.")
     return {"status": "success", "article": article}
 
 
@@ -5638,7 +5639,7 @@ def get_history_by_range(request: Request, from_date: str, to_date: str, session
             if start_date <= file_date <= end_date:
                 with open(f, "r", encoding="utf-8") as file_obj:
                     data = json.load(file_obj)
-                    for item in data:
+                    for item in general_news_items(data):
                         item = apply_learned_region(item, profile)
                         title = item.get("title", "")
                         if title not in seen_titles:
@@ -5660,7 +5661,7 @@ def get_history_file(request: Request, filename: str):
     try:
         with open(file_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        return {"status": "success", "results": apply_learned_regions(data, profile), "profile": profile}
+        return {"status": "success", "results": apply_learned_regions(general_news_items(data), profile), "profile": profile}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -6634,7 +6635,7 @@ def clear_personal_url_briefings(request: Request, payload: dict = Body(default=
 @app.get("/viewer/saved")
 def get_personal_saved(request: Request):
     profile = get_profile_for_request(request)
-    items = get_viewer_saved_items(request, profile)
+    items = general_news_items(get_viewer_saved_items(request, profile))
     return {
         "status": "success",
         "items": apply_learned_regions(items, profile),
