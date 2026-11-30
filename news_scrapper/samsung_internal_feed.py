@@ -16,9 +16,10 @@ import threading
 from copy import deepcopy
 from pathlib import Path
 from typing import Iterable
+from news_scrapper.newsroom_visibility import is_regional_newsroom_only
 
 
-PROJECTION_CLASSIFIER_VERSION = "samsung-channels-v4-worldwide-official-sources"
+PROJECTION_CLASSIFIER_VERSION = "samsung-channels-v5-regional-exclusive"
 _PROJECTION_CACHE: dict[tuple, dict] = {}
 _PROJECTION_CACHE_LOCK = threading.Lock()
 
@@ -254,7 +255,11 @@ def build_samsung_internal_feed(
     sampark_records: list[dict] = []
 
     for record in records:
-        if is_sampark_source(record):
+        if is_regional_newsroom_only(record):
+            # The newly added regional editions are exclusive to Samsung Global.
+            record["samsung_internal_channel"] = "global"
+            global_records.append(record)
+        elif is_sampark_source(record):
             record["samsung_internal_channel"] = "sampark"
             sampark_records.append(record)
         elif is_samsung_local_source(record):
