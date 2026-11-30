@@ -255,17 +255,21 @@ def build_samsung_internal_feed(
     sampark_records: list[dict] = []
 
     for record in records:
-        if is_regional_newsroom_only(record):
-            # The newly added regional editions are exclusive to Samsung Global.
-            record["samsung_internal_channel"] = "global"
-            global_records.append(record)
-        elif is_sampark_source(record):
+        if is_sampark_source(record):
             record["samsung_internal_channel"] = "sampark"
             sampark_records.append(record)
         elif is_samsung_local_source(record):
+            # Preserve the existing India-only channel, including Bharat.
             record["samsung_internal_channel"] = "local"
             local_records.append(record)
-        elif is_samsung_global_source(record) and is_samsung_related(record):
+        elif (
+            (is_samsung_global_source(record) and is_samsung_related(record))
+            or (
+                is_regional_newsroom_only(record)
+                and _text(record.get("title"))
+                and not NON_ARTICLE_TITLE.fullmatch(_text(record.get("title")))
+            )
+        ):
             record["samsung_internal_channel"] = "global"
             global_records.append(record)
 
