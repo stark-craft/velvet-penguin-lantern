@@ -13,9 +13,9 @@ const CONTENT_LABELS = {
   story: 'Story', document_import: 'Document',
 };
 
-export const SAMSUNG_NEW_BADGE_WINDOW_MS = 48 * 60 * 60 * 1000;
+export const SAMSUNG_NEW_BADGE_WINDOW_MS = 5 * 24 * 60 * 60 * 1000;
 
-// Show NEW only for records actually published within the last 48 hours.
+// Show NEW only for records actually published within the last 5 days.
 // No marker for a draft, a feed item, a date-only value, or future timestamps.
 export function isRecentlyPublishedSamsungItem(item, nowMs = Date.now()) {
   if (!item?._isInternalPublished || !item?._publishedId) return false;
@@ -24,13 +24,7 @@ export function isRecentlyPublishedSamsungItem(item, nowMs = Date.now()) {
   const publishedAt = Date.parse(value);
   if (!Number.isFinite(publishedAt)) return false;
   const elapsed = nowMs - publishedAt;
-  // Documents: NEW tag lasts 5 days.
-  // All other published content: NEW tag lasts 48 hours.
-  const windowMs =
-    item.contentType === 'document_import'
-      ? 5 * 24 * 60 * 60 * 1000
-      : SAMSUNG_NEW_BADGE_WINDOW_MS;
-  return elapsed >= 0 && elapsed < windowMs;
+  return elapsed >= 0 && elapsed < SAMSUNG_NEW_BADGE_WINDOW_MS;
 }
 
 
