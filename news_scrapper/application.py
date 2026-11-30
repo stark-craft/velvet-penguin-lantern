@@ -7527,7 +7527,8 @@ async def crawl(
                                 elif streamed_count % 10 == 0:
                                     yield f"data: {json.dumps({'type': 'status', 'message': f'Live stream: {streamed_count} cards approved so far.'})}\n\n"
 
-                                yield sse_event("card", {"card": live_card})
+                                if not is_regional_newsroom_only(live_card):
+                                    yield sse_event("card", {"card": live_card})
                             else:
                                 live_dropped_count += 1
                                 print(
@@ -7646,7 +7647,8 @@ async def crawl(
                         )
                         event["profile"] = profile
                         event.update(apply_learned_region(event, profile))
-                        yield sse_event("card", {"card": event})
+                        if not is_regional_newsroom_only(event):
+                            yield sse_event("card", {"card": event})
                         streamed_count += 1
 
                     if streamed_count == 0:
@@ -7730,14 +7732,16 @@ async def crawl(
             with scheduler_lock:
                 active_jobs[job_id]["status"] = "complete"
 
-            if results and streamed_count == 0:
-                for item in results:
+            # Keep the complete manual archive, but serve only general news.
+            visible_results = general_news_items(results)
+            if visible_results and streamed_count == 0:
+                for item in visible_results:
                     yield sse_event("card", {"card": item})
 
             yield sse_event(
                 "data",
                 {
-                    "results": results,
+                    "results": visible_results,
                     "job_id": job_id,
                     "reclustered": True,
                     "profile": profile,
