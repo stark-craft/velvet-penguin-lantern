@@ -448,9 +448,24 @@ def parse_args():
 
 if __name__ == "__main__":
     args = parse_args()
-    train_model(
-        profile=args.profile,
-        training_file=args.training_file,
-        model_file=args.model_file,
-        offline=args.offline,
-    )
+    # A standalone maintenance command may only replace the canonical
+    # model when no backend owns the runtime. Backend-managed training
+    # passes a separate staging model and is promoted by the parent.
+    from news_scrapper.runtime_safety import SchedulerOwnership
+    target = Path(args.model_file) if args.model_file else PROFILE_CONFIGS[args.profile]["model_file"]
+    canonical = {Path(cfg["model_file"]).resolve() for cfg in PROFILE_CONFIGS.values()}
+    owner = SchedulerOwnership(NEWS_RUNTIME_DIR / "scheduler_owner.lock") if target.resolve() in canonical else None
+    if owner is not None and not owner.acquire():
+        print("ERROR: Stop the backend before standalone training of the live model.")
+        raise SystemExit(1)
+    try:
+        success = train_model(
+            profile=args.profile,
+            training_file=args.training_file,
+            model_file=args.model_file,
+            offline=args.offline,
+        )
+    finally:
+        if owner is not None:
+            owner.release()
+    raise SystemExit(0 if success else 1)

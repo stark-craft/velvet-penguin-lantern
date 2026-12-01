@@ -4,7 +4,6 @@ from fastapi.responses import StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from contextlib import asynccontextmanager
-from apscheduler.schedulers.background import BackgroundScheduler
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 # --- PPTX IMPORTS ---
@@ -55,6 +54,10 @@ from core.secure_http import tls_verify
 from core.request_limits import REQUEST_LIMITER
 from core.network_safety import assert_public_http_url, canonical_public_http_url
 from core.storage import JsonStore
+from news_scrapper.scheduler_runtime import (
+    CycleGate, next_deadline, startup_deadline, timestamp,
+    needs_training, ordered_parallel_map, atomic_publish,
+)
 from news_scrapper.runtime_safety import (
     SchedulerOwnership,
     enforce_single_worker_configuration,
@@ -239,6 +242,10 @@ if APP_ENV in {"production", "prod"}:
         raise RuntimeError("Production approval, analytics, and Gatekeeper keys must contain at least six characters.")
 SCRAPY_ROBOTSTXT_OBEY = env_bool("SCRAPY_ROBOTSTXT_OBEY", True)
 SCHEDULER_ENABLED = env_bool("SCHEDULER_ENABLED", True)
+SCHEDULER_INTERVAL_SECONDS = 4 * 60 * 60
+SCHEDULER_BUSY_RECHECK_SECONDS = 30
+SCHEDULER_IO_WORKERS = max(1, min(4, int(os.environ.get("SCHEDULER_IO_WORKERS", "3"))))
+BOUNCER_TRAIN_TIMEOUT_SECONDS = max(60, int(os.environ.get("BOUNCER_TRAIN_TIMEOUT_SECONDS", "1800")))
 UNIFIED_CORPUS_SHADOW_ENABLED = env_bool("UNIFIED_CORPUS_SHADOW_ENABLED", False)
 UNIFIED_CORPUS_ENABLED = env_bool("UNIFIED_CORPUS_ENABLED", True)
 LEGACY_PROFILE_ROUTING_ENABLED = env_bool("LEGACY_PROFILE_ROUTING_ENABLED", False)
@@ -713,6 +720,7 @@ training_running_profiles = set()
 training_dirty_profiles = set()
 training_worker = None
 training_worker_stop = threading.Event()
+TRAINING_APPLIED_STORE = JsonStore(NEWS_RUNTIME_DIR / "gatekeeper_training_applied.json", dict)
 
 # ==========================================
 # --- MULTI-USER JOB TRACKING ---
@@ -742,7 +750,7 @@ def update_durable_scheduler_state(**changes):
 
     def updater(current):
         state = current if isinstance(current, dict) else {}
-        return {"schema_version": 1, **state, **changes}
+        return {"schema_version": 1, **state, "schedule_policy": "completion-v1", **changes}
 
     return SCHEDULER_STATE_STORE.update(updater)
 
@@ -804,10 +812,13 @@ scheduler_lock = threading.Lock()
 scheduler_process_lock = threading.Lock()
 scheduler_shutdown_event = threading.Event()
 scheduler_processes = {}
-scheduler_pending_run = False
-scheduler_retry_scheduled = False
+scheduler_wakeup = threading.Event()
+scheduler_worker = None
+scheduler_owner = None
+scheduler_due_at = None
+scheduler_manual_requested = False
 file_lock = threading.Lock()
-train_lock = threading.Lock()
+pipeline_gate = CycleGate()
 not_interested_lock = threading.Lock()
 briefing_lock = threading.RLock()
 tracker_lock = threading.Lock()
@@ -1924,6 +1935,7 @@ def enrich_raw_articles(
     profile=DEFAULT_PROFILE,
     use_web_search=None,
     raise_on_service_failure=False,
+    local_workers=1,
 ):
     """Use Samsung Web Search as the article extraction stage when configured."""
 
@@ -1944,6 +1956,7 @@ def enrich_raw_articles(
 
     limit = min(WEB_SEARCH_MAX_ENRICH_PER_RUN or len(source_items), len(source_items))
     output = []
+    fallback_jobs = []
     successful = 0
     rejected_for_keywords = 0
     service_failures = 0
@@ -1961,20 +1974,39 @@ def enrich_raw_articles(
         f"[PIPELINE:{profile}] Web Search budget: {limit}",
         flush=True,
     )
+    def extract_fallback(job):
+        index, item, reason = job
+        try:
+            return index, targeted_local_extract_article(item, reason=reason), None
+        except Exception as error:
+            print(
+                f"[PIPELINE:{profile}] Targeted local extraction failed for "
+                f"'{str(item.get('title') or item.get('link') or '')[:70]}': "
+                f"{type(error).__name__}: {error}",
+                flush=True,
+            )
+            return index, None, error
+
+    def accept_fallback(result):
+        nonlocal fallback_count, explicit_errors
+        index, extracted, error = result
+        if error is None:
+            output.append((index, extracted))
+            fallback_count += 1
+        else:
+            explicit_errors += 1
+
+    def queue_fallback(index, item, reason):
+        job = (index, item, reason)
+        if local_workers <= 1:
+            accept_fallback(extract_fallback(job))
+        else:
+            fallback_jobs.append(job)
+
     for index, item in enumerate(source_items):
         if index >= limit or degraded:
             reason = "web_search_overflow" if index >= limit else "web_search_runtime_degraded"
-            try:
-                output.append(targeted_local_extract_article(item, reason=reason))
-                fallback_count += 1
-            except Exception as error:
-                explicit_errors += 1
-                print(
-                    f"[PIPELINE:{profile}] Targeted local extraction failed for "
-                    f"'{str(item.get('title') or item.get('link') or '')[:70]}': "
-                    f"{type(error).__name__}: {error}",
-                    flush=True,
-                )
+            queue_fallback(index, item, reason)
             continue
         cache_key = pipeline_cache_key(item)
         cached = cached_values.get(cache_key)
@@ -2032,25 +2064,10 @@ def enrich_raw_articles(
                 # a provider failure and therefore does not trigger fallback.
             else:
                 successful += 1
-                output.append(enriched)
+                output.append((index, enriched))
         else:
             service_failures += 1
-            try:
-                output.append(
-                    targeted_local_extract_article(
-                        item,
-                        reason="web_search_request_failed",
-                    )
-                )
-                fallback_count += 1
-            except Exception as error:
-                explicit_errors += 1
-                print(
-                    f"[PIPELINE:{profile}] Web Search and targeted fallback both "
-                    f"failed for '{item.get('title', '')[:70]}': "
-                    f"{type(error).__name__}: {error}",
-                    flush=True,
-                )
+            queue_fallback(index, item, "web_search_request_failed")
             if (
                 web_attempts >= WEB_SEARCH_DEGRADE_MIN_ATTEMPTS
                 and service_failures / max(1, web_attempts)
@@ -2065,6 +2082,9 @@ def enrich_raw_articles(
                 )
         if index + 1 < min(limit, len(source_items)) and WEB_SEARCH_ENRICH_DELAY_SECONDS:
             time.sleep(WEB_SEARCH_ENRICH_DELAY_SECONDS)
+    for result in ordered_parallel_map(extract_fallback, fallback_jobs, local_workers):
+        accept_fallback(result)
+    output = [item for _, item in sorted(output, key=lambda pair: pair[0])]
     accounted = len(output) + rejected_for_keywords + explicit_errors
     accounting = {
         "discovered": len(source_items),
@@ -2204,7 +2224,7 @@ def apply_local_bart_fallback(items, profile=DEFAULT_PROFILE):
     return source_items
 
 
-def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None):
+def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_workers=1):
     """Add secure image metadata and optional Samsung Chat final summaries."""
 
     output = []
@@ -2217,13 +2237,16 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None):
     chat_fallback_indices = []
     chat_successes = 0
     metadata_failures = 0
-    for index, original in enumerate(items or []):
+    source_items = list(items or [])
+
+    def extract_metadata(original):
         item = dict(original)
+        failed = False
         if enrich_article_image_metadata is not None:
             try:
                 item = enrich_article_image_metadata(item)
             except Exception as error:
-                metadata_failures += 1
+                failed = True
                 item["metadata_status"] = "failed"
                 item["metadata_error"] = f"{type(error).__name__}: {error}"[:500]
                 print(
@@ -2231,6 +2254,11 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None):
                     f"'{item.get('title', '')[:70]}'; retaining the article.",
                     flush=True,
                 )
+        return item, failed
+
+    metadata_results = ordered_parallel_map(extract_metadata, source_items, local_workers)
+    for index, (item, failed) in enumerate(metadata_results):
+        metadata_failures += int(failed)
         if chat_enabled and summarize_article_with_chat is not None and index < chat_limit:
             cache_key = pipeline_cache_key(item, include_sources=True)
             cached_values = CHAT_SUMMARY_CACHE.read()
@@ -2273,7 +2301,7 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None):
                 chat_fallback_indices.append(len(output))
             else:
                 chat_successes += 1
-            if index + 1 < min(chat_limit, len(items)) and FINAL_CHAT_SUMMARY_DELAY_SECONDS:
+            if index + 1 < min(chat_limit, len(source_items)) and FINAL_CHAT_SUMMARY_DELAY_SECONDS:
                 time.sleep(FINAL_CHAT_SUMMARY_DELAY_SECONDS)
         elif chat_enabled and index >= chat_limit:
             # Fast clustering intentionally omitted local summarization because
@@ -2742,6 +2770,32 @@ def reload_bouncer_model_for_profile(profile=DEFAULT_PROFILE):
         return False
 
 
+def _run_managed_child(command, *, cwd, key, timeout):
+    """Track crawler, clustering and training children for safe shutdown."""
+    with scheduler_process_lock:
+        if scheduler_shutdown_event.is_set():
+            raise RuntimeError("Shutdown requested before child process launch.")
+        process = subprocess.Popen(command, cwd=cwd)
+        scheduler_processes[key] = process
+    try:
+        return_code = process.wait(timeout=timeout)
+        if return_code:
+            raise subprocess.CalledProcessError(return_code, command)
+    finally:
+        try:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+        finally:
+            with scheduler_process_lock:
+                if process.poll() is not None:
+                    scheduler_processes.pop(key, None)
+
+
 def retrain_and_reload(profile=DEFAULT_PROFILE):
     """Train one profile while serializing model replacement.
 
@@ -2753,30 +2807,68 @@ def retrain_and_reload(profile=DEFAULT_PROFILE):
     profile = profile if profile in PROFILE_CONFIGS else DEFAULT_PROFILE
     if UNIFIED_CORPUS_ENABLED:
         profile = UNIFIED_PROFILE
-    with train_lock:
-        try:
-            print(f"\n[BOUNCER:{profile}] Retraining with new data...", flush=True)
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "news_scrapper.train_bouncer",
-                    "--profile",
-                    profile,
-                ],
-                check=True,
-                cwd=str(PROJECT_ROOT),
-            )
-            reloaded = reload_bouncer_model_for_profile(profile)
-            print(
-                f"[BOUNCER:{profile}] Brain successfully upgraded and reloaded "
-                f"(model_loaded={reloaded}).\n",
-                flush=True,
-            )
-            return True
-        except Exception as e:
-            print(f"[BOUNCER:{profile}] Failed to retrain Bouncer: {e}", flush=True)
+    if not pipeline_gate.begin_training(training_worker_stop):
+        return False
+    snapshot_path = None
+    candidate_path = None
+    try:
+        if scheduler_shutdown_event.is_set() or scheduler_owner is None or not scheduler_owner.owned:
             return False
+        training_path = Path(get_training_file_for_profile(profile))
+        model_path = Path(get_bouncer_model_file_for_profile(profile))
+        if not training_path.exists():
+            return True
+        token = secrets.token_hex(16)
+        snapshot_path = training_path.with_name(f".{training_path.name}.{token}.tmp")
+        candidate_path = model_path.with_name(f".{model_path.name}.{token}.candidate")
+        with file_lock:
+            data = training_path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        with snapshot_path.open("xb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        TRAINING_APPLIED_STORE.update(lambda state: {
+            **(state if isinstance(state, dict) else {}),
+            profile: (state.get(profile) if isinstance(state, dict) else None) or "pending",
+        })
+        print(f"\n[BOUNCER:{profile}] Retraining with isolated data/model files...", flush=True)
+        _run_managed_child(
+            [sys.executable, "-m", "news_scrapper.train_bouncer", "--profile", profile,
+             "--training-file", str(snapshot_path), "--model-file", str(candidate_path)],
+            cwd=str(PROJECT_ROOT), key="training:" + profile,
+            timeout=BOUNCER_TRAIN_TIMEOUT_SECONDS,
+        )
+        if scheduler_shutdown_event.is_set():
+            return False
+        with candidate_path.open("rb") as handle:
+            candidate_model = pickle.load(handle)
+        if not hasattr(candidate_model, "predict_proba") or set(candidate_model.classes_) != {0, 1}:
+            raise RuntimeError("Candidate Gatekeeper does not have the expected binary classifier contract.")
+        os.replace(candidate_path, model_path)
+        global bouncer_model
+        bouncer_models[profile] = candidate_model
+        if profile == DEFAULT_PROFILE:
+            bouncer_model = candidate_model
+        TRAINING_APPLIED_STORE.update(lambda state: {
+            **(state if isinstance(state, dict) else {}), profile: digest,
+        })
+        print(f"[BOUNCER:{profile}] Validated Gatekeeper promoted and reloaded.", flush=True)
+        return True
+    except Exception as e:
+        print(f"[BOUNCER:{profile}] Failed to retrain Bouncer: {e}", flush=True)
+        return False
+    finally:
+        try:
+            for path in (snapshot_path, candidate_path,
+                         candidate_path.with_suffix(candidate_path.suffix + ".tmp") if candidate_path else None):
+                if path is not None:
+                    try:
+                        path.unlink(missing_ok=True)
+                    except OSError as error:
+                        print(f"[BOUNCER] Could not remove staging file: {error}", flush=True)
+        finally:
+            pipeline_gate.release()
 
 
 def _training_worker_loop():
@@ -2794,14 +2886,19 @@ def _training_worker_loop():
         with training_queue_lock:
             training_queued_profiles.discard(profile)
             training_running_profiles.add(profile)
+        success = False
         try:
-            retrain_and_reload(profile)
+            success = retrain_and_reload(profile)
+            if not success:
+                # Feedback is already durable. Back off on a failed model
+                # build instead of dropping it or spinning on the CPU.
+                training_worker_stop.wait(600)
         finally:
             with training_queue_lock:
                 training_running_profiles.discard(profile)
                 # Votes that arrived while this profile was training are
                 # represented by one follow-up run over the complete JSON file.
-                if profile in training_dirty_profiles and not training_worker_stop.is_set():
+                if (not success or profile in training_dirty_profiles) and not training_worker_stop.is_set():
                     training_dirty_profiles.discard(profile)
                     training_queued_profiles.add(profile)
                     training_queue.put(profile)
@@ -2813,7 +2910,8 @@ def _ensure_training_worker():
     with training_queue_lock:
         if training_worker and training_worker.is_alive():
             return
-        training_worker_stop.clear()
+        if training_worker_stop.is_set() or scheduler_shutdown_event.is_set():
+            return
         training_worker = threading.Thread(
             target=_training_worker_loop,
             name="bouncer-training-worker",
@@ -2828,8 +2926,14 @@ def enqueue_bouncer_retrain(profile=DEFAULT_PROFILE):
     profile = profile if profile in PROFILE_CONFIGS else DEFAULT_PROFILE
     if UNIFIED_CORPUS_ENABLED:
         profile = UNIFIED_PROFILE
+    if scheduler_owner is None or not scheduler_owner.owned or scheduler_shutdown_event.is_set():
+        # The training JSON/reaction store is durable. Only the process
+        # owning the runtime may replace the shared model.
+        return {"status": "deferred", "profile": profile, "coalesced": True}
     _ensure_training_worker()
     with training_queue_lock:
+        if training_worker_stop.is_set() or scheduler_shutdown_event.is_set():
+            return {"status": "deferred", "profile": profile, "coalesced": True}
         if profile in training_running_profiles:
             training_dirty_profiles.add(profile)
             return {"status": "queued", "profile": profile, "coalesced": True}
@@ -3211,188 +3315,11 @@ def purge_old_entries(device_data, keep_days=30):
 # Legacy default-only scheduler retained for archive compatibility; the
 # profile-aware scheduler definition below is the runtime entry point.
 # ==========================================
-def _legacy_run_morning_briefing():
-    global SCHEDULER_STATUS
-
-    with scheduler_lock:
-        if SCHEDULER_STATUS["is_active"]:
-            print("[SCHEDULER] Already running. Skipping.")
-            return
-
-        running_manual = sum(
-            1 for j in active_jobs.values() if j.get("status") == "running"
-        )
-        if running_manual > 0:
-            print(
-                f"[SCHEDULER] {running_manual} manual scan(s) in progress. "
-                f"Deferring autonomous run by 10 minutes."
-            )
-            threading.Timer(600, _legacy_run_morning_briefing).start()
-            return
-
-        SCHEDULER_STATUS["is_active"] = True
-        SCHEDULER_STATUS["message"] = "Autonomous Engine Scanning..."
-        SCHEDULER_STATUS["mode"] = "autonomous"
-
-    scheduler_job_id = (
-        f"scheduler_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    )
-
-    try:
-        today = datetime.datetime.now()
-        yesterday = today - datetime.timedelta(days=1)
-        from_date = yesterday.strftime("%Y-%m-%d")
-        to_date = today.strftime("%Y-%m-%d")
-
-        root_dir = ROOT_DIR
-        output_file = os.path.join(
-            root_dir, f"ui_results_{scheduler_job_id}.json"
-        )
-        cluster_file = os.path.join(
-            root_dir, f"clustered_results_{scheduler_job_id}.json"
-        )
-
-        for pattern in [
-            "ui_results_scheduler_*.json",
-            "clustered_results_scheduler_*.json",
-        ]:
-            for old_file in glob.glob(os.path.join(root_dir, pattern)):
-                try:
-                    os.remove(old_file)
-                except:
-                    pass
-
-        print(f"[SCHEDULER] Starting scan: {scheduler_job_id}")
-        print(
-            f"   -> Deploying Spiders for keywords: {MORNING_KEYWORDS[:50]}..."
-        )
-
-        cmd = [
-            sys.executable, "-m", "scrapy", "crawl", "news_spider",
-            "-a", f"keyword={MORNING_KEYWORDS}",
-            "-a", f"from_date={from_date}",
-            "-a", f"to_date={to_date}",
-            "-a", "target_sites=All",
-            "-a", f"discovery_only={'true' if SAMSUNG_DISCOVERY_ONLY else 'false'}",
-            "-s", f"ROBOTSTXT_OBEY={'True' if SCRAPY_ROBOTSTXT_OBEY else 'False'}",
-            "-s", "USER_AGENT=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            "-s", "TWISTED_REACTOR=twisted.internet.asyncioreactor.AsyncioSelectorReactor",
-            "-O", output_file,
-        ]
-        spider_cwd = str(NEWS_CRAWLER_DIR)
-        subprocess.run(cmd, cwd=spider_cwd, timeout=3600)
-
-        if os.path.exists(output_file):
-            try:
-                print("   -> [SCHEDULER] Running AI Gatekeeper...")
-                with open(output_file, "r", encoding="utf-8") as f:
-                    raw_data = json.load(f)
-
-                filtered_data = []
-                dropped_count = 0
-
-                for item in raw_data:
-                    title = item.get("title", "")
-                    summary = item.get("snippet", item.get("summary", ""))
-                    keywords_found = item.get("keywords_found", [])
-
-                    if bouncer_check(title, summary, keywords_found):
-                        filtered_data.append(item)
-                    else:
-                        dropped_count += 1
-                        print(f"   Dropped: {title}", flush=True)
-                        log_dropped_article(title, summary, keywords_found)
-
-                with open(output_file, "w", encoding="utf-8") as f:
-                    json.dump(filtered_data, f, indent=4)
-
-                print(
-                    f"   -> [SCHEDULER] Gatekeeper removed {dropped_count} articles.",
-                    flush=True,
-                )
-            except Exception as e:
-                print(
-                    f"   -> [SCHEDULER] Bouncer error, skipping filter: {e}"
-                )
-
-        print("   -> Activating Semantic Fusion Engine (Fast Mode)...")
-        subprocess.run(
-            [
-                sys.executable, "-m", "news_scrapper.semantic_clustering",
-                "--job-id", scheduler_job_id,
-                "--fast-mode",
-            ],
-            cwd=str(PROJECT_ROOT),
-            timeout=3600,
-        )
-
-        if os.path.exists(cluster_file):
-            with open(cluster_file, "r", encoding="utf-8") as f:
-                results = json.load(f)
-
-            if results:
-                for r in results:
-                    r["category"] = assign_category(
-                        r.get("title", ""),
-                        r.get("master_summary", "") or r.get("snippet", ""),
-                    )
-                    r.update(apply_learned_region(r))
-
-                print(f"   -> Archiving {len(results)} intelligence items...")
-                learner.log_search_data(MORNING_KEYWORDS, results)
-
-                timestamp = today.strftime("%Y-%m-%d_%H-%M-%S")
-                history_path = os.path.join(
-                    HISTORY_DIR, f"briefing_{timestamp}.json"
-                )
-                with open(history_path, "w", encoding="utf-8") as f:
-                    json.dump(results, f, indent=4)
-
-                try:
-                    df = pd.DataFrame(results)
-                    df["search_timestamp"] = today
-                    df["search_keywords"] = "MORNING_BRIEFING"
-                    df["global_week"] = today.isocalendar()[1]
-
-                    if os.path.exists(MANUAL_LOG_FILE):
-                        with pd.ExcelWriter(
-                            MANUAL_LOG_FILE,
-                            mode="a",
-                            if_sheet_exists="overlay",
-                            engine="openpyxl",
-                        ) as writer:
-                            pd.concat(
-                                [pd.read_excel(MANUAL_LOG_FILE), df],
-                                ignore_index=True,
-                            ).to_excel(writer, index=False)
-                    else:
-                        df.to_excel(MANUAL_LOG_FILE, index=False)
-                except Exception as e:
-                    print(f"Excel Logging Error: {e}")
-
-                print("[SCHEDULER] Morning Briefing Complete & Ready.")
-            else:
-                print("[SCHEDULER] Briefing finished but no news was found.")
-        else:
-            print("[SCHEDULER] Failed to generate cluster file.")
-
-    except subprocess.TimeoutExpired:
-        print("\n[SCHEDULER ERROR] Process timed out and was terminated.")
-    except Exception as e:
-        print(f"\n[SCHEDULER ERROR] Critical failure: {e}")
-    finally:
-        with scheduler_lock:
-            SCHEDULER_STATUS["is_active"] = False
-            SCHEDULER_STATUS["message"] = "Morning Briefing Complete."
-            SCHEDULER_STATUS["mode"] = "idle"
-        cleanup_job_files(output_file, cluster_file)
-        print(f"[SCHEDULER] Cleaned up temp files for {scheduler_job_id}")
-
-
+# Legacy interval implementation retired. One completion-based worker owns scans.
 # ==========================================
 # PROFILE-AWARE AUTONOMOUS SCHEDULER
 # ==========================================
-def run_scheduler_for_profile(profile: str, capabilities=None):
+def run_scheduler_for_profile(profile: str, capabilities=None, stage_metrics=None):
     if UNIFIED_CORPUS_ENABLED and profile != UNIFIED_PROFILE:
         print(
             f"[SCHEDULER] Ignoring legacy '{profile}' partition; the unified "
@@ -3410,10 +3337,31 @@ def run_scheduler_for_profile(profile: str, capabilities=None):
     capabilities = capabilities or resolve_pipeline_capabilities()
     today = datetime.datetime.now()
     run_label = "unified" if UNIFIED_CORPUS_ENABLED else profile
-    scheduler_job_id = f"scheduler_{run_label}_{today.strftime('%Y%m%d_%H%M%S')}"
+    scheduler_job_id = f"scheduler_{run_label}_{today.strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(4)}"
     output_file = os.path.join(ROOT_DIR, f"ui_results_{scheduler_job_id}.json")
     cluster_file = os.path.join(ROOT_DIR, f"clustered_results_{scheduler_job_id}.json")
     history_dir = get_profile_history_dir(profile)
+
+    timings = stage_metrics if stage_metrics is not None else {}
+
+    def step(name, fn, *args, **kwargs):
+        if scheduler_shutdown_event.is_set():
+            raise RuntimeError("Shutdown requested before " + name)
+        key = f"{profile}:{name}"
+        with scheduler_lock:
+            SCHEDULER_STATUS["stage"] = key
+            SCHEDULER_STATUS["message"] = f"Processing {profile}: {name.replace('_', ' ')}"
+        update_durable_scheduler_state(stage=key)
+        started = time.monotonic()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            elapsed = round(time.monotonic() - started, 3)
+            timings[key] = elapsed
+            with scheduler_lock:
+                SCHEDULER_STATUS["stage_timings"] = dict(timings)
+            update_durable_scheduler_state(stage_timings=dict(timings))
+            print(f"[SCHEDULER:{profile}] {name}: {elapsed:.2f}s", flush=True)
 
     if not os.path.exists(config["sites_file"]):
         print(f"[SCHEDULER:{profile}] Missing sites file: {config['sites_file']}")
@@ -3444,31 +3392,8 @@ def run_scheduler_for_profile(profile: str, capabilities=None):
         if scheduler_shutdown_event.is_set():
             print(f"[SCHEDULER:{profile}] Shutdown requested; scan skipped.", flush=True)
             return False
-        def execute_crawl(command):
-            process = subprocess.Popen(
-                command,
-                cwd=str(NEWS_CRAWLER_DIR),
-            )
-            try:
-                with scheduler_process_lock:
-                    scheduler_processes[profile] = process
-                try:
-                    return_code = process.wait(timeout=3600)
-                except subprocess.TimeoutExpired:
-                    process.terminate()
-                    try:
-                        process.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait(timeout=5)
-                    raise
-            finally:
-                with scheduler_process_lock:
-                    scheduler_processes.pop(profile, None)
-            if return_code != 0:
-                raise RuntimeError(f"Scrapy exited with code {return_code}")
-
-        execute_crawl(cmd)
+        step("discovery", _run_managed_child, cmd, cwd=str(NEWS_CRAWLER_DIR),
+             key="crawl:" + profile, timeout=3600)
 
         if not os.path.exists(output_file):
             raise RuntimeError("Scrapy completed without creating an output file")
@@ -3485,17 +3410,15 @@ def run_scheduler_for_profile(profile: str, capabilities=None):
                 "Web Search before Gatekeeper scoring.",
                 flush=True,
             )
-            raw_data = enrich_raw_articles(
-                raw_data,
-                config["keywords"],
-                profile,
-                use_web_search=True,
+            raw_data = step("web_extraction", enrich_raw_articles,
+                raw_data, config["keywords"], profile,
+                use_web_search=True, local_workers=SCHEDULER_IO_WORKERS,
             )
 
         if web_search_used:
             if config["use_bouncer"]:
-                raw_data, dropped, low_priority = run_bouncer_filter_on_items(
-                    raw_data, profile, "scheduler_enriched"
+                raw_data, dropped, low_priority = step("gatekeeper_enriched",
+                    run_bouncer_filter_on_items, raw_data, profile, "scheduler_enriched"
                 )
                 print(
                     f"[SCHEDULER:{profile}] Dropped {dropped}; "
@@ -3504,19 +3427,17 @@ def run_scheduler_for_profile(profile: str, capabilities=None):
                 )
         else:
             if config["use_bouncer"]:
-                raw_data, dropped, low_priority = run_bouncer_filter_on_items(
-                    raw_data, profile, "scheduler_raw"
+                raw_data, dropped, low_priority = step("gatekeeper_raw",
+                    run_bouncer_filter_on_items, raw_data, profile, "scheduler_raw"
                 )
                 print(
                     f"[SCHEDULER:{profile}] Dropped {dropped}; "
                     f"low priority kept {low_priority}.",
                     flush=True,
                 )
-            raw_data = enrich_raw_articles(
-                raw_data,
-                config["keywords"],
-                profile,
-                use_web_search=False,
+            raw_data = step("local_extraction", enrich_raw_articles,
+                raw_data, config["keywords"], profile,
+                use_web_search=False, local_workers=SCHEDULER_IO_WORKERS,
             )
         with open(output_file, "w", encoding="utf-8") as f:
             json.dump(raw_data, f, indent=4, ensure_ascii=False)
@@ -3541,25 +3462,16 @@ def run_scheduler_for_profile(profile: str, capabilities=None):
                 "summarization fallback.",
                 flush=True,
             )
-        clustering_result = subprocess.run(
-            clustering_command,
-            cwd=str(PROJECT_ROOT),
-            timeout=3600,
-            check=False,
-        )
-        if clustering_result.returncode != 0:
-            raise RuntimeError(
-                "Semantic clustering exited with code "
-                f"{clustering_result.returncode}"
-            )
+        step("semantic_clustering", _run_managed_child, clustering_command,
+             cwd=str(PROJECT_ROOT), key="cluster:" + profile, timeout=3600)
         if not os.path.exists(cluster_file):
             print(f"[SCHEDULER:{profile}] Failed to generate cluster file.")
             return False
         with open(cluster_file, "r", encoding="utf-8") as f:
             results = json.load(f)
         if results and config["use_bouncer"]:
-            results, dropped, low_priority = run_bouncer_filter_on_items(
-                results, profile, "scheduler_final"
+            results, dropped, low_priority = step("gatekeeper_final",
+                run_bouncer_filter_on_items, results, profile, "scheduler_final"
             )
         for item in results:
             verticals = item.get("verticals") or []
@@ -3581,19 +3493,18 @@ def run_scheduler_for_profile(profile: str, capabilities=None):
                 item.get("master_summary", "") or item.get("snippet", ""),
             )
             item.update(apply_learned_region(item, profile))
-        results = enrich_final_articles(
-            results,
-            profile,
-            use_chat=capabilities["chat"],
+        results = step("final_enrichment", enrich_final_articles,
+            results, profile, use_chat=capabilities["chat"],
+            local_workers=SCHEDULER_IO_WORKERS,
         )
         if not results:
             print(f"[SCHEDULER:{profile}] Finished but no news was found.")
             return True
-        learner.log_search_data(config["keywords"], results)
-        timestamp = today.strftime("%Y-%m-%d_%H-%M-%S")
-        history_path = os.path.join(history_dir, f"briefing_{timestamp}.json")
-        with open(history_path, "w", encoding="utf-8") as f:
-            json.dump(results, f, indent=4, ensure_ascii=False)
+        step("archive_logging", learner.log_search_data, config["keywords"], results)
+        edition = today.strftime("%Y-%m-%d_%H-%M-%S")
+        history_path = os.path.join(history_dir, f"briefing_{edition}.json")
+        with briefing_lock:
+            step("atomic_publication", atomic_publish, history_path, results)
         purge_expired_history(profile)
         print(
             f"[SCHEDULER:{run_label}] Unified briefing complete: {history_path}",
@@ -3615,204 +3526,142 @@ SCHEDULER_RETRY_DELAY_SECONDS = max(
 )
 
 
-def _schedule_scheduler_retry(delay_seconds: int = SCHEDULER_RETRY_DELAY_SECONDS):
-    """Schedule one deferred retry, never an unbounded timer chain."""
-
-    global scheduler_retry_scheduled
-    with scheduler_lock:
-        if scheduler_shutdown_event.is_set() or scheduler_retry_scheduled:
-            return
-        scheduler_retry_scheduled = True
-
-    def retry():
-        global scheduler_retry_scheduled
-        with scheduler_lock:
-            scheduler_retry_scheduled = False
-        run_morning_briefing()
-
-    timer = threading.Timer(delay_seconds, retry)
-    timer.daemon = True
-    timer.start()
+def _set_scheduler_due_locked(due):
+    global scheduler_due_at
+    scheduler_due_at = due
+    SCHEDULER_STATUS["next_run"] = timestamp(due)
 
 
 def run_morning_briefing():
-    global SCHEDULER_STATUS, scheduler_pending_run
-    run_id = f"cycle_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    scheduled_at = datetime.datetime.now(datetime.timezone.utc).isoformat(
-        timespec="seconds"
-    )
-    defer_for_manual = False
+    """Admit one due run. Hold the model gate through durable publication."""
+    global scheduler_manual_requested
     with scheduler_lock:
-        if scheduler_shutdown_event.is_set():
+        if scheduler_shutdown_event.is_set() or SCHEDULER_STATUS["is_active"]:
             return
-        if SCHEDULER_STATUS["is_active"]:
-            # The APScheduler tick must not disappear while a long scan runs.
-            scheduler_pending_run = True
+        if scheduler_owner is None or not scheduler_owner.owned:
             return
-        if any(
-            job.get("status") in {"queued", "running"}
-            for job in active_jobs.values()
-        ):
-            scheduler_pending_run = True
-            defer_for_manual = True
-        else:
-            SCHEDULER_STATUS.update(
-                {
-                    "is_active": True,
-                    "message": "Autonomous Engine Scanning...",
-                    "mode": "autonomous",
-                    "last_started_at": datetime.datetime.now().isoformat(timespec="seconds"),
-                    "last_error": None,
-                }
-            )
-    if defer_for_manual:
-        print("[SCHEDULER] Manual scan admitted first. Deferring autonomous scan.", flush=True)
-        update_durable_scheduler_state(
-            run_id=run_id,
-            scheduled_at=scheduled_at,
-            status="deferred",
-            stage="waiting_for_manual_scan",
-            retry_state="scheduled",
-            completed_partitions=[],
-            failures=[],
+        if scheduler_due_at is None or scheduler_due_at > time.time():
+            return
+        manual_busy = any(job.get("status") in {"queued", "running"} for job in active_jobs.values())
+        if manual_busy or not pipeline_gate.try_scan():
+            stage = "waiting_for_manual_scan" if manual_busy else "waiting_for_gatekeeper_training"
+            _set_scheduler_due_locked(time.time() + SCHEDULER_BUSY_RECHECK_SECONDS)
+            SCHEDULER_STATUS.update(mode="deferred", stage=stage, message=stage.replace("_", " "))
+            try:
+                update_durable_scheduler_state(status="deferred", stage=stage,
+                    next_due_at=timestamp(scheduler_due_at), retry_state="waiting")
+            except Exception as error:
+                print(f"[SCHEDULER] Could not persist deferred state: {error}", flush=True)
+            return
+        # The gate is now held. No training can start until the entire
+        # scheduler cycle, including publication and diagnostics, finishes.
+        scheduler_manual_requested = False
+        _set_scheduler_due_locked(None)
+        SCHEDULER_STATUS.update(
+            is_active=True, mode="autonomous", message="Autonomous Engine Scanning...",
+            stage="capability_preflight", stage_timings={}, last_error=None,
+            last_started_at=timestamp(time.time()), run_queued=False,
         )
-        _schedule_scheduler_retry()
-        return
-
+    run_id = f"cycle_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(4)}"
+    started = time.monotonic()
     failed_profiles = []
     completed_profiles = []
-    update_durable_scheduler_state(
-        run_id=run_id,
-        scheduled_at=scheduled_at,
-        status="running",
-        stage="capability_preflight",
-        completed_partitions=[],
-        failures=[],
-        retry_state="none",
-        publish_timestamp=None,
-    )
+    stage_metrics = {}
+    serving_profiles = [UNIFIED_PROFILE] if UNIFIED_CORPUS_ENABLED else [DEFAULT_PROFILE, BROADCAST_PROFILE]
     try:
-        ensure_profile_storage()
-        capabilities = resolve_pipeline_capabilities()
-        serving_profiles = (
-            [UNIFIED_PROFILE]
-            if UNIFIED_CORPUS_ENABLED
-            else [DEFAULT_PROFILE, BROADCAST_PROFILE]
+        update_durable_scheduler_state(
+            run_id=run_id, scheduled_at=timestamp(time.time()), status="running",
+            stage="capability_preflight", completed_partitions=[], failures=[],
+            retry_state="none", publish_timestamp=None, next_due_at=None, stage_timings={},
         )
+        ensure_profile_storage()
+        preflight_started = time.monotonic()
+        capabilities = resolve_pipeline_capabilities()
+        stage_metrics["capability_preflight"] = round(time.monotonic() - preflight_started, 3)
         for profile in serving_profiles:
             if scheduler_shutdown_event.is_set():
                 break
-            with scheduler_lock:
-                SCHEDULER_STATUS["message"] = f"Autonomous Engine Scanning {profile} profile..."
-            update_durable_scheduler_state(
-                stage=f"processing_{profile}",
-                active_partition=profile,
-                completed_partitions=completed_profiles,
-            )
-            if not run_scheduler_for_profile(profile, capabilities):
+            update_durable_scheduler_state(active_partition=profile, completed_partitions=completed_profiles)
+            if not run_scheduler_for_profile(profile, capabilities, stage_metrics):
                 failed_profiles.append(profile)
-                update_durable_scheduler_state(
-                    failures=[
-                        *failed_profiles,
-                    ],
-                    stage=f"failed_{profile}",
-                )
             else:
                 completed_profiles.append(profile)
-                update_durable_scheduler_state(
-                    completed_partitions=completed_profiles,
-                    stage=f"completed_{profile}",
-                )
-        try:
-            from news_scrapper.recommendation.router import process_reaction_consensus
-            consensus = process_reaction_consensus()
-            print(f"[FOR YOU] Reaction consensus batch: {consensus}", flush=True)
-        except Exception as consensus_error:
-            print(f"[FOR YOU] Reaction consensus batch failed safely: {consensus_error}", flush=True)
-        if (
-            not UNIFIED_CORPUS_ENABLED
-            and
-            UNIFIED_CORPUS_SHADOW_ENABLED
-            and not failed_profiles
-            and set(completed_profiles) == {DEFAULT_PROFILE, BROADCAST_PROFILE}
-        ):
-            update_durable_scheduler_state(stage="publishing_unified_shadow")
-            shadow_report = publish_unified_shadow(run_id)
-            update_durable_scheduler_state(
-                stage="unified_shadow_published",
-                shadow_report=shadow_report,
-                publish_timestamp=datetime.datetime.now(
-                    datetime.timezone.utc
-                ).isoformat(timespec="seconds"),
-            )
-            print(
-                "[SCHEDULER] Unified shadow briefing and parity report published; "
-                "legacy serving remains active.",
-                flush=True,
-            )
+        if not failed_profiles and not scheduler_shutdown_event.is_set() and len(completed_profiles) == len(serving_profiles):
+            if not UNIFIED_CORPUS_ENABLED and UNIFIED_CORPUS_SHADOW_ENABLED:
+                update_durable_scheduler_state(stage="publishing_unified_shadow")
+                publish_unified_shadow(run_id)
+            # Reactions are persisted immediately by their own APIs. Only
+            # mature consensus becomes shared training data at this boundary.
+            # Its queued trainer cannot acquire the gate until finalization.
+            try:
+                from news_scrapper.recommendation.router import process_reaction_consensus
+                consensus = process_reaction_consensus()
+                print(f"[FOR YOU] Reaction consensus batch: {consensus}", flush=True)
+            except Exception as consensus_error:
+                print(f"[FOR YOU] Reaction consensus batch failed safely: {consensus_error}", flush=True)
     except Exception as error:
         failed_profiles = failed_profiles or ["orchestration"]
-        update_durable_scheduler_state(
-            status="failed",
-            stage="orchestration_failed",
-            failures=failed_profiles,
-            last_error=str(error),
-        )
         print(f"[SCHEDULER] Orchestration failure: {error}", flush=True)
     finally:
-        with scheduler_lock:
-            pending = scheduler_pending_run or bool(failed_profiles)
-            scheduler_pending_run = False
-            completed_at = datetime.datetime.now()
-            if failed_profiles:
-                next_due = completed_at + datetime.timedelta(
-                    seconds=SCHEDULER_RETRY_DELAY_SECONDS
-                )
-            elif pending:
-                next_due = completed_at + datetime.timedelta(seconds=1)
-            else:
-                started_value = SCHEDULER_STATUS.get("last_started_at")
-                try:
-                    next_due = datetime.datetime.fromisoformat(started_value)
-                except (TypeError, ValueError):
-                    next_due = completed_at
-                next_due += datetime.timedelta(hours=4)
-                while next_due <= completed_at:
-                    next_due += datetime.timedelta(hours=4)
-            SCHEDULER_STATUS.update(
-                {
-                    "is_active": False,
-                    "message": "Morning Briefing Complete.",
-                    "mode": "idle",
-                    "last_completed_at": completed_at.isoformat(timespec="seconds"),
-                    "next_run": next_due.isoformat(timespec="seconds"),
-                    "last_profiles": (
-                        ["unified"]
-                        if UNIFIED_CORPUS_ENABLED
-                        else [DEFAULT_PROFILE, BROADCAST_PROFILE]
-                    ),
-                    "last_failed_profiles": failed_profiles,
-                    "last_error": (
-                        f"Retry scheduled for: {', '.join(failed_profiles)}"
-                        if failed_profiles
-                        else None
-                    ),
-                }
+        completed = time.time()
+        stopped = scheduler_shutdown_event.is_set()
+        failed = bool(failed_profiles) or len(completed_profiles) != len(serving_profiles)
+        due = next_deadline(completed, enabled=SCHEDULER_ENABLED and not stopped,
+            failed=failed, retry_seconds=SCHEDULER_RETRY_DELAY_SECONDS,
+            interval_seconds=SCHEDULER_INTERVAL_SECONDS)
+        status = "stopped" if stopped else "failed" if failed else "complete"
+        elapsed = round(time.monotonic() - started, 3)
+        try:
+            update_durable_scheduler_state(
+                status=status, stage=status, active_partition=None,
+                completed_partitions=completed_profiles, failures=failed_profiles,
+                retry_state="scheduled" if failed and due is not None else "none",
+                completed_at=timestamp(completed), next_due_at=timestamp(due),
+                stage_timings=stage_metrics, duration_seconds=elapsed,
             )
-        update_durable_scheduler_state(
-            status="failed" if failed_profiles else "complete",
-            stage="retry_wait" if failed_profiles else "complete",
-            active_partition=None,
-            completed_partitions=completed_profiles,
-            failures=failed_profiles,
-            retry_state="scheduled" if pending else "none",
-            completed_at=completed_at.astimezone(datetime.timezone.utc).isoformat(
-                timespec="seconds"
-            ),
-            next_due_at=next_due.astimezone().isoformat(timespec="seconds"),
-        )
-        if pending and not scheduler_shutdown_event.is_set():
-            _schedule_scheduler_retry(1 if not failed_profiles else SCHEDULER_RETRY_DELAY_SECONDS)
+        except Exception as error:
+            print(f"[SCHEDULER] Could not persist completion state: {error}", flush=True)
+        finally:
+            with scheduler_lock:
+                _set_scheduler_due_locked(due)
+                SCHEDULER_STATUS.update(
+                    is_active=False, mode="idle", stage=status,
+                    message="Scheduled scan stopped." if stopped else
+                        "Scheduled scan failed; retry scheduled." if failed and due is not None else
+                        "Scheduled scan failed." if failed else "Morning Briefing Complete.",
+                    last_completed_at=timestamp(completed), last_profiles=serving_profiles,
+                    last_failed_profiles=failed_profiles, stage_timings=dict(stage_metrics),
+                    duration_seconds=elapsed, run_queued=False,
+                    last_error="Failed: " + ", ".join(failed_profiles or ["incomplete cycle"])
+                        if failed and not stopped else None,
+                )
+                pipeline_gate.release()
+
+
+def _scheduler_loop():
+    """One worker waits for completion-based deadlines or an authorized Run Now."""
+    while not scheduler_shutdown_event.is_set():
+        with scheduler_lock:
+            scheduler_wakeup.clear()
+            if scheduler_shutdown_event.is_set():
+                return
+            due = scheduler_due_at
+        if due is None:
+            scheduler_wakeup.wait()
+            continue
+        remaining = due - time.time()
+        if remaining > 0:
+            scheduler_wakeup.wait(min(remaining, 60))
+            continue
+        try:
+            run_morning_briefing()
+        except Exception as error:
+            print(f"[SCHEDULER] Worker error: {error}", flush=True)
+            with scheduler_lock:
+                if not SCHEDULER_STATUS["is_active"]:
+                    _set_scheduler_due_locked(next_deadline(time.time(), enabled=SCHEDULER_ENABLED,
+                        failed=True, retry_seconds=SCHEDULER_RETRY_DELAY_SECONDS))
+            scheduler_wakeup.wait(1)
 
 
 # ==========================================
@@ -3820,89 +3669,90 @@ def run_morning_briefing():
 # ==========================================
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global scheduler_owner, scheduler_worker, scheduler_manual_requested
     ensure_runtime_directories()
-    sweep_orphan_runtime_files(
-        NEWS_RUNTIME_DIR,
-        active_job_ids=set(active_jobs),
-    )
+    sweep_orphan_runtime_files(NEWS_RUNTIME_DIR, active_job_ids=set(active_jobs))
     ensure_profile_storage()
     migrate_tracker_privacy()
     resume_personal_briefing_jobs()
-    if UNIFIED_MIGRATION_REPORT.get("model_needs_retrain"):
-        print(
-            "[BOUNCER] Legacy feedback was merged; queuing one unified model retrain.",
-            flush=True,
-        )
-        enqueue_bouncer_retrain(UNIFIED_PROFILE)
     scheduler_shutdown_event.clear()
-    scheduler = BackgroundScheduler()
-    scheduler_ownership = SchedulerOwnership(NEWS_RUNTIME_DIR / "scheduler_owner.lock")
-    owns_scheduler = scheduler_ownership.acquire() if SCHEDULER_ENABLED else False
-    next_run = datetime.datetime.now() + datetime.timedelta(minutes=2)
-
-    if SCHEDULER_ENABLED and owns_scheduler:
-        now = datetime.datetime.now()
-        due_times = []
-        due_profiles = (
-            [UNIFIED_PROFILE]
-            if UNIFIED_CORPUS_ENABLED
-            else [DEFAULT_PROFILE, BROADCAST_PROFILE]
-        )
-        for profile in due_profiles:
-            latest_file = get_latest_briefing_file_for_profile(profile)
-            if not latest_file:
-                print(f"[SCHEDULER:{profile}] No briefing exists; profile is due after startup.", flush=True)
-                due_times.append(now + datetime.timedelta(minutes=2))
-                continue
-            last_run = datetime.datetime.fromtimestamp(os.path.getmtime(latest_file))
-            due_times.append(max(now + datetime.timedelta(seconds=5), last_run + datetime.timedelta(hours=4)))
-        if due_times:
-            # Unified mode has one authoritative briefing timestamp. The
-            # legacy loop remains only for an explicit rollback configuration.
-            next_run = min(due_times)
-        SCHEDULER_STATUS["next_run"] = next_run.isoformat(timespec="seconds")
-        print(f"[SCHEDULER] Next unified scan: {next_run.strftime('%I:%M %p')}.", flush=True)
-        scheduler.add_job(
-            run_morning_briefing,
-            "interval",
-            hours=4,
-            next_run_time=next_run,
-            id="unified_briefing",
-            max_instances=1,
-            # If a Windows host sleeps through several four-hour ticks, run one
-            # catch-up scan when it wakes instead of replaying every missed tick.
-            coalesce=True,
-            misfire_grace_time=24 * 60 * 60,
-        )
-        scheduler.start()
-        print("SYSTEM: Autonomous Intelligence Engine online.")
-    elif SCHEDULER_ENABLED:
-        SCHEDULER_STATUS["next_run"] = None
-        print(
-            "SYSTEM: Scheduler ownership belongs to another TechScout process; "
-            "this process will not register duplicate jobs.",
-            flush=True,
-        )
+    training_worker_stop.clear()
+    scheduler_owner = SchedulerOwnership(NEWS_RUNTIME_DIR / "scheduler_owner.lock")
+    owns_runtime = scheduler_owner.acquire()
+    profiles = [UNIFIED_PROFILE] if UNIFIED_CORPUS_ENABLED else [DEFAULT_PROFILE, BROADCAST_PROFILE]
+    if owns_runtime:
+        saved_state = SCHEDULER_STATE_STORE.read()
+        saved_state = saved_state if isinstance(saved_state, dict) else {}
+        mtimes = []
+        for profile in profiles:
+            latest = get_latest_briefing_file_for_profile(profile)
+            if latest:
+                try:
+                    mtimes.append(os.path.getmtime(latest))
+                except OSError:
+                    pass
+        with scheduler_lock:
+            scheduler_manual_requested = False
+            _set_scheduler_due_locked(startup_deadline(time.time(), saved_state,
+                min(mtimes) if len(mtimes) == len(profiles) else None,
+                enabled=SCHEDULER_ENABLED, interval_seconds=SCHEDULER_INTERVAL_SECONDS))
+            SCHEDULER_STATUS.update(
+                is_active=False, mode="idle", run_queued=False,
+                scheduler_owner=True, automatic_enabled=SCHEDULER_ENABLED,
+                last_completed_at=saved_state.get("completed_at"),
+                stage_timings=saved_state.get("stage_timings") or {},
+                duration_seconds=saved_state.get("duration_seconds"),
+            )
+        applied = TRAINING_APPLIED_STORE.read()
+        applied = applied if isinstance(applied, dict) else {}
+        for profile in profiles:
+            if UNIFIED_MIGRATION_REPORT.get("model_needs_retrain") or needs_training(
+                get_training_file_for_profile(profile), get_bouncer_model_file_for_profile(profile),
+                applied.get(profile),
+            ):
+                enqueue_bouncer_retrain(profile)
+        scheduler_worker = threading.Thread(target=_scheduler_loop, name="completion-scheduler", daemon=True)
+        scheduler_worker.start()
+        print(f"[SCHEDULER] Completion-based scheduler online; next run: {SCHEDULER_STATUS.get('next_run')}", flush=True)
     else:
-        SCHEDULER_STATUS["next_run"] = None
-        print("SYSTEM: Autonomous scheduler disabled by configuration.")
-    yield
-    scheduler_shutdown_event.set()
-    with scheduler_process_lock:
-        running_processes = list(scheduler_processes.values())
-    for process in running_processes:
-        if process.poll() is None:
-            process.terminate()
-    if scheduler.running:
-        scheduler.shutdown(wait=False)
-    scheduler_ownership.release()
-    training_worker_stop.set()
-    training_queue.put(None)
-    ml_executor.shutdown(wait=False)
-    gatekeeper_executor.shutdown(wait=False)
-    personal_briefing_executor.shutdown(wait=False)
+        with scheduler_lock:
+            _set_scheduler_due_locked(None)
+            SCHEDULER_STATUS.update(scheduler_owner=False, automatic_enabled=False, mode="standby")
+        print("[SCHEDULER] Runtime owned by another process; no scheduler or trainer started.", flush=True)
+    try:
+        yield
+    finally:
+        scheduler_shutdown_event.set()
+        training_worker_stop.set()
+        scheduler_wakeup.set()
+        training_queue.put(None)
+        with scheduler_process_lock:
+            running_processes = list(scheduler_processes.values())
+        for process in running_processes:
+            try:
+                if process.poll() is None:
+                    process.terminate()
+            except OSError:
+                pass
+        # Never surrender OS ownership while a cycle or training child may
+        # still be using the runtime. A process exit releases the OS lock.
+        if scheduler_worker is not None:
+            scheduler_worker.join(timeout=5)
+        if training_worker is not None:
+            training_worker.join(timeout=5)
+        if owns_runtime and not pipeline_gate.locked() and not (
+            scheduler_worker and scheduler_worker.is_alive()
+        ) and not (training_worker and training_worker.is_alive()):
+            with scheduler_process_lock:
+                children_alive = any(p.poll() is None for p in scheduler_processes.values())
+            if not children_alive:
+                scheduler_owner.release()
+        ml_executor.shutdown(wait=False)
+        gatekeeper_executor.shutdown(wait=False)
+        personal_briefing_executor.shutdown(wait=False)
 
 
+# ==========================================
 # ==========================================
 # --- APP INIT ---
 # ==========================================
@@ -4775,6 +4625,14 @@ def get_system_status(request: Request):
         )
         response = {
             **SCHEDULER_STATUS,
+            "scheduler_interval_seconds": SCHEDULER_INTERVAL_SECONDS,
+            "io_workers": SCHEDULER_IO_WORKERS,
+            "gatekeeper_training": {
+                "queued": len(training_queued_profiles),
+                "running_or_waiting": len(training_running_profiles),
+                "dirty": len(training_dirty_profiles),
+                "deferred_for_scan": bool(SCHEDULER_STATUS["is_active"] and (training_queued_profiles or training_running_profiles)),
+            },
             "active_profile": public_profile_name(active_profile),
             "active_manual_jobs": running_jobs,
             "capacity_remaining": crawl_semaphore._value,
@@ -4818,18 +4676,24 @@ def get_scheduler_status(request: Request):
 
 
 @app.post("/scheduler/run")
-def trigger_scheduler_run(request: Request, background_tasks: BackgroundTasks):
+def trigger_scheduler_run(request: Request):
+    global scheduler_manual_requested
     capability_service.require_capability(request, "scheduler.control")
     REQUEST_LIMITER.check(
-        "scheduler.control",
-        get_client_ip(request),
-        limit=3,
-        window_seconds=60 * 60,
+        "scheduler.control", get_client_ip(request), limit=3, window_seconds=60 * 60,
     )
     with scheduler_lock:
-        if SCHEDULER_STATUS.get("is_active"):
-            raise HTTPException(status_code=409, detail="The scheduler is already running.")
-    background_tasks.add_task(run_morning_briefing)
+        if scheduler_owner is None or not scheduler_owner.owned or scheduler_shutdown_event.is_set():
+            raise HTTPException(status_code=503, detail="This process does not own the scheduler.")
+        if SCHEDULER_STATUS.get("is_active") or scheduler_manual_requested:
+            raise HTTPException(status_code=409, detail="A scheduler run is already active or queued.")
+        if any(job.get("status") in {"queued", "running"} for job in active_jobs.values()):
+            raise HTTPException(status_code=409, detail="A manual scan is already running.")
+        scheduler_manual_requested = True
+        _set_scheduler_due_locked(time.time())
+        SCHEDULER_STATUS.update(mode="queued", stage="queued", run_queued=True,
+            message="Authorized scheduler run queued.")
+        scheduler_wakeup.set()
     return {"status": "queued", "message": "A scheduler run was queued."}
 
 
@@ -7352,7 +7216,7 @@ async def crawl(
     cluster_file = os.path.join(ROOT_DIR, f"clustered_results_{job_id}.json")
 
     with scheduler_lock:
-        blocked_by_scheduler = SCHEDULER_STATUS["is_active"]
+        blocked_by_scheduler = SCHEDULER_STATUS["is_active"] or scheduler_manual_requested
         active_jobs[job_id] = {
             "status": "blocked" if blocked_by_scheduler else "queued",
             "keywords": effective_keywords,

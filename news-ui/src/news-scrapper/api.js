@@ -642,7 +642,7 @@ export const updateAccessPrincipal = (principal, record) => jsonFetch(`/access-c
   body: JSON.stringify(record || {}),
 });
 export const getAccessAudit = (limit = 200) => jsonFetch(`/access-control/audit?limit=${Math.max(1, Math.min(Number(limit) || 200, 1000))}`);
-export const getSchedulerStatus = () => cachedJsonFetch('/scheduler/status', { staleMs: 10_000, maxStaleMs: 30_000 });
+export const getSchedulerStatus = () => jsonFetch('/scheduler/status');
 export const runSchedulerNow = () => jsonFetch('/scheduler/run', { method: 'POST' });
 
 export function getGatekeeperDropped({

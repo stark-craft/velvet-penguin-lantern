@@ -29,7 +29,7 @@ export function describeSchedulerStatus(data) {
 export function isRunDisabled(data, localPending = false) {
   if (localPending) return true;
   const s = describeSchedulerStatus(data);
-  return s.isActive || s.manualActive || s.capacityOut;
+  return s.isActive || s.manualActive || s.capacityOut || Boolean(data?.run_queued) || data?.scheduler_owner === false;
 }
 
 export function isConflictStatus(status) {

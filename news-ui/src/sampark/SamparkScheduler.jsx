@@ -51,14 +51,16 @@ export default function SamparkScheduler({ capabilities = [] }) {
   const manualActive = view.manualActive;
   const capacityOut = view.capacityOut;
 
-  // Poll while a run is active; stop when idle. Never replace page with loading shell.
+  // Poll even during cooldown so the displayed next run and status stay current.
   useEffect(() => {
     if (pollRef.current) { window.clearInterval(pollRef.current); pollRef.current = null; }
-    if (state.status === 'ready' && (isActive || manualActive)) {
-      pollRef.current = window.setInterval(() => { load({ background: true }); }, 5000);
+    if (canView && state.status === 'ready') {
+      pollRef.current = window.setInterval(() => {
+        if (document.visibilityState === 'visible') load({ background: true });
+      }, isActive || manualActive || data.run_queued ? 5000 : 30000);
     }
     return () => { if (pollRef.current) { window.clearInterval(pollRef.current); pollRef.current = null; } };
-  }, [state.status, isActive, manualActive, load]);
+  }, [state.status, canView, isActive, manualActive, data.run_queued, load]);
 
   const runNow = async () => {
     if (!canControl || running) return;
@@ -107,12 +109,25 @@ export default function SamparkScheduler({ capabilities = [] }) {
         <div><dt>Last started</dt><dd>{formatTime(lastStarted)}</dd></div>
         <div><dt>Last completed</dt><dd>{formatTime(lastCompleted)}</dd></div>
         <div><dt>Next run</dt><dd>{formatTime(nextRun)}</dd></div>
+        {data.scheduler_interval_seconds && <div><dt>Schedule</dt><dd>{data.automatic_enabled === false ? 'Automatic scans disabled' : '4 hours after completion'}</dd></div>}
+        {data.stage && <div><dt>Current stage</dt><dd>{String(data.stage).replaceAll('_', ' ')}</dd></div>}
+        {data.duration_seconds != null && <div><dt>Last duration</dt><dd>{(Number(data.duration_seconds) / 60).toFixed(1)} min</dd></div>}
+        {data.io_workers && <div><dt>Local I/O workers</dt><dd>{data.io_workers}</dd></div>}
+        {data.gatekeeper_training && <div><dt>Gatekeeper training</dt><dd>{data.gatekeeper_training.deferred_for_scan ? 'Deferred until scan completes' : data.gatekeeper_training.running_or_waiting ? 'Training / waiting for lock' : data.gatekeeper_training.queued ? 'Queued' : 'Idle'}</dd></div>}
         <div><dt>Pipeline</dt><dd>{pipeline.mode || '—'}</dd></div>
         {Number.isFinite(Number(data.active_manual_jobs)) && <div><dt>Manual jobs</dt><dd>{String(data.active_manual_jobs)}</dd></div>}
         {data.capacity_remaining !== undefined && <div><dt>Capacity</dt><dd>{String(data.capacity_remaining)}</dd></div>}
         {lastError && <div><dt>Last error</dt><dd>{String(lastError)}</dd></div>}
         {failedProfiles.length > 0 && <div><dt>Failed profiles</dt><dd>{failedProfiles.join(', ')}</dd></div>}
       </dl>
+      {Object.keys(data.stage_timings || {}).length > 0 && <section aria-label="Stage timings">
+        <h3>Pipeline timings</h3>
+        <dl className="sampark-scheduler-summary">
+          {Object.entries(data.stage_timings).map(([stage, seconds]) => <div key={stage}>
+            <dt>{stage.replaceAll('_', ' ')}</dt><dd>{Number(seconds).toFixed(1)} s</dd>
+          </div>)}
+        </dl>
+      </section>}
       {degraded && <div className="sampark-workspace-note is-warning" role="status">Some assisted research services are unavailable, so the scheduler is using trusted local models for this run. Your briefing will still complete.</div>}
     </SamparkWorkspaceShell>
   );
