@@ -1,13 +1,14 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
+import DossierReactionActions from '../shared/DossierReactionActions.jsx';
 import useModalFocus from '../../news-scrapper/components/modals/useModalFocus.js';
 
 function imageScaleOf(item) {
   return Math.min(1.8, Math.max(0.6, Number(item?.imageScale ?? item?.image_scale ?? 1) || 1));
 }
 
-export default function LeadershipMessageModal({ item, onClose }) {
+export default function LeadershipMessageModal({ item, onClose, feedback }) {
   const dialogRef = useModalFocus(Boolean(item), onClose);
   useEffect(() => {
     if (!item) return undefined;
@@ -35,6 +36,7 @@ export default function LeadershipMessageModal({ item, onClose }) {
             <h1 id="sri-leadership-title">{item.title}</h1>
             <div className="sri-leadership-message">{message}</div>
             <div className="sri-leadership-signature">{signature}</div>
+            <DossierReactionActions item={item} feedback={feedback} />
           </div>
         </div>
       </section>

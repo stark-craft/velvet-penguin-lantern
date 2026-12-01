@@ -1,5 +1,6 @@
 // Thin API wrappers. In dev, vite proxies these paths to the backend.
 import { getFingerprint, getSessionId } from './utils/session.js';
+import { beginReactionWrite, endReactionWrite, publishReactionUpdate } from './utils/reactionSync.js';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   UPLOAD_REQUEST_TIMEOUT_MS,
@@ -388,11 +389,19 @@ export const sendRecommendationEvents = (feedRequestId, events, options = {}) =>
     body: JSON.stringify({ feed_request_id: feedRequestId || '', events }),
     ...options,
   });
-export const setViewerReaction = (article, reaction) =>
-  jsonFetch('/viewer/reactions', {
-    method: 'PUT',
-    body: JSON.stringify({ article, reaction }),
-  });
+export async function setViewerReaction(article, reaction) {
+  beginReactionWrite();
+  try {
+    const result = await jsonFetch('/viewer/reactions', {
+      method: 'PUT',
+      body: JSON.stringify({ article, reaction }),
+    });
+    publishReactionUpdate(article, result);
+    return result;
+  } finally {
+    endReactionWrite();
+  }
+}
 export async function getViewerReactions(articleIds = []) {
   const unique = [...new Set(articleIds.filter(Boolean).map(String))];
   if (!unique.length) return { status: 'success', reactions: {} };

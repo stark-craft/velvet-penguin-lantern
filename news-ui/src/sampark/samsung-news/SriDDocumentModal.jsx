@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import ArticleModal from '../../news-scrapper/components/modals/ArticleModal.jsx';
-import { getDocumentReactions, setDocumentReaction } from '../../news-scrapper/api.js';
 import { documentSignalOf } from './documentPresentation.js';
 
 /**
@@ -8,58 +7,10 @@ import { documentSignalOf } from './documentPresentation.js';
  * The original PDF opens in a separate tab ONLY when View Document is used,
  * so the details view is never coupled to browser PDF plugin lifecycle.
  */
-export default function SriDDocumentModal({ item, onClose }) {
-  const [reactions, setReactions] = useState(null);
-  const [reactionError, setReactionError] = useState('');
-  const [reactionBusy, setReactionBusy] = useState(false);
+export default function SriDDocumentModal({ item, onClose, feedback }) {
   const [documentError, setDocumentError] = useState('');
-  const [retry, setRetry] = useState(0);
-  const voting = useRef(false);
-  const docId = item?.id || '';
-  const published = item?.status === 'published';
-
+  const docId = item?._publishedId || item?.id || '';
   const signal = useMemo(() => documentSignalOf(item), [item]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setReactions(null);
-    setReactionError('');
-    setDocumentError('');
-    voting.current = false;
-    setReactionBusy(false);
-    if (!docId || !published) return undefined;
-    getDocumentReactions(docId)
-      .then((snapshot) => { if (!cancelled) setReactions(snapshot); })
-      .catch((error) => {
-        if (!cancelled) setReactionError(error?.message || 'Document reactions unavailable.');
-      });
-    return () => { cancelled = true; };
-  }, [docId, published, retry]);
-
-  async function voteDocument(_signal, nextReaction) {
-    if (!docId || !published || !reactions || voting.current) return;
-    voting.current = true;
-    setReactionBusy(true);
-    setReactionError('');
-    const previous = reactions;
-    const optimistic = {
-      ...previous,
-      like_count: Math.max(0, Number(previous.like_count || 0) - (previous.viewer_reaction === 'like' ? 1 : 0) + (nextReaction === 'like' ? 1 : 0)),
-      dislike_count: Math.max(0, Number(previous.dislike_count || 0) - (previous.viewer_reaction === 'dislike' ? 1 : 0) + (nextReaction === 'dislike' ? 1 : 0)),
-      viewer_reaction: nextReaction,
-    };
-    setReactions(optimistic);
-    try {
-      const result = await setDocumentReaction(docId, nextReaction);
-      setReactions(result);
-    } catch (error) {
-      setReactions(previous);
-      setReactionError(error?.message || 'Your reaction could not be saved.');
-    } finally {
-      voting.current = false;
-      setReactionBusy(false);
-    }
-  }
 
   async function viewOriginalDocument() {
     const originalUrl = item?.sourceDocument?.url || item?.source_document?.url ||
@@ -104,7 +55,7 @@ export default function SriDDocumentModal({ item, onClose }) {
   if (!signal) return null;
   const visibleSignal = {
     ...signal,
-    ...(reactions ? { reactions } : {}),
+    ...(feedback?.snapshot ? { reactions: feedback.snapshot } : {}),
   };
 
   return (
@@ -114,13 +65,11 @@ export default function SriDDocumentModal({ item, onClose }) {
         onClose={onClose}
         variant="document"
         hideWhyThisMatters
-        onVote={published && reactions && !reactionBusy ? voteDocument : undefined}
+        onVote={feedback?.onVote}
         onViewDocument={viewOriginalDocument}
-        reactionReady={Boolean(reactions)}
-        documentNotice={documentError || reactionError}
-        onRetryReaction={reactionError && published
-          ? () => setRetry((current) => current + 1)
-          : undefined}
+        reactionReady={Boolean(feedback?.ready)}
+        documentNotice={documentError || feedback?.error}
+        onRetryReaction={feedback?.error ? feedback.onRetry : undefined}
       />
     </>
   );

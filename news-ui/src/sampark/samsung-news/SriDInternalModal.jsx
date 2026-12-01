@@ -7,6 +7,7 @@ import {
 } from 'react-dom';
 
 import Icon from '../../news-scrapper/components/Icon.jsx';
+import DossierReactionActions from '../shared/DossierReactionActions.jsx';
 import useModalFocus from '../../news-scrapper/components/modals/useModalFocus.js';
 
 
@@ -45,6 +46,7 @@ function imageOf(item) {
 export default function SriDInternalModal({
   item,
   onClose,
+  feedback,
 }) {
   const dialogRef =
     useModalFocus(
@@ -187,6 +189,7 @@ export default function SriDInternalModal({
               </footer>
             )}
 
+            <DossierReactionActions item={item} feedback={feedback} />
           </article>
         </div>
       </section>

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
+import DossierReactionActions from '../shared/DossierReactionActions.jsx';
 import useModalFocus from '../../news-scrapper/components/modals/useModalFocus.js';
 import CreateNewsStoryRenderer from '../create-news/CreateNewsStoryRenderer.jsx';
 import '../create-news/create-news.css';
@@ -8,7 +9,7 @@ import './sri-story-reader.css';
 
 // Published stories use the same reading shell as the internal PDF dossier.
 // The selected Create News template still owns all authored content/layout.
-export default function SriDStoryModal({ item, onClose }) {
+export default function SriDStoryModal({ item, onClose, feedback }) {
   const dialogRef = useModalFocus(Boolean(item), onClose);
   useEffect(() => {
     if (!item) return undefined;
@@ -82,6 +83,7 @@ export default function SriDStoryModal({ item, onClose }) {
                 item.title
               }
             />
+            <DossierReactionActions item={item} feedback={feedback} />
           </div>
         </div>
       </div>

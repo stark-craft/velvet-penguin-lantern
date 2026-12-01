@@ -19,6 +19,7 @@ import DraftExportModal from '../../news-scrapper/components/modals/DraftExportM
 import NameModal from '../../news-scrapper/components/modals/NameModal.jsx';
 import { useArticleEngagement } from '../shared/useArticleEngagement.js';
 import { computeOptimisticVote, getCurrentVote } from '../shared/reactionHelper.js';
+import { REACTION_UPDATED, matchesReactionUpdate, reactionReadTicket, reactionReadIsCurrent, withReactionSnapshot } from '../../news-scrapper/utils/reactionSync.js';
 import useAutoDismiss from '../shared/useAutoDismiss.js';
 import { createSavedHydrationController, createReactionHydrationController } from './allNewsHydration.js';
 import useBriefingFeed from './data/useBriefingFeed.js';
@@ -276,13 +277,15 @@ export default function AllNewsPage({ capabilities=[], active=true }){
     if(!reactionSig) return;
     if(typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     const ctrl = reactionControllerRef.current;
+    const ticket = reactionReadTicket();
+    if (ticket === null || ctrl.isLoading()) return;
     const ids = reactionSig.split('|');
     if (reactionMountedRef.current) setReactionsLoading(true);
     try {
       const res = await ctrl.sync(ids);
       if (!reactionMountedRef.current) return;
-      if (!res) {
-        // Stale (older sig superseded): refresh loading from controller, do not
+      if (!res || !reactionReadIsCurrent(ticket)) {
+        // Stale (older sig superseded or a vote started): refresh loading from controller, do not
         // touch votes/errors/hydrated.
         if (reactionMountedRef.current) setReactionsLoading(ctrl.isLoading());
         return;
@@ -314,6 +317,29 @@ export default function AllNewsPage({ capabilities=[], active=true }){
     window.addEventListener('focus', syncReactions);
     return ()=>{ window.clearInterval(iv); window.removeEventListener('focus', syncReactions); };
   },[syncReactions, reactionSig, active]);
+
+  // A successful vote from another retained workspace updates every matching card.
+  useEffect(() => {
+    const onReaction = (event) => {
+      const update = event.detail;
+      if (!update?.snapshot) return;
+      setVotes(previous => {
+        const next = { ...previous };
+        let changed = false;
+        for (const item of articles) {
+          if (matchesReactionUpdate(item, update)) {
+            next[articleKey(item)] = update.snapshot;
+            changed = true;
+          }
+        }
+        return changed ? next : previous;
+      });
+      setOpenArticle(current => matchesReactionUpdate(current, update)
+        ? withReactionSnapshot(current, update.snapshot) : current);
+    };
+    window.addEventListener(REACTION_UPDATED, onReaction);
+    return () => window.removeEventListener(REACTION_UPDATED, onReaction);
+  }, [articles]);
 
   const runAction = async(articleKeyValue, action, work)=>{
     const lockKey = `${articleKeyValue}::${action}`;
@@ -393,7 +419,7 @@ export default function AllNewsPage({ capabilities=[], active=true }){
         setVotes(prev=> ({...prev, [key]:prevSnap}));
         setOpenArticle(cur=> cur && articleKey(cur)===key ? {...cur, reactions:prevSnap}:cur);
         setNotice(e?.message || 'Reaction failed');
-        throw e;
+        // The visible notice reports the failed write; do not reject a click handler.
       }
     });
   };
@@ -512,7 +538,7 @@ export default function AllNewsPage({ capabilities=[], active=true }){
 
       <DayWiseNews grouped={grouped} onOpen={setOpenArticle} onLike={(it)=> handleVote(it,'like')} onDislike={(it)=> handleVote(it,'dislike')} onFollow={handleSave} onHide={handleHide} onSourceOpen={handleCardSourceOpen} votes={votes} savedKeys={savedKeys} busyMap={busy} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} reviewAllowed={reviewAllowed} workflowReady={workflowStatus==='ready'} checkedMap={checked} selectedIds={selectedIds} approvedIds={approvedIds} onCheck={handleReviewCheck} onSubmitForReview={requestReviewSubmission} />
 
-      <AllNewsDossier item={active ? openArticle : null} onClose={()=>setOpenArticle(null)} saved={openArticle ? savedKeys.has(articleKey(openArticle)) : false} onSave={handleSave} onHide={async it=>{ setOpenArticle(null); await handleHide(it); }} onReact={handleVote} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} />
+      <AllNewsDossier item={active ? withReactionSnapshot(openArticle, openArticle && votes[articleKey(openArticle)]) : null} onClose={()=>setOpenArticle(null)} saved={openArticle ? savedKeys.has(articleKey(openArticle)) : false} onSave={handleSave} onHide={async it=>{ setOpenArticle(null); await handleHide(it); }} onReact={handleVote} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} />
       {active && reviewAllowed && <NameModal article={pendingSelect} open={Boolean(pendingSelect)} onClose={()=>setPendingSelect(null)} onConfirm={confirmReviewSubmission} />}
       {active && reviewAllowed && <NameModal article={batchSelect} confirmLabel="Send to Review Queue" description="Enter your name." open={Boolean(batchSelect)} onClose={()=>setBatchSelect(null)} onConfirm={confirmBatchSubmission} title={`Send ${selectedBatch.length} articles to Review Queue`} />}
       {active && reportItems && <React.Suspense fallback={<div role="status">Opening report editor…</div>}><ReportEditor items={reportItems} onClose={()=>setReportItems(null)} /></React.Suspense>}

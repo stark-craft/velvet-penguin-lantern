@@ -12,6 +12,8 @@ import {
 import { isSamsungSignal, splitByScope } from '../../news-scrapper/internal/samsungInternalModel.js';
 import { normalizeList } from '../../news-scrapper/utils/normalize.js';
 import { useArticleEngagement } from '../shared/useArticleEngagement.js';
+import useDossierReactions from '../shared/useDossierReactions.js';
+import { withReactionSnapshot } from '../../news-scrapper/utils/reactionSync.js';
 import SamparkWorldExplorer from '../world-explorer/SamparkWorldExplorer.jsx';
 import { worldArticleLocation } from '../world-explorer/worldExplorerModel.js';
 import SamsungChannelTabs from './SamsungChannelTabs.jsx';
@@ -31,6 +33,7 @@ function publishedRecordsFromResponse(response) {
 
 function SamsungDossier({ item, onClose }) {
   const engagement = useArticleEngagement(item || {}, { surface: 'samsung_news' });
+  const feedback = useDossierReactions(item);
   const articleId = item
     ? (item.canonical_link || item.link || item.url || item.id || item.title || '')
     : '';
@@ -46,17 +49,19 @@ function SamsungDossier({ item, onClose }) {
   }
   // Published leadership communication: separate MD-message experience.
   if (item._isInternalPublished && item.contentType === 'leadership')
-    return <LeadershipMessageModal item={item} onClose={close} />;
+    return <LeadershipMessageModal item={item} onClose={close} feedback={feedback} />;
   // Published HR/Create News stories retain their authored template.
   if (item._isInternalPublished && item.contentType === 'document_import')
-    return <SriDDocumentModal item={item} onClose={close} />;
+    return <SriDDocumentModal item={item} onClose={close} feedback={feedback} />;
   if (item._isInternalPublished && item.contentType === 'story')
-    return <SriDStoryModal item={item} onClose={close} />;
+    return <SriDStoryModal item={item} onClose={close} feedback={feedback} />;
   // Announcements and SRI-D-only signals use their internal reader.
   if (item.samsung_internal_channel === 'internal' || item.region === 'SRI-D')
-    return <SriDInternalModal item={item} onClose={close} />;
+    return <SriDInternalModal item={item} onClose={close} feedback={feedback} />;
   // Global and Local use the shared News Detail reader.
-  return <ArticleModal item={item} variant="all-briefings" onClose={close}
+  return <ArticleModal item={withReactionSnapshot(item, feedback.snapshot)} variant="all-briefings" onClose={close}
+    onVote={feedback.onVote} reactionReady={feedback.ready}
+    documentNotice={feedback.error} onRetryReaction={feedback.error ? feedback.onRetry : undefined}
     onSourceOpen={() => engagement.onSourceOpen()} />;
 }
 

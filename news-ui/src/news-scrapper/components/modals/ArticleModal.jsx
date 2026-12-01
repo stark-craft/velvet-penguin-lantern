@@ -100,7 +100,7 @@ function ForYouActions({ item, onHide, onVote, onSave, onViewDocument, isSaved, 
         >
           <Icon name="thumbsUp" size={16} />
           <span>Like</span>
-          <strong>{isDocument && !reactionReady ? '—' : likes}</strong>
+          <strong>{!reactionReady ? '—' : likes}</strong>
         </button>
         <button
           aria-pressed={current === 'dislike'}
@@ -111,7 +111,7 @@ function ForYouActions({ item, onHide, onVote, onSave, onViewDocument, isSaved, 
         >
           <Icon name="thumbsDown" size={16} />
           <span>Dislike</span>
-          <strong>{isDocument && !reactionReady ? '—' : dislikes}</strong>
+          <strong>{!reactionReady ? '—' : dislikes}</strong>
         </button>
         {onViewDocument && (
           <button
@@ -142,7 +142,7 @@ function ForYouActions({ item, onHide, onVote, onSave, onViewDocument, isSaved, 
           </button>
         )}
       </div>
-      {isDocument && documentNotice && (
+      {documentNotice && (
         <div className="sri-document-action-alert" role="alert">
           <span>{documentNotice}</span>
           {onRetryReaction && (

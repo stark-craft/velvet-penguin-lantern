@@ -16,6 +16,7 @@ import {
   updateViewerPreferences,
 } from '../news-scrapper/api.js';
 import { articleKey, reactionIdentity } from '../news-scrapper/utils/intelligence.js';
+import { REACTION_UPDATED, matchesReactionUpdate, reactionReadTicket, reactionReadIsCurrent, withReactionSnapshot } from '../news-scrapper/utils/reactionSync.js';
 import { normalizeList } from '../news-scrapper/utils/normalize.js';
 import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
 import useRecommendationEvents from '../news-scrapper/for-you/useRecommendationEvents.js';
@@ -462,11 +463,13 @@ export default function SamparkForYou({ active = true } = {}) {
   const dwellStarted = useRef(0);
   const dwellAccumulated = useRef(0);
   const [activity, setActivity] = useState(null);
+  const activityRequest = useRef(0);
   const loadActivity = useCallback(async () => {
+    const token = ++activityRequest.current;
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       const res = await getViewerActivitySummary(tz);
-      setActivity(res?.activity || null);
+      if (token === activityRequest.current) setActivity(res?.activity || null);
     } catch {}
   }, []);
 
@@ -589,12 +592,16 @@ export default function SamparkForYou({ active = true } = {}) {
   useEffect(() => {
     if (!active || !reactionSignature) return undefined;
     let cancelled = false;
+    let running = false;
     const identities = reactionSignature.split('|');
     const sync = async () => {
-      if (document.visibilityState !== 'visible') return;
+      if (running || document.visibilityState !== 'visible') return;
+      const ticket = reactionReadTicket();
+      if (ticket === null) return;
+      running = true;
       try {
         const result = await getViewerReactions(identities);
-        if (cancelled) return;
+        if (cancelled || !reactionReadIsCurrent(ticket)) return;
         const snapshots = result?.reactions || {};
         const apply = (candidate) => {
           const identity = reactionIdentity(candidate);
@@ -602,8 +609,9 @@ export default function SamparkForYou({ active = true } = {}) {
         };
         setItems((current) => current.map(apply));
         setOpenArticle((current) => current ? apply(current) : current);
-      } catch {}
+      } catch {} finally { running = false; }
     };
+    sync();
     const timer = window.setInterval(sync, 12000);
     window.addEventListener('focus', sync);
     return () => {
@@ -612,6 +620,21 @@ export default function SamparkForYou({ active = true } = {}) {
       window.removeEventListener('focus', sync);
     };
   }, [active, reactionSignature]);
+
+  useEffect(() => {
+    const onReaction = (event) => {
+      const update = event.detail;
+      if (!update?.snapshot) return;
+      const apply = item => matchesReactionUpdate(item, update)
+        ? withReactionSnapshot(item, update.snapshot) : item;
+      setItems(current => current.map(apply));
+      setOpenArticle(current => current ? apply(current) : current);
+      // Refresh the actual weekly counter when any surface confirms a vote.
+      if (active) loadActivity();
+    };
+    window.addEventListener(REACTION_UPDATED, onReaction);
+    return () => window.removeEventListener(REACTION_UPDATED, onReaction);
+  }, [active, loadActivity]);
 
   const runItemAction = async (action, item, work) => {
     const baseKey = articleKey(item);
@@ -807,7 +830,6 @@ export default function SamparkForYou({ active = true } = {}) {
         setItems((currentItems) => currentItems.map(rollback));
         setOpenArticle((currentArticle) => currentArticle && articleKey(currentArticle) === key ? rollback(currentArticle) : currentArticle);
         setActionNotice({ message: e?.message || 'Reaction failed' });
-        throw e;
       }
     });
   };
@@ -1032,7 +1054,8 @@ export default function SamparkForYou({ active = true } = {}) {
         threads={followingThreads}
       />
       <ArticleModal
-        item={active ? openArticle : null}
+        item={active && openArticle ? withReactionSnapshot(openArticle,
+          items.find(candidate => reactionIdentity(candidate) === reactionIdentity(openArticle))?.reactions) : null}
         variant="for-you"
         onClose={closeDossier}
         onHide={async (item) => { closeDossier(); await hide(item); }}
