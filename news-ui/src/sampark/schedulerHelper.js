@@ -35,3 +35,21 @@ export function isRunDisabled(data, localPending = false) {
 export function isConflictStatus(status) {
   return Number(status) === 409;
 }
+
+const schedulerTimeFormatter = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit', month: 'short', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+  hour12: true,
+});
+
+// Scheduler API timestamps are offset-aware UTC ISO strings. Never rely on
+// the browser's own locale or timezone for this India-based workspace.
+export function formatSchedulerTime(value) {
+  if (!value) return '—';
+  if (typeof value !== 'string' || !/(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) return '—';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '—';
+  const parts = Object.fromEntries(schedulerTimeFormatter.formatToParts(date).map(part => [part.type, part.value]));
+  return `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute}:${parts.second} ${parts.dayPeriod.toUpperCase()} IST`;
+}

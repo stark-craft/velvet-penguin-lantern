@@ -67,6 +67,14 @@ def timestamp(epoch):
     return dt.datetime.fromtimestamp(epoch, dt.timezone.utc).isoformat(timespec="seconds") if epoch is not None else None
 
 
+def format_scheduler_ist(epoch):
+    """Presentation only: keep persisted timestamps and deadlines in UTC."""
+    if epoch is None:
+        return "Not scheduled"
+    ist = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    return dt.datetime.fromtimestamp(epoch, ist).strftime("%d %b %Y, %I:%M:%S %p IST")
+
+
 def training_digest(path):
     try:
         return hashlib.sha256(Path(path).read_bytes()).hexdigest()

@@ -55,7 +55,7 @@ from core.request_limits import REQUEST_LIMITER
 from core.network_safety import assert_public_http_url, canonical_public_http_url
 from core.storage import JsonStore
 from news_scrapper.scheduler_runtime import (
-    CycleGate, next_deadline, startup_deadline, timestamp,
+    CycleGate, next_deadline, startup_deadline, timestamp, format_scheduler_ist,
     needs_training, ordered_parallel_map, atomic_publish,
 )
 from news_scrapper.runtime_safety import (
@@ -3667,6 +3667,7 @@ def run_morning_briefing():
         )
     run_id = f"cycle_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(4)}"
     started = time.monotonic()
+    print(f"[SCHEDULER] Cycle started: {format_scheduler_ist(time.time())}", flush=True)
     failed_profiles = []
     completed_profiles = []
     stage_metrics = {}
@@ -3739,6 +3740,11 @@ def run_morning_briefing():
                         if failed and not stopped else None,
                 )
                 pipeline_gate.release()
+        print(
+            f"[SCHEDULER] Cycle {status}: {format_scheduler_ist(completed)}; "
+            f"duration: {elapsed:.1f}s; next run: {format_scheduler_ist(due)}",
+            flush=True,
+        )
 
 
 def _scheduler_loop():
@@ -3816,7 +3822,7 @@ async def lifespan(app: FastAPI):
                 enqueue_bouncer_retrain(profile)
         scheduler_worker = threading.Thread(target=_scheduler_loop, name="completion-scheduler", daemon=True)
         scheduler_worker.start()
-        print(f"[SCHEDULER] Completion-based scheduler online; next run: {SCHEDULER_STATUS.get('next_run')}", flush=True)
+        print(f"[SCHEDULER] Completion-based scheduler online; next run: {format_scheduler_ist(scheduler_due_at)}", flush=True)
     else:
         with scheduler_lock:
             _set_scheduler_due_locked(None)

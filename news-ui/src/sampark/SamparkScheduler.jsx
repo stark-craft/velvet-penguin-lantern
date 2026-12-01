@@ -1,18 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../news-scrapper/components/Icon.jsx';
 import { getSchedulerStatus, runSchedulerNow } from '../news-scrapper/api.js';
-import { describeSchedulerStatus, isConflictStatus, isRunDisabled } from './schedulerHelper.js';
+import { describeSchedulerStatus, isConflictStatus, isRunDisabled, formatSchedulerTime as formatTime } from './schedulerHelper.js';
 import SamparkWorkspaceShell from './shared/SamparkWorkspaceShell.jsx';
 import useAutoDismiss from './shared/useAutoDismiss.js';
-
-function formatTime(value) {
-  if (!value) return '—';
-  try {
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return String(value);
-    return d.toLocaleString();
-  } catch { return String(value); }
-}
 
 export default function SamparkScheduler({ capabilities = [] }) {
   const canView = capabilities.includes('scheduler.view') || capabilities.includes('scheduler.control');
