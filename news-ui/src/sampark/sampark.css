@@ -953,3 +953,7 @@ html[data-theme="dark"] .mfy-action-btn:hover { color: var(--primary); }
   .techscout-header { padding: 14px 16px; }
   html, body, #root, .techscout-app, .main-card-container, .content-area { max-width: 100%; overflow-x: clip; }
 }
+
+/* Retained main workspaces do not occupy hidden layout. */
+.sampark-retained-workspace[hidden] { display: none !important; }
+.sampark-workspace-refresh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }

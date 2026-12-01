@@ -60,7 +60,7 @@ function AllNewsDossier({ item, onClose, saved, onSave, onHide, onReact, savedHy
   );
 }
 
-export default function AllNewsPage({ capabilities=[] }){
+export default function AllNewsPage({ capabilities=[], active=true }){
   const { articles, loading, error, retry } = useBriefingFeed();
   const reviewAllowed = capabilities.includes('review.news.submit');
   const [activeLens, setActiveLens] = useState('all');
@@ -85,6 +85,14 @@ export default function AllNewsPage({ capabilities=[] }){
   const locks = useRef(new Set());
 
   useAutoDismiss(notice, () => setNotice(''));
+  useEffect(() => {
+    if (active) return;
+    setOpenArticle(null);
+    setPendingSelect(null);
+    setBatchSelect(null);
+    setReportItems(null);
+    setDraftExportOpen(false);
+  }, [active]);
 
   useEffect(()=>{
     if(!reviewAllowed){
@@ -96,6 +104,7 @@ export default function AllNewsPage({ capabilities=[] }){
       setDraftExportOpen(false);
       return undefined;
     }
+    if (!active) return undefined;
     let cancelled = false;
     setWorkflowStatus('loading');
     getWorkflow().then((result)=>{
@@ -109,9 +118,10 @@ export default function AllNewsPage({ capabilities=[] }){
       if(!cancelled) setWorkflowStatus('error');
     });
     return ()=>{ cancelled = true; };
-  },[reviewAllowed]);
+  },[reviewAllowed, active]);
 
   useEffect(() => {
+    if (!active) return undefined;
     let cancelled = false;
     getViewerHidden()
       .then((result) => {
@@ -119,7 +129,7 @@ export default function AllNewsPage({ capabilities=[] }){
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, []);
+  }, [active]);
 
   const options = useMemo(()=> deriveFilterOptions(articles), [articles]);
 
@@ -211,6 +221,7 @@ export default function AllNewsPage({ capabilities=[] }){
     }
   }, []);
   useEffect(()=>{
+    if (!active) return undefined;
     // Initial mount performs exactly one saved-status request; success does
     // not retrigger (no savedHydrated dep). Focus/visibility retries only
     // while saved status is unavailable via ref.
@@ -222,7 +233,7 @@ export default function AllNewsPage({ capabilities=[] }){
     window.addEventListener('focus', retryOnFocus);
     document.addEventListener('visibilitychange', retryOnFocus);
     return ()=>{ window.removeEventListener('focus', retryOnFocus); document.removeEventListener('visibilitychange', retryOnFocus); };
-  },[loadSaved]);
+  },[loadSaved, active]);
 
   // Initialize reaction state from trustworthy item.reactions immediately
   useEffect(()=>{
@@ -297,12 +308,12 @@ export default function AllNewsPage({ capabilities=[] }){
     }
   },[articles, reactionSig]);
   useEffect(()=>{
-    if(!reactionSig) return undefined;
+    if(!active || !reactionSig) return undefined;
     syncReactions();
     const iv=window.setInterval(syncReactions,12000);
     window.addEventListener('focus', syncReactions);
     return ()=>{ window.clearInterval(iv); window.removeEventListener('focus', syncReactions); };
-  },[syncReactions, reactionSig]);
+  },[syncReactions, reactionSig, active]);
 
   const runAction = async(articleKeyValue, action, work)=>{
     const lockKey = `${articleKeyValue}::${action}`;
@@ -501,11 +512,11 @@ export default function AllNewsPage({ capabilities=[] }){
 
       <DayWiseNews grouped={grouped} onOpen={setOpenArticle} onLike={(it)=> handleVote(it,'like')} onDislike={(it)=> handleVote(it,'dislike')} onFollow={handleSave} onHide={handleHide} onSourceOpen={handleCardSourceOpen} votes={votes} savedKeys={savedKeys} busyMap={busy} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} reviewAllowed={reviewAllowed} workflowReady={workflowStatus==='ready'} checkedMap={checked} selectedIds={selectedIds} approvedIds={approvedIds} onCheck={handleReviewCheck} onSubmitForReview={requestReviewSubmission} />
 
-      <AllNewsDossier item={openArticle} onClose={()=>setOpenArticle(null)} saved={openArticle ? savedKeys.has(articleKey(openArticle)) : false} onSave={handleSave} onHide={async it=>{ setOpenArticle(null); await handleHide(it); }} onReact={handleVote} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} />
-      {reviewAllowed && <NameModal article={pendingSelect} open={Boolean(pendingSelect)} onClose={()=>setPendingSelect(null)} onConfirm={confirmReviewSubmission} />}
-      {reviewAllowed && <NameModal article={batchSelect} confirmLabel="Send to Review Queue" description="Enter your name." open={Boolean(batchSelect)} onClose={()=>setBatchSelect(null)} onConfirm={confirmBatchSubmission} title={`Send ${selectedBatch.length} articles to Review Queue`} />}
-      {reportItems && <React.Suspense fallback={<div role="status">Opening report editor…</div>}><ReportEditor items={reportItems} onClose={()=>setReportItems(null)} /></React.Suspense>}
-      <DraftExportModal items={selectedBatch} open={draftExportOpen} source="sampark-all-news" onClose={()=>setDraftExportOpen(false)} />
+      <AllNewsDossier item={active ? openArticle : null} onClose={()=>setOpenArticle(null)} saved={openArticle ? savedKeys.has(articleKey(openArticle)) : false} onSave={handleSave} onHide={async it=>{ setOpenArticle(null); await handleHide(it); }} onReact={handleVote} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} />
+      {active && reviewAllowed && <NameModal article={pendingSelect} open={Boolean(pendingSelect)} onClose={()=>setPendingSelect(null)} onConfirm={confirmReviewSubmission} />}
+      {active && reviewAllowed && <NameModal article={batchSelect} confirmLabel="Send to Review Queue" description="Enter your name." open={Boolean(batchSelect)} onClose={()=>setBatchSelect(null)} onConfirm={confirmBatchSubmission} title={`Send ${selectedBatch.length} articles to Review Queue`} />}
+      {active && reportItems && <React.Suspense fallback={<div role="status">Opening report editor…</div>}><ReportEditor items={reportItems} onClose={()=>setReportItems(null)} /></React.Suspense>}
+      <DraftExportModal items={selectedBatch} open={active && draftExportOpen} source="sampark-all-news" onClose={()=>setDraftExportOpen(false)} />
       {reviewAllowed && selectedBatch.length > 0 && <div className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
         <div className="batch-action-bar flex flex-wrap items-center justify-center gap-3 rounded-full border border-sky-300/20 bg-[#101827]/95 px-5 py-3 text-sm text-slate-200 shadow-cockpit backdrop-blur-xl">
           <strong>{selectedBatch.length} selected</strong>

@@ -33,6 +33,27 @@ function selectedProfileOverride() {
 const JSON_IN_FLIGHT = new Map();
 let mutationEpoch = 0;
 
+// Read-only queries and telemetry do not invalidate product-data caches.
+const CACHE_NEUTRAL_POSTS = new Set([
+  '/viewer/reactions/query', '/track', '/viewer/recommendation-events',
+  '/insight', '/translation/korean', '/translation/warmup',
+]);
+
+export function clearApiReadCache() {
+  mutationEpoch += 1;
+  GET_CACHE.clear();
+  GET_IN_FLIGHT.clear();
+  JSON_IN_FLIGHT.clear();
+}
+
+function notifyDataChange(url, method) {
+  if (method === 'GET' || (method === 'POST' && CACHE_NEUTRAL_POSTS.has(url.split('?')[0]))) return;
+  clearApiReadCache();
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('sense-workspace-data-change', { detail: { url, method } }));
+  }
+}
+
 async function jsonFetch(url, opts = {}) {
   const profileOverride = selectedProfileOverride();
   const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...fetchOptions } = opts;
@@ -59,12 +80,7 @@ async function jsonFetch(url, opts = {}) {
       },
     }, timeoutMs);
     const body = await readApiResponse(res);
-    if (method !== 'GET') {
-      mutationEpoch += 1;
-      GET_CACHE.clear();
-      GET_IN_FLIGHT.clear();
-      JSON_IN_FLIGHT.clear();
-    }
+    notifyDataChange(url, method);
     return body;
   })();
   if (cacheKey) {
@@ -104,12 +120,13 @@ function abortableSharedPromise(promise, signal) {
  */
 async function cachedJsonFetch(url, { staleMs = 30_000, maxStaleMs = 5 * 60_000, signal } = {}) {
   const now = Date.now();
-  const cached = GET_CACHE.get(url);
+  const cacheKey = `${selectedProfileOverride()}|${url}`;
+  const cached = GET_CACHE.get(cacheKey);
   const age = cached ? now - cached.savedAt : Number.POSITIVE_INFINITY;
   if (cached && age <= staleMs) return cached.data;
 
   const refresh = () => {
-    if (GET_IN_FLIGHT.has(url)) return GET_IN_FLIGHT.get(url).promise;
+    if (GET_IN_FLIGHT.has(cacheKey)) return GET_IN_FLIGHT.get(cacheKey).promise;
     const epochAtStart = mutationEpoch;
     const request = jsonFetch(url)
       .then((data) => {
@@ -118,14 +135,14 @@ async function cachedJsonFetch(url, { staleMs = 30_000, maxStaleMs = 5 * 60_000,
         // (the awaiting caller still receives it; component request tokens
         // guard UI reconciliation).
         if (epochAtStart !== mutationEpoch) return data;
-        GET_CACHE.set(url, { data, savedAt: Date.now() });
+        GET_CACHE.set(cacheKey, { data, savedAt: Date.now() });
         if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
           window.dispatchEvent(new CustomEvent('sense-api-cache-update', { detail: { url, data } }));
         }
         return data;
       })
-      .finally(() => { if (GET_IN_FLIGHT.get(url)?.promise === request) GET_IN_FLIGHT.delete(url); });
-    GET_IN_FLIGHT.set(url, { promise: request, epoch: epochAtStart });
+      .finally(() => { if (GET_IN_FLIGHT.get(cacheKey)?.promise === request) GET_IN_FLIGHT.delete(cacheKey); });
+    GET_IN_FLIGHT.set(cacheKey, { promise: request, epoch: epochAtStart });
     return request;
   };
 
@@ -147,7 +164,9 @@ async function uploadFetch(url, formData, method = 'POST') {
     headers: profileOverride ? { 'X-Sense-Profile': profileOverride } : undefined,
     body: formData,
   }, UPLOAD_REQUEST_TIMEOUT_MS);
-  return readApiResponse(res);
+  const body = await readApiResponse(res);
+  notifyDataChange(url, String(method).toUpperCase());
+  return body;
 }
 
 async function readApiResponse(res) {

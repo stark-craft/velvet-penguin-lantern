@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useWorkspaceActive } from '../shared/WorkspaceActivity.jsx';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { scoreOf } from '../../news-scrapper/utils/intelligence.js';
 import useAutoplayState from '../../news-scrapper/hooks/useAutoplayState.js';
 import { advanceRailOffset, normalizeRailOffset, railCopyCount, railLoopDistance } from './railMotion.js';
 
 export default function AllNewsRail({ items=[], onOpen }){
+  const workspaceActive = useWorkspaceActive();
   const safeItems = useMemo(()=> (items || []).filter(Boolean), [items]);
   const [manualPaused, setManualPaused] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -20,7 +22,7 @@ export default function AllNewsRail({ items=[], onOpen }){
   const display = Array.from({ length: copies }, ()=> safeItems).flat();
   const itemSig = JSON.stringify(safeItems.map((it)=> [it?.title, it?.date, it?.src || it?.source, it?.category]));
   const hasItems = safeItems.length > 0;
-  const shouldAnimate = hasItems && !manualPaused && !hovered && !focused && inView && documentVisible;
+  const shouldAnimate = workspaceActive && hasItems && !manualPaused && !hovered && !focused && inView && documentVisible;
 
   useEffect(()=>{
     if (!hasItems) {

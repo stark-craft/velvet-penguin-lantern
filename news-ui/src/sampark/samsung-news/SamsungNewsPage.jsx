@@ -60,7 +60,7 @@ function SamsungDossier({ item, onClose }) {
     onSourceOpen={() => engagement.onSourceOpen()} />;
 }
 
-export default function SamsungNewsPage() {
+export default function SamsungNewsPage({ active = true } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const [activeChannel, setActiveChannel] = useState('internal');
@@ -78,9 +78,11 @@ export default function SamsungNewsPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   // The NEW badge expires while the page remains open, without a refresh.
   useEffect(() => {
+    if (!active) return undefined;
+    setNowMs(Date.now());
     const timer = setInterval(() => setNowMs(Date.now()), 30_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [active]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [publishedError, setPublishedError] = useState('');
@@ -88,6 +90,7 @@ export default function SamsungNewsPage() {
   const [openArticle, setOpenArticle] = useState(null);
   const [focusMissed, setFocusMissed] = useState('');
   const handledFocusRef = useRef('');
+  const lastPublishedRefresh = useRef(0);
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -135,6 +138,7 @@ export default function SamsungNewsPage() {
       });
       setPublished(publishedResult.records);
       setPublishedError(publishedResult.error);
+      if (!publishedResult.error) lastPublishedRefresh.current = Date.now();
     }).catch((loadError) => {
       if (!cancelled) setError(loadError?.message || 'Samsung News could not be loaded.');
     }).finally(() => {
@@ -142,6 +146,30 @@ export default function SamsungNewsPage() {
     });
     return () => { cancelled = true; };
   }, [retryKey]);
+
+  // Internal publications change independently of the scheduled briefing.
+  useEffect(() => {
+    if (!active || loading) return undefined;
+    let cancelled = false;
+    let running = false;
+    const refreshPublished = async () => {
+      if (running || document.visibilityState !== 'visible'
+        || Date.now() - lastPublishedRefresh.current < 60_000) return;
+      running = true;
+      try {
+        const response = await getPublishedInternalContent();
+        if (cancelled) return;
+        setPublished(publishedRecordsFromResponse(response));
+        setPublishedError('');
+        lastPublishedRefresh.current = Date.now();
+      } catch (loadError) {
+        if (!cancelled) setPublishedError(loadError?.message || 'Published internal content could not be verified.');
+      } finally { running = false; }
+    };
+    refreshPublished();
+    const timer = window.setInterval(refreshPublished, 60_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [active, loading]);
 
   const model = useMemo(() => buildSamparkSamsungModel({ feed, published }), [feed, published]);
 
@@ -186,7 +214,7 @@ export default function SamsungNewsPage() {
   // Country/region counts must use the full Global archive, not just its
   // first 100 records. Only fetch the remaining pages on World Explorer entry.
   useEffect(() => {
-    if (loading || error || activeChannel !== 'global') return;
+    if (!active || loading || error || activeChannel !== 'global') return;
     if (!pagingSupported) {
       setWorldError('The Samsung backend must be updated to enable complete World Explorer coverage.');
       return;
@@ -212,6 +240,7 @@ export default function SamsungNewsPage() {
           const batch = Array.isArray(response?.global) ? response.global : [];
           if (!batch.length) throw new Error('Not all Global newsroom stories could be loaded.');
           all = [...all, ...batch];
+          setFeed((current) => ({ ...current, global: all }));
           setWorldProgress(all.length);
         }
         if (!cancelled) setFeed((current) => ({ ...current, global: all }));
@@ -226,10 +255,10 @@ export default function SamsungNewsPage() {
     // feed.global is deliberately captured when opening World Explorer; do not
     // restart the archive walk after each downloaded batch or page render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, error, activeChannel, pagingSupported, totals.global, retryKey, worldRetry]);
+  }, [active, loading, error, activeChannel, pagingSupported, totals.global, retryKey, worldRetry]);
   // Preserve ?focus=<id> deep links. Published records always route to SRI-D.
   useEffect(() => {
-    if (loading) return;
+    if (!active || loading) return;
     const params = new URLSearchParams(location.search || '');
     const focus = params.get('focus');
     if (!focus || openArticle || handledFocusRef.current === location.search) return;
@@ -274,7 +303,14 @@ export default function SamsungNewsPage() {
     }).catch(() => {
       if (handledFocusRef.current === lookupSearch) setFocusMissed(focus);
     });
-  }, [loading, location.search, model, openArticle, published]);
+  }, [active, loading, location.search, model, openArticle, published]);
+
+  useEffect(() => {
+    if (active) return;
+    handledFocusRef.current = '';
+    setOpenArticle(null);
+    setFocusMissed('');
+  }, [active]);
 
   const selectedChannel = model[activeChannel];
   const showWorldExplorer = activeChannel === 'global';
@@ -336,7 +372,7 @@ export default function SamsungNewsPage() {
         pagingBusy={pagingBusy}
         onLoadMore={() => loadMoreChannel(activeChannel)}
       />}
-      <SamsungDossier item={openArticle} onClose={() => setOpenArticle(null)} />
+      <SamsungDossier item={active ? openArticle : null} onClose={() => setOpenArticle(null)} />
     </div>
   );
 }

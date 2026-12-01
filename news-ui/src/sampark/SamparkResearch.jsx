@@ -219,7 +219,7 @@ function SectionLanes({
 }
 
 
-export default function SamparkResearch() {
+export default function SamparkResearch({ active = true } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const section = currentSection(location.pathname);
@@ -245,6 +245,9 @@ export default function SamparkResearch() {
   const [comparison, setComparison] = useState(null);
   const [comparing, setComparing] = useState(false);
   const dossierRef = useRef({ token: 0, controller: null });
+  const lastWorkspaceLoad = useRef(0);
+  const wasActive = useRef(active);
+  const workspaceLoadPending = useRef(false);
 
   useAutoDismiss(notice, () => setNotice(''));
 
@@ -266,6 +269,8 @@ export default function SamparkResearch() {
   };
 
   const load = useCallback(async () => {
+    if (workspaceLoadPending.current) return;
+    workspaceLoadPending.current = true;
     setLoading(true);
     setDiscoveryError('');
     setIntelligenceError('');
@@ -281,7 +286,11 @@ export default function SamparkResearch() {
       }
     } catch (e) {
       setDiscoveryError((cur) => cur || e?.message || 'Research workspace could not be loaded.');
-    } finally { setLoading(false); }
+    } finally {
+      lastWorkspaceLoad.current = Date.now();
+      workspaceLoadPending.current = false;
+      setLoading(false);
+    }
   }, []);
 
   const reloadDiscovery = useCallback(async () => {
@@ -306,6 +315,7 @@ export default function SamparkResearch() {
         setIntelligenceError(intel.reason?.message || 'Intelligence reload failed after refresh.');
       }
       const evalRes = evaluateReloadResult(disc.status, intel.status, discoveryError, intelligenceError);
+      if (evalRes.status === 'success') lastWorkspaceLoad.current = Date.now();
       if (evalRes.status !== 'success') {
         throw discoveryError || intelligenceError || new Error(evalRes.message);
       }
@@ -315,6 +325,10 @@ export default function SamparkResearch() {
   }, []);
 
   useEffect(() => { load(); }, [load, retryKey]);
+  useEffect(() => {
+    if (active && !wasActive.current && Date.now() - lastWorkspaceLoad.current >= 5 * 60_000) load();
+    wasActive.current = active;
+  }, [active, load]);
   useEffect(() => { window.sessionStorage.setItem(COMPARISON_KEY, JSON.stringify(compareItems)); }, [compareItems]);
   useEffect(() => () => dossierRef.current.controller?.abort(), []);
 
@@ -322,6 +336,7 @@ export default function SamparkResearch() {
   // the current section so the same focus value opens the correct artifact
   // in overview, radar, papers, repositories, and provider lanes.
   useEffect(() => {
+    if (!active) return;
     const params = new URLSearchParams(location.search);
     const focus = params.get('focus');
     if (!focus) return;
@@ -332,7 +347,7 @@ export default function SamparkResearch() {
     if (dossierRequest && dossierRequest.id === focus && dossierRequest.kind === kind) return;
     openDossier(kind, focus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.search, location.pathname]);
+  }, [active, location.search, location.pathname]);
 
   const watchMap = useMemo(() => new Set(watchlist.map((i) => i.key || `${i.kind}:${i.id}`)), [watchlist]);
   const compareMap = useMemo(() => new Set(compareItems.map((i) => `${i.kind}:${i.id}`)), [compareItems]);
@@ -381,6 +396,13 @@ export default function SamparkResearch() {
     setDossierLoading(false);
     setDossierRequest(null);
   };
+
+  useEffect(() => {
+    if (active) return;
+    closeDossier();
+    setHuggingFaceUrl('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
   const handleWatch = async (artifact) => {
     const kind = artifact.kind || 'paper';
@@ -649,7 +671,7 @@ export default function SamparkResearch() {
         {renderSection()}
       </div>
 
-      {(dossier || dossierLoading || dossierError) && (
+      {active && (dossier || dossierLoading || dossierError) && (
         <ResearchArtifactDetail
           artifact={dossier}
           detail={dossierDetail}
@@ -665,7 +687,7 @@ export default function SamparkResearch() {
           onCompare={handleCompareToggle}
         />
       )}
-      {huggingFaceUrl && <ResearchHuggingFaceNotice
+      {active && huggingFaceUrl && <ResearchHuggingFaceNotice
         key={huggingFaceUrl}
         url={huggingFaceUrl}
         onClose={() => setHuggingFaceUrl('')}

@@ -428,7 +428,7 @@ function SamparkMoreForYouCard({ item, saved, savedReady, isPending, onOpen, onS
   );
 }
 
-export default function SamparkForYou() {
+export default function SamparkForYou({ active = true } = {}) {
   const [status, setStatus] = useState(null);
   const [preferences, setPreferences] = useState(null);
   const [feed, setFeed] = useState(null);
@@ -575,9 +575,19 @@ export default function SamparkForYou() {
     };
   }, [loadAttempt, loadFeed, loadSavedState, loadActivity]);
 
+  // Refresh lightweight private status on return, not the ranked feed.
+  const wasActiveRef = useRef(active);
+  useEffect(() => {
+    if (active && !wasActiveRef.current) {
+      loadSavedState();
+      loadActivity();
+    }
+    wasActiveRef.current = active;
+  }, [active, loadSavedState, loadActivity]);
+
   const reactionSignature = useMemo(() => items.map(reactionIdentity).filter(Boolean).join('|'), [items]);
   useEffect(() => {
-    if (!reactionSignature) return undefined;
+    if (!active || !reactionSignature) return undefined;
     let cancelled = false;
     const identities = reactionSignature.split('|');
     const sync = async () => {
@@ -601,7 +611,7 @@ export default function SamparkForYou() {
       window.clearInterval(timer);
       window.removeEventListener('focus', sync);
     };
-  }, [reactionSignature]);
+  }, [active, reactionSignature]);
 
   const runItemAction = async (action, item, work) => {
     const baseKey = articleKey(item);
@@ -662,7 +672,15 @@ export default function SamparkForYou() {
   };
 
   useEffect(() => {
-    if (!openArticle) return undefined;
+    if (active) return;
+    if (openArticle) closeDossier();
+    setFollowingOpen(false);
+    flush({ keepalive: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
+  useEffect(() => {
+    if (!active || !openArticle) return undefined;
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden' && dwellStarted.current) {
         dwellAccumulated.current += Date.now() - dwellStarted.current;
@@ -673,7 +691,7 @@ export default function SamparkForYou() {
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [openArticle]);
+  }, [active, openArticle]);
 
   const toggleSave = async (item) => {
     if (savedState.status !== 'ready') {
@@ -999,7 +1017,7 @@ export default function SamparkForYou() {
         initial={preferences}
         onClose={() => setPrefsOpen(false)}
         onSaved={(next) => { setPreferences(next); setLoadAttempt((c) => c + 1); }}
-        open={prefsOpen}
+        open={active && prefsOpen}
         taxonomy={status?.taxonomy}
       />
       <SamparkFollowingModal
@@ -1010,11 +1028,11 @@ export default function SamparkForYou() {
         onOpenArticle={(item) => { setFollowingOpen(false); openDossier(item); }}
         onRetry={loadFollowing}
         onUnfollow={unfollowThread}
-        open={followingOpen}
+        open={active && followingOpen}
         threads={followingThreads}
       />
       <ArticleModal
-        item={openArticle}
+        item={active ? openArticle : null}
         variant="for-you"
         onClose={closeDossier}
         onHide={async (item) => { closeDossier(); await hide(item); }}

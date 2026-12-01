@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { useWorkspaceActive } from '../shared/WorkspaceActivity.jsx';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { imageOf } from './allNewsModel.js';
 
 export default function FeaturedCarousel({ items=[], onOpen, showRegionTag = true }){
+  const workspaceActive = useWorkspaceActive();
   const safeItems = (items || []).filter(Boolean);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -12,7 +14,7 @@ export default function FeaturedCarousel({ items=[], onOpen, showRegionTag = tru
   const prefersReducedMotion = () => {
     try { return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
   };
-  const autoplayBlocked = paused || userPaused || safeItems.length < 2 || prefersReducedMotion() || docHidden;
+  const autoplayBlocked = !workspaceActive || paused || userPaused || safeItems.length < 2 || prefersReducedMotion() || docHidden;
 
   useEffect(()=>{
     if(autoplayBlocked) return undefined;
