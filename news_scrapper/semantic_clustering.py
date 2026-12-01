@@ -33,6 +33,7 @@ except ImportError:
     BART_AVAILABLE = False
 
 from core.settings import NEWS_RUNTIME_DIR, model_path
+from news_scrapper.local_summary_cache import LocalSummaryCache, model_revision
 
 BASE_DIR = NEWS_RUNTIME_DIR
 SEMANTIC_MODEL_DIR = model_path("semantic_model", "semantic_model")
@@ -92,6 +93,7 @@ class MinimalSemanticEngine:
         self.sentiment_analyzer = None
         self.bart_model = None
         self.bart_tokenizer = None
+        self.summary_cache = None
         self.load_models(load_summarizer=load_summarizer)
 
     def load_models(self, load_summarizer=False):
@@ -245,23 +247,39 @@ class MinimalSemanticEngine:
             return text[:300].strip() + '.'
         return result
 
+    def enable_scheduler_summary_cache(self):
+        self.summary_cache = LocalSummaryCache(
+            BASE_DIR / "local_bart_summary_cache",
+            model_revision(BART_MODEL_DIR),
+            max_items=max(0, int(os.environ.get("SCHEDULER_LOCAL_SUMMARY_CACHE_MAX_ITEMS", "5000"))),
+        )
+
+    def _generate_bart(self, kind, text, generation):
+        cache = self.summary_cache
+        if cache is not None:
+            cached = cache.get(kind, text, generation)
+            if cached is not None:
+                return cached
+        inputs = self.bart_tokenizer(
+            [text], max_length=1024, return_tensors="pt", truncation=True
+        )
+        with SUMMARY_INFERENCE_LOCK:
+            summary_ids = self.bart_model.generate(inputs["input_ids"], **generation)
+        result = self.bart_tokenizer.decode(summary_ids[0], skip_special_tokens=True)
+        if cache is not None:
+            cache.put(kind, text, generation, result)
+        return result
+
     def generate_ppt_summary(self, text_list):
         combined_text = " ".join(text_list)
         self.load_bart_model()
         if not self.bart_model or len(combined_text) < 200:
             return self.clean_summary(combined_text)
         try:
-            inputs = self.bart_tokenizer(
-                [combined_text], max_length=1024,
-                return_tensors="pt", truncation=True
-            )
-            with SUMMARY_INFERENCE_LOCK:
-                summary_ids = self.bart_model.generate(
-                    inputs["input_ids"],
-                    num_beams=2, min_length=60, max_length=200, early_stopping=True,
-                    length_penalty=2.0, no_repeat_ngram_size=3,
-                )
-            return self.bart_tokenizer.decode(summary_ids[0], skip_special_tokens=True)
+            return self._generate_bart("ppt", combined_text, dict(
+                num_beams=2, min_length=60, max_length=200, early_stopping=True,
+                length_penalty=2.0, no_repeat_ngram_size=3,
+            ))
         except:
             return self.clean_summary(combined_text)
 
@@ -275,17 +293,10 @@ class MinimalSemanticEngine:
         elif word_count < 500: min_len, max_len = 80, 250
         else: min_len, max_len = 150, 400
         try:
-            inputs = self.bart_tokenizer(
-                [combined_text], max_length=1024,
-                return_tensors="pt", truncation=True
-            )
-            with SUMMARY_INFERENCE_LOCK:
-                summary_ids = self.bart_model.generate(
-                    inputs["input_ids"],
-                    num_beams=4, min_length=min_len, max_length=max_len, early_stopping=True,
-                    length_penalty=2.0, no_repeat_ngram_size=3,
-                )
-            return self.bart_tokenizer.decode(summary_ids[0], skip_special_tokens=True)
+            return self._generate_bart("dynamic", combined_text, dict(
+                num_beams=4, min_length=min_len, max_length=max_len, early_stopping=True,
+                length_penalty=2.0, no_repeat_ngram_size=3,
+            ))
         except Exception as e:
             print(f"FUSION ENGINE: Dynamic Summary Error ({e})", flush=True)
             return self.clean_summary(combined_text)
@@ -902,6 +913,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--job-id", default=None)
     parser.add_argument("--fast-mode", action="store_true", default=False)
+    parser.add_argument("--cache-local-summaries", action="store_true", default=False)
     parser.add_argument(
         "--mode",
         choices=["batch", "stream", "cluster"],
@@ -909,10 +921,18 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     engine = MinimalSemanticEngine()
+    if args.cache_local_summaries and not args.fast_mode and args.mode == "batch":
+        engine.enable_scheduler_summary_cache()
     if args.mode == "stream":
         for event in engine.fuse_stream(job_id=args.job_id, fast_mode=args.fast_mode):
             print(json.dumps(event, ensure_ascii=False), flush=True)
     elif args.mode == "cluster":
         engine.fuse_cluster(job_id=args.job_id, fast_mode=args.fast_mode)
     else:
-        engine.fuse(job_id=args.job_id, fast_mode=args.fast_mode)
+        try:
+            engine.fuse(job_id=args.job_id, fast_mode=args.fast_mode)
+        finally:
+            cache = engine.summary_cache
+            if cache is not None:
+                print(f"FUSION ENGINE: Local BART cache: {cache.hits} hits, "
+                      f"{cache.writes} stored, {cache.errors} cache errors.", flush=True)

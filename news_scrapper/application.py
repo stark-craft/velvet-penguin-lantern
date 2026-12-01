@@ -245,6 +245,7 @@ SCHEDULER_ENABLED = env_bool("SCHEDULER_ENABLED", True)
 SCHEDULER_INTERVAL_SECONDS = 4 * 60 * 60
 SCHEDULER_BUSY_RECHECK_SECONDS = 30
 SCHEDULER_IO_WORKERS = max(1, min(4, int(os.environ.get("SCHEDULER_IO_WORKERS", "3"))))
+SCHEDULER_CLUSTER_TIMEOUT_SECONDS = max(60, int(os.environ.get("SCHEDULER_CLUSTER_TIMEOUT_SECONDS", "10800")))
 BOUNCER_TRAIN_TIMEOUT_SECONDS = max(60, int(os.environ.get("BOUNCER_TRAIN_TIMEOUT_SECONDS", "1800")))
 UNIFIED_CORPUS_SHADOW_ENABLED = env_bool("UNIFIED_CORPUS_SHADOW_ENABLED", False)
 UNIFIED_CORPUS_ENABLED = env_bool("UNIFIED_CORPUS_ENABLED", True)
@@ -3457,13 +3458,16 @@ def run_scheduler_for_profile(profile: str, capabilities=None, stage_metrics=Non
                 flush=True,
             )
         else:
+            clustering_command.append("--cache-local-summaries")
             print(
                 f"[SCHEDULER:{profile}] MiniLM clustering with local BART "
-                "summarization fallback.",
+                "summarization fallback and durable summary cache.",
                 flush=True,
             )
+        print(f"[SCHEDULER:{profile}] Fusion timeout: {SCHEDULER_CLUSTER_TIMEOUT_SECONDS}s", flush=True)
         step("semantic_clustering", _run_managed_child, clustering_command,
-             cwd=str(PROJECT_ROOT), key="cluster:" + profile, timeout=3600)
+             cwd=str(PROJECT_ROOT), key="cluster:" + profile,
+             timeout=SCHEDULER_CLUSTER_TIMEOUT_SECONDS)
         if not os.path.exists(cluster_file):
             print(f"[SCHEDULER:{profile}] Failed to generate cluster file.")
             return False
