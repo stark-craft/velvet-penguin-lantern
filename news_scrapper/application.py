@@ -245,6 +245,7 @@ SCHEDULER_ENABLED = env_bool("SCHEDULER_ENABLED", True)
 SCHEDULER_INTERVAL_SECONDS = 4 * 60 * 60
 SCHEDULER_BUSY_RECHECK_SECONDS = 30
 SCHEDULER_IO_WORKERS = max(1, min(4, int(os.environ.get("SCHEDULER_IO_WORKERS", "3"))))
+PIPELINE_PROGRESS_EVERY = max(1, int(os.environ.get("PIPELINE_PROGRESS_EVERY", "1")))
 SCHEDULER_CLUSTER_TIMEOUT_SECONDS = max(60, int(os.environ.get("SCHEDULER_CLUSTER_TIMEOUT_SECONDS", "10800")))
 BOUNCER_TRAIN_TIMEOUT_SECONDS = max(60, int(os.environ.get("BOUNCER_TRAIN_TIMEOUT_SECONDS", "1800")))
 UNIFIED_CORPUS_SHADOW_ENABLED = env_bool("UNIFIED_CORPUS_SHADOW_ENABLED", False)
@@ -1894,11 +1895,27 @@ def _record_pipeline_accounting(profile: str, accounting: dict) -> None:
         LAST_PIPELINE_ACCOUNTING[profile] = snapshot
 
 
+def _log_pipeline_progress(profile, stage, done, total, started, *, force=False, **counts):
+    """Flush real cumulative outcomes; never include tokens or article bodies."""
+    if not (force or done == 1 or done == total or done % PIPELINE_PROGRESS_EVERY == 0):
+        return
+    elapsed = max(0.0, time.monotonic() - started)
+    percent = 100 * done / total if total else 100.0
+    fields = " | ".join(f"{key.replace('_', ' ')}: {value}" for key, value in counts.items())
+    print(
+        f"[PIPELINE:{profile}] [{stage}] {done}/{total} ({percent:.1f}%)"
+        f" | {fields} | elapsed: {elapsed:.1f}s",
+        flush=True,
+    )
+
+
 def run_bouncer_filter_on_items(items, profile=DEFAULT_PROFILE, stage="raw"):
     filtered_items = []
     dropped_count = 0
     low_priority_count = 0
-    for item in items if isinstance(items, list) else []:
+    source_items = items if isinstance(items, list) else []
+    started = time.monotonic()
+    for index, item in enumerate(source_items, 1):
         decision = bouncer_decision(
             item.get("title", ""),
             get_bouncer_summary_from_item(item),
@@ -1926,6 +1943,12 @@ def run_bouncer_filter_on_items(items, profile=DEFAULT_PROFILE, stage="raw"):
                 decision,
                 profile,
                 item,
+            )
+        if stage.startswith("scheduler"):
+            _log_pipeline_progress(
+                profile, "Gatekeeper " + stage, index, len(source_items), started,
+                kept=len(filtered_items), low_priority=low_priority_count,
+                dropped=dropped_count,
             )
     return filtered_items, dropped_count, low_priority_count
 
@@ -1966,7 +1989,13 @@ def enrich_raw_articles(
     cached_hits = 0
     explicit_errors = 0
     web_attempts = 0
+    api_successes = 0
     degraded = False
+    started = time.monotonic()
+    fallback_log_lock = threading.Lock()
+    fallback_completed = 0
+    fallback_successes = 0
+    fallback_failures = 0
     cached_values = WEB_SEARCH_CACHE.read()
     if not isinstance(cached_values, dict):
         cached_values = {}
@@ -1976,17 +2005,30 @@ def enrich_raw_articles(
         flush=True,
     )
     def extract_fallback(job):
+        nonlocal fallback_completed, fallback_successes, fallback_failures
         index, item, reason = job
+        extracted = None
+        failure = None
         try:
-            return index, targeted_local_extract_article(item, reason=reason), None
+            extracted = targeted_local_extract_article(item, reason=reason)
         except Exception as error:
+            failure = error
             print(
                 f"[PIPELINE:{profile}] Targeted local extraction failed for "
                 f"'{str(item.get('title') or item.get('link') or '')[:70]}': "
                 f"{type(error).__name__}: {error}",
                 flush=True,
             )
-            return index, None, error
+        with fallback_log_lock:
+            fallback_completed += 1
+            fallback_successes += int(failure is None)
+            fallback_failures += int(failure is not None)
+            if local_workers > 1:
+                _log_pipeline_progress(
+                    profile, "Local extraction", fallback_completed, len(fallback_jobs),
+                    fallback_started, recovered=fallback_successes, failed=fallback_failures,
+                )
+        return index, extracted, failure
 
     def accept_fallback(result):
         nonlocal fallback_count, explicit_errors
@@ -2004,10 +2046,21 @@ def enrich_raw_articles(
         else:
             fallback_jobs.append(job)
 
+    def report_web_progress(index):
+        _log_pipeline_progress(
+            profile, "Web Search", index + 1, len(source_items), started,
+            api_attempts=web_attempts, api_success=api_successes,
+            cache_hits=cached_hits, api_failed=service_failures,
+            retained=successful + fallback_count,
+            keyword_rejected=rejected_for_keywords, fallback_pending=len(fallback_jobs),
+            local_recovered=fallback_count, local_failed=explicit_errors,
+        )
+
     for index, item in enumerate(source_items):
         if index >= limit or degraded:
             reason = "web_search_overflow" if index >= limit else "web_search_runtime_degraded"
             queue_fallback(index, item, reason)
+            report_web_progress(index)
             continue
         cache_key = pipeline_cache_key(item)
         cached = cached_values.get(cache_key)
@@ -2042,6 +2095,7 @@ def enrich_raw_articles(
                     "enrichment_error": f"{type(error).__name__}: {error}"[:500],
                 }
             if enriched.get("enrichment_status") == "success":
+                api_successes += 1
                 cache_success(WEB_SEARCH_CACHE, cache_key, enriched)
                 enriched["enrichment_cache"] = "miss"
         if enriched.get("enrichment_status") == "success":
@@ -2081,8 +2135,12 @@ def enrich_raw_articles(
                     "candidates will use targeted local extraction.",
                     flush=True,
                 )
+        report_web_progress(index)
         if index + 1 < min(limit, len(source_items)) and WEB_SEARCH_ENRICH_DELAY_SECONDS:
             time.sleep(WEB_SEARCH_ENRICH_DELAY_SECONDS)
+    fallback_started = time.monotonic()
+    if fallback_jobs:
+        print(f"[PIPELINE:{profile}] Local extraction starting: {len(fallback_jobs)} candidates.", flush=True)
     for result in ordered_parallel_map(extract_fallback, fallback_jobs, local_workers):
         accept_fallback(result)
     output = [item for _, item in sorted(output, key=lambda pair: pair[0])]
@@ -2091,6 +2149,8 @@ def enrich_raw_articles(
         "discovered": len(source_items),
         "web_search_budget": limit,
         "web_search_success": successful,
+        "web_search_api_attempts": web_attempts,
+        "web_search_api_success": api_successes,
         "web_search_failures": service_failures,
         "targeted_local_fallback": fallback_count,
         "web_search_overflow": overflow_count,
@@ -2102,8 +2162,8 @@ def enrich_raw_articles(
     }
     _record_pipeline_accounting(profile, accounting)
     print(
-        f"[PIPELINE:{profile}] Web Search success: {successful}\n"
-        f"[PIPELINE:{profile}] Web Search failures: {service_failures}\n"
+        f"[PIPELINE:{profile}] Web Search retained after keyword validation: {successful}\n"
+        f"[PIPELINE:{profile}] Web Search API calls: {web_attempts}; successful: {api_successes}; failed: {service_failures}\n"
         f"[PIPELINE:{profile}] Targeted local fallback: {fallback_count}\n"
         f"[PIPELINE:{profile}] Overflow local extraction: {overflow_count}\n"
         f"[PIPELINE:{profile}] Cached hits: {cached_hits}\n"
@@ -2237,10 +2297,19 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
         chat_limit = 0
     chat_fallback_indices = []
     chat_successes = 0
+    chat_api_attempts = 0
+    chat_api_successes = 0
+    chat_cache_hits = 0
+    chat_failures = 0
     metadata_failures = 0
     source_items = list(items or [])
+    metadata_started = time.monotonic()
+    metadata_lock = threading.Lock()
+    metadata_done = 0
+    metadata_status_counts = {}
 
     def extract_metadata(original):
+        nonlocal metadata_done
         item = dict(original)
         failed = False
         if enrich_article_image_metadata is not None:
@@ -2255,11 +2324,27 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
                     f"'{item.get('title', '')[:70]}'; retaining the article.",
                     flush=True,
                 )
+        with metadata_lock:
+            metadata_done += 1
+            status = "failed" if failed else item.get("image_metadata_status") or "unreported"
+            metadata_status_counts[status] = metadata_status_counts.get(status, 0) + 1
+            _log_pipeline_progress(
+                profile, "Image metadata", metadata_done, len(source_items), metadata_started,
+                fetched=metadata_status_counts.get("success", 0),
+                already_present=metadata_status_counts.get("already_present", 0),
+                failed=metadata_status_counts.get("failed", 0),
+                other=metadata_done - sum(metadata_status_counts.get(key, 0)
+                    for key in ("success", "already_present", "failed")),
+            )
         return item, failed
 
+    print(f"[PIPELINE:{profile}] Image metadata starting: {len(source_items)} articles.", flush=True)
     metadata_results = ordered_parallel_map(extract_metadata, source_items, local_workers)
+    chat_started = time.monotonic()
+    if chat_enabled:
+        print(f"[PIPELINE:{profile}] Samsung Chat starting: {len(source_items)} articles; budget: {min(chat_limit, len(source_items))}.", flush=True)
     for index, (item, failed) in enumerate(metadata_results):
-        metadata_failures += int(failed)
+        metadata_failures += int(failed or item.get("image_metadata_status") == "failed")
         if chat_enabled and summarize_article_with_chat is not None and index < chat_limit:
             cache_key = pipeline_cache_key(item, include_sources=True)
             cached_values = CHAT_SUMMARY_CACHE.read()
@@ -2274,7 +2359,9 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
                 # summary fields for matching article content.
                 item.update(chat_summary_cache_payload(cached))
                 item["chat_summary_cache"] = "hit"
+                chat_cache_hits += 1
             else:
+                chat_api_attempts += 1
                 try:
                     summarized = summarize_article_with_chat(item)
                 except Exception as error:
@@ -2284,6 +2371,7 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
                         "chat_summary_error": f"{type(error).__name__}: {error}"[:500],
                     }
                 if summarized.get("chat_summary_status") == "success":
+                    chat_api_successes += 1
                     cache_success(
                         CHAT_SUMMARY_CACHE,
                         cache_key,
@@ -2292,6 +2380,7 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
                 item = summarized
                 item["chat_summary_cache"] = "miss"
             if item.get("chat_summary_status") != "success":
+                chat_failures += 1
                 print(
                     f"[PIPELINE:{profile}] Samsung Chat failed for "
                     f"'{item.get('title', '')[:70]}': "
@@ -2302,8 +2391,6 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
                 chat_fallback_indices.append(len(output))
             else:
                 chat_successes += 1
-            if index + 1 < min(chat_limit, len(source_items)) and FINAL_CHAT_SUMMARY_DELAY_SECONDS:
-                time.sleep(FINAL_CHAT_SUMMARY_DELAY_SECONDS)
         elif chat_enabled and index >= chat_limit:
             # Fast clustering intentionally omitted local summarization because
             # Chat owned the stage. Items beyond the configured Chat budget
@@ -2311,12 +2398,22 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
             chat_fallback_indices.append(len(output))
             item["chat_summary_status"] = "budget_local_fallback"
         output.append(item)
+        if chat_enabled:
+            _log_pipeline_progress(
+                profile, "Samsung Chat", index + 1, len(source_items), chat_started,
+                api_attempts=chat_api_attempts, api_success=chat_api_successes,
+                cache_hits=chat_cache_hits, failed=chat_failures,
+                completed=chat_successes, fallback_pending=len(chat_fallback_indices),
+            )
+            if index + 1 < min(chat_limit, len(source_items)) and FINAL_CHAT_SUMMARY_DELAY_SECONDS:
+                time.sleep(FINAL_CHAT_SUMMARY_DELAY_SECONDS)
     if not chat_enabled:
         return [
             structure_summary_for_dossier(item, "local_bart")
             for item in output
         ]
     if chat_fallback_indices:
+        print(f"[PIPELINE:{profile}] Local summary fallback starting: {len(chat_fallback_indices)} articles.", flush=True)
         fallback_items = apply_local_bart_fallback(
             [output[index] for index in chat_fallback_indices],
             profile,
@@ -2326,7 +2423,9 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
             output[index] = fallback
     print(
         f"[PIPELINE:{profile}] Chat eligible: {min(chat_limit, len(output))}; "
-        f"success: {chat_successes}; local fallback: "
+        f"success: {chat_successes}; API attempts: {chat_api_attempts}; "
+        f"API successful: {chat_api_successes}; cache hits: {chat_cache_hits}; "
+        f"failed: {chat_failures}; local fallback: "
         f"{len(chat_fallback_indices)}; metadata failures: {metadata_failures}; "
         f"final retained: {len(output)}",
         flush=True,
