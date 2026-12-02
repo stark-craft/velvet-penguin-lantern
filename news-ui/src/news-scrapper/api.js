@@ -572,6 +572,25 @@ export const updateViewerProfile = (profile) =>
     }),
   });
 
+// ---------- VOC feedback ----------
+// Never coalesce private ticket reads across browser identity/role changes.
+// VOC writes do not invalidate unrelated news workspace caches.
+async function vocFetch(url, options = {}) {
+  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...rest } = options;
+  const res = await fetchWithTimeout(BASE + url, {
+    ...rest, cache: 'no-store', headers: { 'Content-Type': 'application/json', ...(rest.headers || {}) },
+  }, timeoutMs);
+  return readApiResponse(res);
+}
+export const submitVocFeedback = (payload) =>
+  vocFetch('/voc', { method: 'POST', body: JSON.stringify(payload), timeoutMs: 30000 });
+export const getVocFeedback = (reviewer, params = {}, options = {}) =>
+  vocFetch('/voc/' + (reviewer ? 'review' : 'mine') + '?' + new URLSearchParams(params), options);
+export const getVocTicket = (reviewer, id, options = {}) =>
+  vocFetch('/voc/' + (reviewer ? 'review' : 'mine') + '/' + encodeURIComponent(id), options);
+export const updateVocTicket = (id, payload) =>
+  vocFetch('/voc/' + encodeURIComponent(id) + '/status', { method: 'POST', body: JSON.stringify(payload) });
+
 // ---------- Analytics ----------
 export const getAnalyticsAccess = () => jsonFetch('/analytics/access');
 export const getAnalyticsV2 = (first, last, options = {}) =>

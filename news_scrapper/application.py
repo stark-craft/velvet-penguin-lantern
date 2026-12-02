@@ -827,7 +827,6 @@ not_interested_lock = threading.Lock()
 briefing_lock = threading.RLock()
 tracker_lock = threading.Lock()
 workflow_lock = threading.RLock()
-voc_lock = threading.Lock()
 sites_lock = threading.Lock()
 viewer_hidden_lock = threading.Lock()
 viewer_saved_lock = threading.RLock()
@@ -3815,6 +3814,11 @@ async def lifespan(app: FastAPI):
         except Exception as error:
             ACTIVITY_STORE.ready = False
             print(f"[ANALYTICS] SQLite initialization or migration failed: {type(error).__name__}", flush=True)
+    try:
+        imported_voc = VOC_STORE.initialize()
+        print(f"[VOC] SQLite feedback store ready. Legacy records imported: {imported_voc}", flush=True)
+    except Exception as error:
+        print(f"[VOC] SQLite initialization failed: {type(error).__name__}", flush=True)
     resume_personal_briefing_jobs()
     scheduler_shutdown_event.clear()
     training_worker_stop.clear()
@@ -5688,176 +5692,44 @@ def get_history_file(request: Request, filename: str):
 
 
 # ==========================================
-# VOC FEEDBACK STORE
+# VOC FEEDBACK STORE — SQLite
 # ==========================================
+from news_scrapper.voc_store import VocStore
+from news_scrapper.voc_router import create_voc_router
+
 VOC_FEEDBACK_FILE = os.path.join(ROOT_DIR, "voc_feedback.json")
+VOC_STORE = VocStore(Path(ROOT_DIR) / "voc.db", VOC_FEEDBACK_FILE)
 
 
-@app.post("/voc")
-async def submit_voc_feedback(request: Request):
-    import uuid
+def _voc_principal(request: Request):
+    # No legacy IP fallback for ownership of private tickets.
+    return str(getattr(request.state, "private_viewer_key", "") or "")
 
-    payload = await request.json()
-    message = str(payload.get("message", "")).strip()
-    if not message:
-        return {"status": "error", "message": "Feedback message is required"}
-    rating = payload.get("rating")
-    focus = str(payload.get("focus") or payload.get("category") or payload.get("type") or "general").strip()
-    # mandatory fields: rating and focus must be present per Sampark spec where used
-    # but we allow backward compat: if missing, store as provided
-    profile = get_active_profile_name(request)
-    # Use signed browser viewer identity, avoid storing raw IP where private key sufficient
-    viewer_key = get_private_viewer_key(request)
-    # Store irreversible pseudonymous identifier for correlation, do not expose full viewer_key
-    import hashlib as _hashlib
-    pseudonym = _hashlib.sha256((viewer_key or "anon").encode()).hexdigest()[:16] if viewer_key else "anon"
-    safe_label = pseudonym[:8] if pseudonym else "anon"
-    # Resolve display identity using signed browser viewer rather than IP
-    display_name = "anonymous"
+
+def _voc_label(request: Request, principal: str):
+    # Browser-scoped labels are not verified employee identities.
     try:
-        # try private viewer key first, fallback to IP-based profile for legacy
-        private_profiles = load_viewer_profiles()
-        # private key may have entry keyed by viewer_key (hashed cookie) via viewer_profiles if previously saved as legacy migration? Check both
-        candidate = private_profiles.get(viewer_key) or {}
-        if candidate.get("display_name"):
-            display_name = str(candidate.get("display_name")).strip() or "anonymous"
-        else:
-            # fallback legacy IP profile
-            ip_profile = get_viewer_profile(get_client_ip(request))
-            display_name = str(ip_profile.get("display_name") or "").strip() or "anonymous"
+        record = capability_service.principal_record(principal)
+        if record.get("display_name"):
+            return str(record["display_name"]), "administrator_label"
+        profile = load_viewer_profiles().get(principal) or {}
+        if profile.get("display_name"):
+            return str(profile["display_name"]), "self_reported"
     except Exception:
-        display_name = "anonymous"
-    feedback_item = {
-        "id": str(uuid.uuid4()),
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-        "name": str(payload.get("name", display_name)).strip() or "anonymous",
-        "type": focus or "general",
-        "focus": focus,
-        "category": focus,
-        "rating": int(rating) if str(rating).isdigit() else rating if rating is not None else None,
-        "message": message,
-        "page": str(payload.get("page", payload.get("surface", "unknown"))).strip() or "unknown",
-        "surface": str(payload.get("surface", payload.get("page", "unknown"))).strip() or "unknown",
-        "profile": profile,
-        "viewer_pseudonym": pseudonym,
-        "viewer_label": safe_label,
-        "viewer_ip_hash": pseudonym,
-        "viewer_name": display_name,
-        "status": "open",
-        "safe_metadata": {
-            "page": str(payload.get("page", "unknown")).strip(),
-            "focus": focus,
-            "rating": rating,
-        },
-    }
-    with voc_lock:
-        items = []
-        if os.path.exists(VOC_FEEDBACK_FILE):
-            try:
-                with open(VOC_FEEDBACK_FILE, "r", encoding="utf-8") as f:
-                    items = json.load(f)
-            except Exception:
-                items = []
-        items.insert(0, feedback_item)
-        temp_file = f"{VOC_FEEDBACK_FILE}.{secrets.token_hex(6)}.tmp"
-        with open(temp_file, "w", encoding="utf-8") as f:
-            json.dump(items[:500], f, indent=2, ensure_ascii=False)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(temp_file, VOC_FEEDBACK_FILE)
-    record_browser_activity_best_effort(request, "voc_feedback", event_id=feedback_item["id"])
-    return {"status": "success", "message": "Feedback saved", "item": feedback_item, "receipt_id": feedback_item["id"]}
+        pass
+    return "", "browser"
 
 
-@app.get("/voc/review")
-def voc_review_list(request: Request):
-    # Protected: voc.review capability, with analytics.view as fallback; do not catch unrelated exceptions
-    from fastapi import HTTPException as _HTTP
-    has_access = False
-    last_exc = None
-    for cap in ("voc.review", "analytics.view"):
-        try:
-            capability_service.require_capability(request, cap)
-            has_access = True
-            break
-        except _HTTP as e:
-            if e.status_code != 403:
-                raise
-            last_exc = e
-            continue
-    if not has_access:
-        raise last_exc or _HTTP(status_code=403, detail="You do not have access to this operation.")
-    with voc_lock:
-        items = []
-        if os.path.exists(VOC_FEEDBACK_FILE):
-            try:
-                with open(VOC_FEEDBACK_FILE, "r", encoding="utf-8") as f:
-                    items = json.load(f)
-            except Exception:
-                items = []
-        # Do not expose full signed viewer key; return sanitized records with pseudonym only
-        sanitized = []
-        for it in items:
-            copy = dict(it)
-            copy.pop("viewer_key", None)
-            # ensure viewer_pseudonym present for correlation, viewer_label for display
-            sanitized.append(copy)
-        # Build theme/count summaries from actual data
-        themes = {}
-        for it in sanitized:
-            key = str(it.get("focus") or it.get("type") or "general")
-            themes[key] = themes.get(key, 0) + 1
-        return {"status": "success", "items": sanitized, "themes": themes, "count": len(sanitized)}
+def _voc_rate_limit(request: Request, principal: str):
+    REQUEST_LIMITER.check("voc.submit", principal, limit=20, window_seconds=3600)
+    REQUEST_LIMITER.check("voc.submit.network", get_client_ip(request), limit=120, window_seconds=3600)
 
 
-@app.post("/voc/{feedback_id}/status")
-def voc_update_status(feedback_id: str, request: Request, payload: dict = Body(...)):
-    from fastapi import HTTPException as _HTTP
-    has_access = False
-    last_exc = None
-    for cap in ("voc.review", "analytics.view"):
-        try:
-            capability_service.require_capability(request, cap)
-            has_access = True
-            break
-        except _HTTP as e:
-            if e.status_code != 403:
-                raise
-            last_exc = e
-            continue
-    if not has_access:
-        raise last_exc or _HTTP(status_code=403, detail="You do not have access to this operation.")
-    new_status = str(payload.get("status") or "").strip().lower()
-    if new_status not in {"open", "acknowledged", "resolved"}:
-        raise HTTPException(status_code=400, detail="Status must be open, acknowledged, or resolved")
-    with voc_lock:
-        items = []
-        if os.path.exists(VOC_FEEDBACK_FILE):
-            try:
-                with open(VOC_FEEDBACK_FILE, "r", encoding="utf-8") as f:
-                    items = json.load(f)
-            except Exception:
-                items = []
-        updated = None
-        changed = False
-        for it in items:
-            if str(it.get("id")) == str(feedback_id):
-                changed = it.get("status") != new_status
-                it["status"] = new_status
-                it["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-                updated = it
-                break
-        if not updated:
-            raise HTTPException(status_code=404, detail="Feedback not found")
-        temp_file = f"{VOC_FEEDBACK_FILE}.{secrets.token_hex(6)}.tmp"
-        with open(temp_file, "w", encoding="utf-8") as f:
-            json.dump(items, f, indent=2, ensure_ascii=False)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(temp_file, VOC_FEEDBACK_FILE)
-    if changed:
-        record_browser_activity_best_effort(request, "voc_status_" + new_status)
-    return {"status": "success", "item": updated}
+app.include_router(create_voc_router(
+    VOC_STORE, principal=_voc_principal,
+    require_review=lambda request: capability_service.require_capability(request, "voc.review"),
+    label=_voc_label, audit=record_browser_activity_best_effort, rate_limit=_voc_rate_limit,
+))
 
 
 # ==========================================

@@ -101,6 +101,7 @@ def bootstrap_capabilities_for_ip(ip: str) -> set[str]:
         ("FULL_ACCESS_ALLOWED_IPS", "", set(ALL_CAPABILITIES) - {INDIVIDUAL_ANALYTICS_CAPABILITY}),
         ("CONTRIBUTIONS_ALLOWED_IPS", "127.0.0.1,::1", {"contributions.create"}),
         ("ANALYTICS_ALLOWED_IPS", "127.0.0.1,::1", {"analytics.view"}),
+        ("VOC_REVIEW_ALLOWED_IPS", "", {"voc.review"}),
         (
             "GATEKEEPER_ALLOWED_IPS",
             "127.0.0.1,::1",
