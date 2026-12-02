@@ -36,11 +36,14 @@ POST /voc/{id}/status. Legacy status and submission clients remain supported,
 but review results are now paginated, preview-only and restricted to voc.review.
 Full feedback remains available in authorized ticket details.
 Submitted -> Acknowledged -> In progress -> Resolved, with reopening allowed.
-Category, type, priority and assignment labels are editable.  Reviewer changes
-are transactional and version checked; stale updates return 409. Internal
-notes remain reviewer-only. Public replies appear in My feedback. Assignment
-is a label, not an SSO lookup, email or notification workflow. No fabricated
-feedback metrics. SQLite activity telemetry records successful submission and
+Category, type and priority are editable. Save review records changes without
+closing; Resolve & close saves the draft and sets resolved in the same
+transaction. Reopen feedback sets in_progress. A public resolution response is
+optional. Assignment has been removed from the reviewer interface; existing
+database fields and historical audit records remain intact for compatibility.
+Reviewer changes are transactional and version checked; stale updates return
+409. Internal notes remain reviewer-only. Public replies appear in My feedback.
+No fabricated feedback metrics. SQLite activity telemetry records successful submission and
 review action names, never the message or private notes.
 
 ## Acceptance
@@ -51,8 +54,10 @@ From project root:
 From news-ui: npm run build
 Restart backend only when scheduler idle. Look for "[VOC] SQLite feedback store ready."
 Verify old JSON count against imported records, submit a ticket, reload My
-feedback, review from a separate authorized browser, assign/acknowledge/resolve
-with a public reply and internal note. Confirm submitter sees public response
+feedback, review from a separate authorized browser, acknowledge, then use
+Resolve & close with a public reply and internal note. Verify the resolved
+status and reply appear in My feedback. Reopen from the review details and
+verify In progress. Confirm the assignment input and list label are absent. Confirm submitter sees public response
 only, other ordinary browser receives 404 on ticket lookup, analytics-only
 browser receives 403 on review endpoints, and revoked reviewer loses access.
 Test retry after timeout, filters/paging, responsive layout, and production

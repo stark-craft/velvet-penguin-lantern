@@ -11,6 +11,7 @@ const CATEGORIES = {general:'General',signal_quality:'News & signal quality',for
   performance:'Performance',access:'Access & permissions',analytics:'Analytics',other:'Other'};
 const KINDS = {suggestion:'Suggestion',bug:'Bug report',question:'Question',appreciation:'Appreciation',other:'Other'};
 const STATUSES = {open:'Submitted',acknowledged:'Acknowledged',in_progress:'In progress',resolved:'Resolved'};
+const ACTIVE_STATUSES = {open:'Submitted',acknowledged:'Acknowledged',in_progress:'In progress'};
 const PRIORITIES = {untriaged:'Untriaged',low:'Low',normal:'Normal',high:'High',urgent:'Urgent'};
 const RATINGS = ['Poor','Fair','Okay','Good','Excellent'];
 const LIMIT=30;
@@ -96,6 +97,7 @@ function TicketDetail({reviewer,id,onClose,onUpdated}) {
   const [revision,setRevision]=useState(0);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
   const pending=useRef(false);
   useEffect(()=>{
     let live=true;const controller=new AbortController();
@@ -104,22 +106,28 @@ function TicketDetail({reviewer,id,onClose,onUpdated}) {
       if(!live)return;const item=res.item;
       setState({loading:false,item,error:''});
       setEdit({status:item.status,category:item.category,kind:item.kind,priority:item.priority||'untriaged',
-        assignee:item.assignee||'',version:item.version,public_note:'',internal_note:''});
+        version:item.version,public_note:'',internal_note:''});
     }).catch(e=>{if(live&&e?.name!=='AbortError')setState({loading:false,item:null,error:e.message||'Could not load feedback.'});});
     return()=>{live=false;controller.abort();};
   },[reviewer,id,revision]);
   const change=(key,value)=>setEdit(old=>({...old,[key]:value}));
-  const save=async e=>{
+  const save=async (e,statusOverride)=>{
     e.preventDefault();if(!reviewer||pending.current||!edit)return;
-    pending.current=true;setBusy(true);setError('');
-    try{await updateVocTicket(id,edit);setRevision(v=>v+1);onUpdated();}
-    catch(e){setError(e.message||'Could not save changes.');}
+    const payload={...edit,...(statusOverride?{status:statusOverride}:{})};
+    pending.current=true;setBusy(true);setError('');setNotice('');
+    try{
+      await updateVocTicket(id,payload);
+      setNotice(statusOverride==='resolved'?'Feedback resolved and closed. The submitter can see the updated status and any public response.':
+        statusOverride==='in_progress'?'Feedback reopened and marked in progress.':'Review saved.');
+      setRevision(v=>v+1);onUpdated();
+    }catch(e){setError(e.message||'Could not save changes.');}
     finally{pending.current=false;setBusy(false);}
   };
   const item=state.item;
   return <Panel title="Feedback details">
     <div className="voc2-actions"><button className="btn-secondary" type="button" onClick={onClose}>Back to list</button>
-      <button className="btn-secondary" type="button" onClick={()=>setRevision(v=>v+1)} disabled={busy}>Refresh details</button></div>
+      <button className="btn-secondary" type="button" onClick={()=>{setNotice('');setRevision(v=>v+1);}} disabled={busy}>Refresh details</button></div>
+    {notice&&<p className="voc2-review-notice" role="status"><Icon name="check2" size={17}/>{notice}</p>}
     {state.loading?<p role="status" className="voc2-muted">Loading feedback…</p>:state.error?<p className="voc2-error" role="alert">{state.error}</p>:item&&<>
       <div className="voc2-detail-head"><div><h3>{item.subject}</h3><small>{item.id}</small></div><Status value={item.status}/></div>
       <div className="voc2-meta"><span>{KINDS[item.kind]||item.kind}</span><span>{CATEGORIES[item.category]||item.category}</span>
@@ -129,16 +137,23 @@ function TicketDetail({reviewer,id,onClose,onUpdated}) {
       {reviewer&&edit&&<form className="voc2-form voc2-review-form" onSubmit={save}>
         <h3>Triage and response</h3>
         <div className="voc2-fields">
-          <Select label="Status" options={STATUSES} value={edit.status} onChange={v=>change('status',v)} disabled={busy}/>
+          <Select label="Status" options={item.status==='resolved'?{resolved:'Resolved'}:ACTIVE_STATUSES} value={edit.status} onChange={v=>change('status',v)} disabled={busy||item.status==='resolved'}/>
           <Select label="Priority" options={PRIORITIES} value={edit.priority} onChange={v=>change('priority',v)} disabled={busy}/>
           <Select label="Category" options={CATEGORIES} value={edit.category} onChange={v=>change('category',v)} disabled={busy}/>
           <Select label="Feedback type" options={KINDS} value={edit.kind} onChange={v=>change('kind',v)} disabled={busy}/>
         </div>
-        <label className="voc2-field"><span>Assigned to <small>Optional</small></span><input value={edit.assignee} onChange={e=>change('assignee',e.target.value)} maxLength={120} disabled={busy} placeholder="Reviewer or team name"/></label>
-        <label className="voc2-field"><span>Response to submitter</span><textarea rows={3} maxLength={2000} value={edit.public_note} onChange={e=>change('public_note',e.target.value)} disabled={busy} placeholder="Visible in the submitter’s feedback history"/></label>
+        <label className="voc2-field"><span>Response to submitter <small>Optional</small></span><textarea rows={3} maxLength={2000} value={edit.public_note} onChange={e=>change('public_note',e.target.value)} disabled={busy} placeholder="Explain what was fixed, decided or done. Visible to the submitter."/></label>
         <label className="voc2-field"><span>Internal note <small>Reviewers only</small></span><textarea rows={3} maxLength={2000} value={edit.internal_note} onChange={e=>change('internal_note',e.target.value)} disabled={busy} placeholder="Investigation or resolution notes"/></label>
         {error&&<p className="voc2-error" role="alert">{error}</p>}
-        <div className="voc2-submit"><button className="btn-primary" type="submit" disabled={busy}>{busy?'Saving…':'Save review'}</button></div>
+        <div className="voc2-review-footer">
+          <p className="voc2-muted">{item.status==='resolved'?'This feedback is closed. Reopen it if further work is needed.':'Resolve & close saves your changes and response, marks the ticket resolved and retains its history.'}</p>
+          <div className="voc2-submit">
+            <button className="btn-secondary" type="submit" disabled={busy}>{busy?'Saving…':'Save review'}</button>
+            {item.status==='resolved'?
+              <button className="btn-primary voc2-close-action" type="button" disabled={busy} onClick={e=>save(e,'in_progress')}><Icon name="refresh" size={16}/> Reopen feedback</button>:
+              <button className="btn-primary voc2-close-action" type="button" disabled={busy} onClick={e=>save(e,'resolved')}><Icon name="check" size={16}/> Resolve &amp; close</button>}
+          </div>
+        </div>
       </form>}
       <div className="voc2-timeline"><h3>Activity history <small>Latest 100 updates</small></h3>
         {(item.history||[]).map((h,i)=><article key={h.occurred_at+'-'+i}><div><strong>{h.old_status&&h.old_status!==h.new_status?
@@ -178,7 +193,7 @@ function TicketList({reviewer,selected='',onSelect}) {
       {name:'Submitted',value:data?.statuses?.open},{name:'Acknowledged / in progress',value:data?(data.statuses?.acknowledged||0)+(data.statuses?.in_progress||0):null},
       {name:'Resolved',value:data?.statuses?.resolved},...(reviewer?[{name:'Average rating',value:data?.average_rating,empty:'Not rated'}]:[])].map(m=>
       <div className="voc2-metric" key={m.name}><span>{m.name}</span><strong>{!data?'—':m.value??m.empty??0}</strong></div>)}</div>
-    <Panel title={reviewer?'Review inbox':'My feedback'} note={reviewer?'Review, categorize, assign and resolve submissions. Counts cover all feedback.':'Check the status of feedback submitted from this browser.'}>
+    <Panel title={reviewer?'Review inbox':'My feedback'} note={reviewer?'Review, categorize and resolve submissions. Counts cover all feedback.':'Check the status of feedback submitted from this browser.'}>
       <form className="voc2-search" onSubmit={e=>{e.preventDefault();setSearch(query.trim());setOffset(0);}}>
         <input aria-label="Search feedback" value={query} onChange={e=>setQuery(e.target.value)} maxLength={200} placeholder={reviewer?'Search receipt, subject, message or viewer':'Search your feedback'}/>
         <button className="btn-secondary" type="submit">Search</button><button className="btn-secondary" type="button" onClick={()=>{setQuery('');setSearch('');setFilters({status:'',category:'',priority:'',kind:''});setOffset(0);refresh();}}>Clear</button>
@@ -194,7 +209,7 @@ function TicketList({reviewer,selected='',onSelect}) {
         {!data.items?.length?<Empty/>:<div className="voc2-list">{data.items.map(item=><article key={item.id} className="voc2-ticket">
           <div className="voc2-ticket-main"><button className="voc2-ticket-title" type="button" onClick={()=>onSelect(item.id)}>{item.subject}</button>
             <p>{item.message}</p><div className="voc2-meta"><span>{CATEGORIES[item.category]||item.category}</span><span>{KINDS[item.kind]||item.kind}</span>
-              {reviewer&&<><span>{item.viewer_name||'Browser viewer'}</span><span>{PRIORITIES[item.priority]||item.priority}{item.assignee?' · '+item.assignee:''}</span></>}
+              {reviewer&&<><span>{item.viewer_name||'Browser viewer'}</span><span>{PRIORITIES[item.priority]||item.priority}</span></>}
               <span>{stamp(item.created_at)} IST</span></div></div>
           <div className="voc2-ticket-side"><Status value={item.status}/><button className="btn-secondary" type="button" onClick={()=>onSelect(item.id)}>{reviewer?'Review':'View details'}</button></div>
         </article>)}</div>}
