@@ -45,8 +45,15 @@ CONTENT_ACTIONS = {
     "why_this_story_open", "vote", "vote_interested", "vote_not_interested",
     "save_for_later", "save_for_later_remove", "select", "batch_select",
     "approve", "hide_personal", "restore_personal_hidden", "remove_selected",
-    "remove_approved", "archive_import",
+    "remove_approved", "archive_import", "like", "dislike", "reaction_clear",
+    "qualified_impression", "research_open", "research_watch", "research_unwatch",
 }
+SURFACES = {
+    "for_you", "all_news", "shared_briefing", "samsung_news", "research",
+    "following", "hidden", "history", "search", "search_results", "create", "voc", "review",
+    "approved", "gatekeeper", "sources", "scheduler", "analytics", "access",
+}
+CLIENT_ACTIVITY = {"workspace_visit", "research_open", "research_watch", "research_unwatch"}
 
 
 def utc_now():
@@ -58,13 +65,42 @@ def digest(*parts):
 
 
 def projected_detail(action, detail):
-    if not isinstance(detail, dict) or action not in CONTENT_ACTIONS:
+    if not isinstance(detail, dict):
         return {}
     result = {}
-    for key in ("article_key", "id", "title"):
+    if action in CONTENT_ACTIONS or action in {"workspace_visit", "export_generated"}:
+        surface = detail.get("surface")
+        if isinstance(surface, str) and surface in SURFACES:
+            result["surface"] = surface
+    if action == "workspace_visit":
+        return result
+    if action == "export_generated":
+        if detail.get("format") in ("ppt", "excel", "word", "pptx", "xlsx", "docx", "pdf", "html"):
+            result["format"] = detail["format"]
+        count = detail.get("item_count")
+        if type(count) is int and 0 <= count <= 10000:
+            result["item_count"] = count
+        return result
+    if action not in CONTENT_ACTIONS:
+        return {}
+    for key in ("article_key", "article_id", "id", "title"):
         value = detail.get(key)
         if isinstance(value, str) and value.strip():
+            # An existing article identifier can be a URL. Hash it rather
+            # than retaining its query string or credentials.
+            if key != "title" and ("://" in value or "@" in value):
+                value = "ref:" + digest(value)
             result[key] = value.strip()[:256]
+    if action in {"research_open", "research_watch", "research_unwatch"}:
+        kind = detail.get("kind")
+        if kind in ("paper", "repository", "model", "dataset", "patent", "technology"):
+            result["kind"] = kind
+    if action in {"save_for_later", "save_for_later_remove"}:
+        result["interaction"] = "follow" if action == "save_for_later" else "unfollow"
+    if action == "dossier_dwell":
+        active = detail.get("active_ms")
+        if type(active) is int and 0 <= active <= 86_400_000:
+            result["active_ms"] = active
     count = detail.get("item_count")
     if isinstance(count, int) and not isinstance(count, bool) and 0 <= count <= 10000:
         result["item_count"] = count
@@ -140,6 +176,36 @@ class ActivityStore:
                 self._purge(db, now)
         self._last_purge_day = day
         return inserted
+
+    def record_browser_batch(self, browser_key, profile, events):
+        """Record already accepted recommendation events in one transaction."""
+        if not self.ready or not browser_key or not events:
+            return 0
+        now = utc_now()
+        day = now.date().isoformat()
+        viewer = "browser:" + digest(browser_key)
+        count = 0
+        with closing(self._connect()) as db, db:
+            for event in events:
+                action = event.get("action")
+                event_id = event.get("event_id")
+                if action not in {"qualified_impression", "dossier_open", "dossier_dwell",
+                                  "source_open", "why_this_story_open"} or not event_id:
+                    continue
+                detail = event.get("detail")
+                detail = dict(detail) if isinstance(detail, dict) else {}
+                detail.update(article_id=event.get("article_id"),
+                              surface=event.get("surface") or "for_you",
+                              active_ms=event.get("active_ms"))
+                count += self._insert(
+                    db, viewer, "browser", digest(viewer, action, event_id),
+                    now.isoformat(), day, action, profile, detail,
+                    occurred_at=now.isoformat(),
+                )
+            if self._last_purge_day != day:
+                self._purge(db, now)
+        self._last_purge_day = day
+        return count
 
     def migrate_legacy(self, path):
         """One-time snapshot of surviving events; leave source and counts intact."""

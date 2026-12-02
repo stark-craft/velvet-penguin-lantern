@@ -69,6 +69,27 @@ class ActivityStoreTests(unittest.TestCase):
         source.write_text("not valid JSON", encoding="utf-8")
         self.assertEqual(self.store.migrate_legacy(source), 0)
 
+    def test_accepted_recommendation_batch_and_retry(self):
+        event = {"event_id": "event-1", "action": "dossier_dwell",
+                 "article_id": "article-1", "surface": "for_you",
+                 "active_ms": 6300, "detail": {"title": "News"}}
+        self.assertEqual(self.store.record_browser_batch("a", "default", [event]), 1)
+        self.assertEqual(self.store.record_browser_batch("a", "default", [event]), 0)
+        self.assertEqual(json.loads(self.rows("SELECT detail_json FROM activity_events")[0][0]),
+                         {"article_id": "article-1", "surface": "for_you",
+                          "title": "News", "active_ms": 6300})
+
+    def test_activity_projection_and_follow_alias(self):
+        self.record("a", "save_for_later", {"article_key": "article-1"})
+        self.record("a", "workspace_visit", {"surface": "research", "query": "private"})
+        self.record("a", "like", {"article_id": "article-1", "title": "News"})
+        self.record("a", "export_generated", {"format": "ppt", "item_count": 2, "filename": "private"})
+        values = {a: json.loads(d) for a, d in self.rows("SELECT action, detail_json FROM activity_events")}
+        self.assertEqual(values["save_for_later"]["interaction"], "follow")
+        self.assertEqual(values["workspace_visit"], {"surface": "research"})
+        self.assertEqual(values["like"], {"article_id": "article-1", "title": "News"})
+        self.assertEqual(values["export_generated"], {"format": "ppt", "item_count": 2})
+
     def test_retention(self):
         self.record("a")
         with closing(sqlite3.connect(self.path)) as db, db:

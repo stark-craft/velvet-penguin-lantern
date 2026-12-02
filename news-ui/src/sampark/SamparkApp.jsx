@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../news-scrapper/components/Icon.jsx';
-import { clearApiReadCache, getBriefingMeta, getAccessCapabilities, getRecommendationStatus, getViewerPreferences, getViewerProfile, updateViewerPreferences } from '../news-scrapper/api.js';
+import { trackEvent, clearApiReadCache, getBriefingMeta, getAccessCapabilities, getRecommendationStatus, getViewerPreferences, getViewerProfile, updateViewerPreferences } from '../news-scrapper/api.js';
 import { useLanguage } from '../news-scrapper/translation/LanguageProvider.jsx';
 import { useSamparkAuth } from './auth/SamparkAuthContext.jsx';
 import SamparkSearchResults from './SamparkSearchResults.jsx';
@@ -152,6 +152,7 @@ export default function SamparkApp() {
   const [capabilities, setCapabilities] = useState([]);
   const [serviceError, setServiceError] = useState('');
   const returnPath = useRef('/for-you');
+  const lastAnalyticsPath = useRef('');
   const { language, setLanguage, translationState } = useLanguage();
 
   useEffect(() => {
@@ -182,6 +183,25 @@ export default function SamparkApp() {
     setCapabilities(auth.capabilities);
     setServiceError(auth.error || '');
   }, [auth?.viewer, auth?.capabilities, auth?.error]);
+
+  // Route changes, not retained workspace mounts, define actual visits.
+  // Wait for the server-issued viewer identity; never send query strings.
+  useEffect(() => {
+    if (!viewer?.principal) return;
+    const segment = location.pathname.split('/').filter(Boolean)[0] || '';
+    const surface = ({
+      'for-you': 'for_you', 'all-news': 'all_news', 'samsung-news': 'samsung_news',
+      research: 'research', following: 'following', hidden: 'hidden', history: 'history',
+      search: 'search', create: 'create', voc: 'voc', review: 'review', approved: 'approved',
+      gatekeeper: 'gatekeeper', sources: 'sources', scheduler: 'scheduler',
+      analytics: 'analytics', access: 'access',
+    })[segment];
+    if (!surface) return;
+    const key = viewer.principal + ':' + surface;
+    if (lastAnalyticsPath.current === key) return;
+    lastAnalyticsPath.current = key;
+    trackEvent(undefined, 'workspace_visit', { surface }).catch(() => {});
+  }, [viewer?.principal, location.pathname]);
 
   // Reload search history when viewer identity becomes known (per-viewer namespace)
   useEffect(() => {

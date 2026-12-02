@@ -64,7 +64,7 @@ from news_scrapper.runtime_safety import (
     sweep_orphan_runtime_files,
 )
 from news_scrapper.personalization import PersonalizationService
-from news_scrapper.activity_store import ActivityStore
+from news_scrapper.activity_store import ActivityStore, CLIENT_ACTIVITY
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.recommendation.identity import bind_viewer_request, set_viewer_cookie
 from news_scrapper.access_control import service as capability_service
@@ -3326,12 +3326,28 @@ def filter_viewer_hidden(items, request, profile=None):
     ]
 
 
-def record_usage_best_effort(ip, profile, fingerprint, action, detail="", *, browser_key=None):
+def record_browser_activity_best_effort(request, action, detail=None, *, event_id=None):
+    """Analytics-only path; do not alter legacy tracking or recommendation state."""
+    try:
+        browser_key = getattr(request.state, "private_viewer_key", None)
+        if not browser_key:
+            return False
+        return ACTIVITY_STORE.record(
+            browser_key=browser_key, device_id="", action=action,
+            profile=get_active_profile_name(request), detail=detail or {},
+            event_id=event_id,
+        )
+    except Exception as error:
+        print(f"[ANALYTICS] SQLite activity write failed: {type(error).__name__}", flush=True)
+        return False
+
+
+def record_usage_best_effort(ip, profile, fingerprint, action, detail="", *, browser_key=None, event_id=None):
     """Never turn a committed private desk action into an apparent failure."""
 
     try:
         return record_usage_activity(
-            ip, profile, fingerprint, action, detail, browser_key=browser_key
+            ip, profile, fingerprint, action, detail, browser_key=browser_key, event_id=event_id
         )
     except Exception as error:
         print(
@@ -4090,6 +4106,8 @@ async def export_ppt(http_request: Request, request: ExportRequest):
     output = io.BytesIO()
     prs.save(output)
     output.seek(0)
+    record_browser_activity_best_effort(http_request, "export_generated",
+                                        {"format": "ppt", "item_count": len(request.items)})
     return StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -4156,6 +4174,8 @@ async def export_excel(http_request: Request, request: ExportRequest):
     output = io.BytesIO()
     wb.save(output)
     output.seek(0)
+    record_browser_activity_best_effort(http_request, "export_generated",
+                                        {"format": "excel", "item_count": len(request.items)})
     return StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -4370,6 +4390,8 @@ async def export_word(http_request: Request, request: ExportRequest):
     output = io.BytesIO()
     doc.save(output)
     output.seek(0)
+    record_browser_activity_best_effort(http_request, "export_generated",
+                                        {"format": "word", "item_count": len(request.items)})
     return StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -5493,6 +5515,9 @@ def search_archive(
         viewer_key = get_private_viewer_key(request)
         state = REPOSITORY.read(viewer_key)
         remember = bool(state.get("preferences", {}).get("remember_search_history", True))
+        if remember and offset == 0:
+            # Record only the occurrence, never the query or filters.
+            record_browser_activity_best_effort(request, "search_request")
         if remember and result["count"] > 0 and visible_results:
             # record history (deduplicated, bounded, length-limited)
             REPOSITORY.record_search_query(viewer_key, query)
@@ -5734,6 +5759,7 @@ async def submit_voc_feedback(request: Request):
             f.flush()
             os.fsync(f.fileno())
         os.replace(temp_file, VOC_FEEDBACK_FILE)
+    record_browser_activity_best_effort(request, "voc_feedback", event_id=feedback_item["id"])
     return {"status": "success", "message": "Feedback saved", "item": feedback_item, "receipt_id": feedback_item["id"]}
 
 
@@ -6237,6 +6263,7 @@ def hide_for_current_viewer(request: Request, payload: dict = Body(...)):
     if not article_key:
         raise HTTPException(status_code=400, detail="An article title or link is required.")
 
+    changed = False
     with viewer_hidden_lock:
         store = load_viewer_hidden_store()
         viewer_key, migrated = claim_legacy_private_bucket(store, request)
@@ -6254,6 +6281,10 @@ def hide_for_current_viewer(request: Request, payload: dict = Body(...)):
             entry["hidden_scope"] = "current_viewer_only"
             items.insert(0, entry)
             save_viewer_hidden_store(store)
+            changed = True
+    if changed:
+        record_browser_activity_best_effort(request, "hide_personal",
+                                            {"article_key": article_key, "title": payload.get("title")})
 
     return {
         "status": "success",
@@ -6285,6 +6316,9 @@ def restore_for_current_viewer(request: Request, payload: dict = Body(...)):
         ]
         viewer_store[profile] = remaining
         save_viewer_hidden_store(store)
+    if len(remaining) != len(items):
+        record_browser_activity_best_effort(request, "restore_personal_hidden",
+                                            {"article_key": target_key, "title": payload.get("title")})
 
     return {
         "status": "success",
@@ -6695,6 +6729,7 @@ def save_for_current_viewer(
             )
             if article_payload.get(key) not in (None, "", [])
         }
+        activity_detail["article_key"] = article_key
         activity_detail["screen"] = "saved_endpoint"
         activity_tracked = record_usage_best_effort(
             client_ip,
@@ -6759,6 +6794,7 @@ def remove_saved_for_current_viewer(
     activity_tracked = False
     if changed:
         removal_detail = {
+            "article_key": target_key,
             "title": payload.get("title", ""),
             "link": payload.get("link") or payload.get("url", ""),
             "source": payload.get("source", ""),
@@ -6922,7 +6958,7 @@ def restore_from_not_interested(request: Request, background_tasks: BackgroundTa
 # ==========================================
 # --- USAGE TRACKING ENDPOINTS ---
 # ==========================================
-def record_usage_activity(ip, profile, fingerprint, action, detail="", *, browser_key=None):
+def record_usage_activity(ip, profile, fingerprint, action, detail="", *, browser_key=None, event_id=None):
     """Persist one authoritative activity event.
 
     Save/remove endpoints call this only after their JSON state actually
@@ -7090,7 +7126,8 @@ def record_usage_activity(ip, profile, fingerprint, action, detail="", *, browse
         save_tracker(tracker)
     try:
         ACTIVITY_STORE.record(browser_key=browser_key, device_id=device_id,
-                              action=action, profile=profile, detail=event_detail)
+                              action=action, profile=profile, detail=event_detail,
+                              event_id=event_id)
     except Exception as error:
         print(f"[ANALYTICS] SQLite activity write failed: {type(error).__name__}", flush=True)
     try:
@@ -7127,13 +7164,30 @@ def track_activity(request: Request, response: Response, payload: dict = Body(..
     fingerprint = payload.get("fingerprint", "unknown")
     action = payload.get("action", "")
     detail = payload.get("detail", "")
-    tracked = record_usage_activity(ip, profile, fingerprint, action, detail,
-                                    browser_key=getattr(request.state, "private_viewer_key", None))
     try:
         parsed_detail = json.loads(detail) if isinstance(detail, str) else detail
     except (TypeError, ValueError):
         parsed_detail = {}
     parsed_detail = parsed_detail if isinstance(parsed_detail, dict) else {}
+    event_id = str(payload.get("recommendation_event_id") or payload.get("event_id")
+                   or parsed_detail.get("event_id") or "")[:160] or None
+    if isinstance(action, str) and action in CLIENT_ACTIVITY:
+        tracked = record_browser_activity_best_effort(
+            request, action, parsed_detail, event_id=event_id)
+        return {"status": "ok", "tracked": tracked}
+    # A legacy search record must not retain query text if search history is off.
+    if action == "search":
+        try:
+            from news_scrapper.recommendation.router import REPOSITORY
+            remember = bool(REPOSITORY.read(get_private_viewer_key(request))
+                            .get("preferences", {}).get("remember_search_history", True))
+        except Exception:
+            remember = False
+        if not remember:
+            detail, parsed_detail = "", {}
+    tracked = record_usage_activity(ip, profile, fingerprint, action, detail,
+                                    browser_key=getattr(request.state, "private_viewer_key", None),
+                                    event_id=event_id)
     recommendation = record_recommendation_best_effort(
         request,
         response,

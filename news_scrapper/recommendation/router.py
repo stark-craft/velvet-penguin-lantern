@@ -589,7 +589,7 @@ def reset_preferences(request: Request, response: Response):
 
 @router.post("/viewer/recommendation-events")
 def recommendation_events(payload: RecommendationEventBatch, request: Request, response: Response):
-    key, _, _ = _resolve(request, response)
+    key, _, profile = _resolve(request, response)
     values = []
     authorized_article_ids: set[str] = set()
     for event in payload.events:
@@ -615,11 +615,19 @@ def recommendation_events(payload: RecommendationEventBatch, request: Request, r
                 value["feed_request_id"] = payload.feed_request_id
                 authorized_article_ids.add(identifier)
         values.append(value)
+    accepted_events = []
     accepted, duplicates, rejected = REPOSITORY.append_events(
         key,
         values,
         authorized_article_ids=authorized_article_ids,
+        accepted_events=accepted_events,
     )
+    try:
+        _legacy().ACTIVITY_STORE.record_browser_batch(
+            key, profile, [event for event in accepted_events
+                           if (event.get("surface") or "for_you") == "for_you"])
+    except Exception as error:
+        print(f"[ANALYTICS] Recommendation activity write failed: {type(error).__name__}", flush=True)
     if authorized_article_ids and accepted:
         REPOSITORY.mark_seen_external(
             key,
@@ -695,6 +703,14 @@ def update_reaction(payload: ReactionRequest, request: Request, response: Respon
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     REPOSITORY.set_reaction(key, identifier, payload.reaction, detail)
+    if snapshot.get("changed"):
+        try:
+            action = {"like": "like", "dislike": "dislike", "neutral": "reaction_clear"}[
+                snapshot["viewer_reaction"]]
+            _legacy().record_browser_activity_best_effort(
+                request, action, {"article_id": identifier, "title": detail["title"]})
+        except Exception as error:
+            print(f"[ANALYTICS] Reaction activity write failed: {type(error).__name__}", flush=True)
     return {"status": "success", "article_id": identifier, **snapshot, "scope": "one_vote_per_viewer"}
 
 

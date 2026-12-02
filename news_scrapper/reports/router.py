@@ -93,6 +93,12 @@ def export(fmt: Literal['html','pdf','docx','xlsx','pptx'], payload: Snapshot, r
     key = owner(request, response)
     binary, mime, extension = export_snapshot(fmt, payload.title, payload.html)
     service.record_export(key, payload.title, fmt)
+    # Record successful Sampark exports without document contents or filenames.
+    try:
+        from news_scrapper.application import record_browser_activity_best_effort
+        record_browser_activity_best_effort(request, "export_generated", {"format": fmt})
+    except Exception as error:
+        print(f"[ANALYTICS] Report export activity write failed: {type(error).__name__}", flush=True)
     headers = {'Content-Disposition': f'attachment; filename="Sampark-report.{extension}"', 'Cache-Control': 'no-store'}
     if response.headers.get('set-cookie'):
         headers['set-cookie'] = response.headers['set-cookie']

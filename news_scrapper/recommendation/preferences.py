@@ -264,11 +264,13 @@ class ViewerRepository:
         events: list[dict[str, Any]],
         *,
         authorized_article_ids: set[str] | None = None,
+        accepted_events: list[dict[str, Any]] | None = None,
     ) -> tuple[int, int, int]:
         accepted = 0
         duplicates = 0
         rejected = 0
         cutoff = utcnow() - dt.timedelta(days=self.window_days)
+        newly_accepted = []
         def updater(state: dict[str, Any]) -> dict[str, Any]:
             nonlocal accepted, duplicates, rejected
             state = {**empty_state(), **(state if isinstance(state, dict) else {})}
@@ -379,6 +381,7 @@ class ViewerRepository:
                 normalized["occurred_at"] = str(event.get("occurred_at") or utcnow().isoformat(timespec="seconds"))
                 normalized.pop("viewer_id", None)
                 retained.append(normalized)
+                newly_accepted.append(normalized)
                 ids.add(event_id)
                 if action == "qualified_impression":
                     qualified_impressions.add(impression_key)
@@ -387,6 +390,8 @@ class ViewerRepository:
             state["updated_at"] = utcnow().isoformat(timespec="seconds")
             return state
         self._store(viewer_key).update(updater)
+        if accepted_events is not None:
+            accepted_events.extend(newly_accepted)
         return accepted, duplicates, rejected
 
     def mark_seen_external(

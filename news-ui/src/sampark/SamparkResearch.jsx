@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../news-scrapper/components/Icon.jsx';
+import { trackEvent } from '../news-scrapper/api.js';
 import ResearchNavigation from './research/ResearchNavigation.jsx';
 import ResearchOverview from './research/ResearchOverview.jsx';
 import ResearchArtifactCard from './research/ResearchArtifactCard.jsx';
@@ -379,6 +380,7 @@ export default function SamparkResearch({ active = true } = {}) {
       const result = await loader(id, { signal: controller.signal });
       if (dossierRef.current.token !== token) return;
       setDossierDetail(result);
+      trackEvent(undefined, 'research_open', { surface: 'research', kind, id: String(id), title: String(base.title || id) }).catch(() => {});
     } catch (e) {
       if (e?.name === 'AbortError' || dossierRef.current.token !== token) return;
       setDossierError(e?.message || 'This dossier could not be loaded.');
@@ -414,6 +416,9 @@ export default function SamparkResearch({ active = true } = {}) {
     try {
       const res = await toggleVentureWatchlist({ kind, id, label });
       setWatchlist(res.items || []);
+      const wasWatched = watchMap.has(key);
+      const isWatched = (res.items || []).some((i) => (i.key || String(i.kind) + ':' + String(i.id)) === key);
+      if (wasWatched !== isWatched) trackEvent(undefined, isWatched ? 'research_watch' : 'research_unwatch', { surface: 'research', kind, id: String(id), title: String(label) }).catch(() => {});
       const intel = await getVentureIntelligence().catch(() => null);
       if (intel) setIntelligence(intel);
     } catch (e) { setNotice(e?.message || 'Watchlist update failed.'); }
