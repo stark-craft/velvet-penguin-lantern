@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import useModalFocus from '../../news-scrapper/components/modals/useModalFocus.js';
+import { useDossierTiming } from '../../news-scrapper/utils/dossierTiming.js';
 import { isCompareSupported, isWatchSupported } from './researchCapabilities.js';
 const KIND_ICON = {
   repository: 'terminal',
@@ -57,6 +58,7 @@ export default function ResearchArtifactDetail({
   accessNoticeOpen = false,
 }) {
   const dialogRef = useModalFocus(Boolean(artifact || loading || error) && !accessNoticeOpen, onClose);
+  useDossierTiming(artifact, Boolean(artifact) && !accessNoticeOpen && !loading && !error);
   const [copied, setCopied] = useState(false);
   const navigate = useNavigate();
   useEffect(() => {

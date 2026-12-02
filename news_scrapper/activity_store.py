@@ -7,6 +7,7 @@ import uuid
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from news_scrapper.engagement_time import IST, day_bounds, validate_interval, summarize_intervals
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -36,6 +37,16 @@ CREATE INDEX IF NOT EXISTS activity_viewer_time
 CREATE INDEX IF NOT EXISTS activity_action_day
     ON activity_events(action, recorded_day);
 CREATE INDEX IF NOT EXISTS activity_day ON activity_events(recorded_day);
+CREATE TABLE IF NOT EXISTS engagement_intervals (
+    interval_id TEXT PRIMARY KEY,
+    viewer_id TEXT NOT NULL REFERENCES viewers(viewer_id),
+    start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL CHECK(end_ms > start_ms),
+    surface TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('active', 'idle')),
+    article_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS engagement_viewer_time
+    ON engagement_intervals(viewer_id, start_ms, end_ms);
+CREATE INDEX IF NOT EXISTS engagement_end ON engagement_intervals(end_ms);
 """
 
 # Only known content interactions may retain content identifiers. Search
@@ -132,6 +143,8 @@ class ActivityStore:
             now = utc_now()
             db.execute("INSERT OR IGNORE INTO schema_migrations VALUES (?, ?)",
                        ("001_activity_schema", now.isoformat()))
+            db.execute("INSERT OR IGNORE INTO schema_migrations VALUES (?, ?)",
+                       ("003_engagement_intervals", now.isoformat()))
             self._purge(db, now)
         self.ready = True
 
@@ -140,9 +153,12 @@ class ActivityStore:
 
     def _purge(self, db, now):
         db.execute("DELETE FROM activity_events WHERE recorded_day < ?", (self._cutoff(now),))
+        lower, _ = day_bounds((now.astimezone(IST).date() - timedelta(days=self.retention_days - 1)).isoformat())
+        db.execute("DELETE FROM engagement_intervals WHERE end_ms <= ?", (lower,))
         db.execute("DELETE FROM viewers WHERE NOT EXISTS "
                    "(SELECT 1 FROM activity_events e WHERE e.viewer_id=viewers.viewer_id) "
-                   "AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.viewer_id=viewers.viewer_id)")
+                   "AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.viewer_id=viewers.viewer_id) "
+                   "AND NOT EXISTS (SELECT 1 FROM engagement_intervals i WHERE i.viewer_id=viewers.viewer_id)")
 
     @staticmethod
     def _insert(db, viewer, kind, event_id, now, day, action, profile, detail,
@@ -206,6 +222,58 @@ class ActivityStore:
                 self._purge(db, now)
         self._last_purge_day = day
         return count
+
+    def record_engagement(self, browser_key, intervals, *, now=None):
+        """Store one bounded telemetry batch; calculate overlap only when reading."""
+        if not self.ready or not browser_key or not isinstance(intervals, list):
+            return 0
+        now = now or utc_now()
+        now_ms = int(now.timestamp() * 1000)
+        day = now.date().isoformat()
+        viewer = "browser:" + digest(browser_key)
+        accepted = 0
+        with closing(self._connect()) as db, db:
+            for value in intervals[:64]:
+                row = validate_interval(value, now_ms, SURFACES)
+                if row is None:
+                    continue
+                start, end, surface, state, article, title = row
+                if article and ("://" in article or "@" in article):
+                    article = "ref:" + digest(article)
+                article = article[:256]
+                # Identity is server-derived; the client cannot nominate another viewer.
+                interval_id = digest(viewer, start, value['end_ms'], surface, state, article)
+                db.execute("INSERT OR IGNORE INTO viewers VALUES (?, ?, ?, ?)",
+                           (viewer, "browser", now.isoformat(), now.isoformat()))
+                accepted += db.execute(
+                    "INSERT OR IGNORE INTO engagement_intervals VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (interval_id, viewer, start, end, surface, state, article, title),
+                ).rowcount
+            if accepted:
+                db.execute("UPDATE viewers SET last_seen=? WHERE viewer_id=?", (now.isoformat(), viewer))
+            if self._last_purge_day != day:
+                self._purge(db, now)
+        self._last_purge_day = day
+        return accepted
+
+    def engagement_summary(self, day=None):
+        """Local/admin integration seam; never expose without access controls."""
+        day = day or utc_now().astimezone(IST).date().isoformat()
+        lower, upper = day_bounds(day)
+        if not self.path.is_file():
+            raise FileNotFoundError(self.path)
+        grouped = {}
+        with closing(self._connect()) as db:
+            for viewer, *row in db.execute(
+                "SELECT viewer_id, start_ms, end_ms, surface, state, article_id, title "
+                "FROM engagement_intervals WHERE end_ms > ? AND start_ms < ? "
+                "ORDER BY viewer_id, start_ms", (lower, upper),
+            ):
+                grouped.setdefault(viewer, []).append(row)
+        return {"day": day, "timezone": "Asia/Kolkata", "viewers": [
+            {"viewer_id": viewer, **summarize_intervals(rows, lower, upper)}
+            for viewer, rows in grouped.items()
+        ]}
 
     def migrate_legacy(self, path):
         """One-time snapshot of surviving events; leave source and counts intact."""

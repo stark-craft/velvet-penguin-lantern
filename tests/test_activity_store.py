@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from datetime import datetime, timezone
+from news_scrapper.engagement_time import day_bounds, summarize_intervals
 from pathlib import Path
 
 from news_scrapper.activity_store import ActivityStore
@@ -89,6 +90,71 @@ class ActivityStoreTests(unittest.TestCase):
         self.assertEqual(values["workspace_visit"], {"surface": "research"})
         self.assertEqual(values["like"], {"article_id": "article-1", "title": "News"})
         self.assertEqual(values["export_generated"], {"format": "ppt", "item_count": 2})
+
+    def test_engagement_overlap_idle_and_retry(self):
+        now = datetime.now(timezone.utc)
+        end = int(now.timestamp() * 1000)
+        base = end - 20000
+        rows = [
+            {"start_ms": base, "end_ms": base+15000, "surface": "for_you", "state": "active",
+             "article_id": "article-a", "title": "News"},
+            {"start_ms": base+5000, "end_ms": base+20000, "surface": "research", "state": "active"},
+            {"start_ms": base+15000, "end_ms": base+20000, "surface": "all_news", "state": "idle"},
+        ]
+        self.assertEqual(self.store.record_engagement("a", rows, now=now), 3)
+        self.assertEqual(self.store.record_engagement("a", rows, now=now), 0)
+        # Use a range containing every interval even if the test runs at midnight.
+        with closing(sqlite3.connect(self.path)) as db:
+            intervals = db.execute("SELECT start_ms,end_ms,surface,state,article_id,title "
+                                   "FROM engagement_intervals").fetchall()
+        summary = summarize_intervals(intervals, base, end)
+        self.assertEqual(summary["active_ms"], 20000)
+        self.assertEqual(summary["idle_ms"], 0)
+        self.assertEqual(summary["workspace_ms"], {"for_you": 5000, "research": 15000})
+        self.assertEqual(summary["articles"][0]["active_ms"], 5000)
+        self.assertEqual(len(summary["sessions"]), 1)
+
+    def test_engagement_bounds_and_privacy(self):
+        now = datetime.now(timezone.utc)
+        end = int(now.timestamp() * 1000)
+        good = {"start_ms": end-1000, "end_ms": end, "state": "idle",
+                "surface": "research", "article_id": "private", "title": "private"}
+        self.assertEqual(self.store.record_engagement("a", [
+            good, {**good, "start_ms": end-21000},
+            {**good, "end_ms": end+3000}, {**good, "surface": "unknown"},
+            {**good, "start_ms": end-301000, "end_ms": end-300000},
+        ], now=now), 1)
+        self.assertEqual(self.rows("SELECT article_id,title FROM engagement_intervals"), [("", "")])
+
+    def test_ist_day_split_and_session_gap(self):
+        lower, upper = day_bounds("2026-12-02")
+        self.assertEqual(datetime.fromtimestamp(lower / 1000, timezone.utc).isoformat(),
+                         "2026-12-01T18:30:00+00:00")
+        rows = [(lower-5000, lower+5000, "for_you", "active", "a", "News"),
+                (lower+5000, lower+10000, "for_you", "idle", "", ""),
+                (lower+1900000, lower+1901000, "research", "active", "", ""),
+                (upper-1000, upper+1000, "research", "active", "", "")]
+        summary = summarize_intervals(rows, lower, upper)
+        self.assertEqual(summary["active_ms"], 7000)
+        self.assertEqual(summary["idle_ms"], 5000)
+        self.assertEqual(len(summary["sessions"]), 3)
+
+    def test_engagement_daily_summary_and_retention(self):
+        lower, upper = day_bounds("2026-12-02")
+        now = datetime.fromtimestamp((lower+20000)/1000, timezone.utc)
+        row = {"start_ms": lower+1000, "end_ms": lower+11000, "surface": "for_you",
+               "state": "active", "article_id": "article-a", "title": "News"}
+        self.assertEqual(self.store.record_engagement("a", [row], now=now), 1)
+        self.assertEqual(self.store.record_engagement("b", [row], now=now), 1)
+        result = self.store.engagement_summary("2026-12-02")
+        self.assertEqual(result["timezone"], "Asia/Kolkata")
+        self.assertEqual(len(result["viewers"]), 2)
+        self.assertTrue(all(v["active_ms"] == 10000 for v in result["viewers"]))
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE engagement_intervals SET start_ms=1,end_ms=2")
+        self.store.initialize()
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM engagement_intervals"), [(0,)])
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM viewers"), [(0,)])
 
     def test_retention(self):
         self.record("a")

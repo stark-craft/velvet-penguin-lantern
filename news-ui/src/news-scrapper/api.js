@@ -554,6 +554,11 @@ export function getHistoryRange(from_date, to_date) {
 export const trackEvent = (fingerprint, action, detail) =>
   jsonFetch('/track', { method:'POST', body: JSON.stringify({ fingerprint, action, detail }) });
 
+export const sendEngagementIntervals = (principal, intervals, { keepalive = false } = {}) =>
+  jsonFetch('/track', { method: 'POST', keepalive, timeoutMs: 10000, body: JSON.stringify({
+    action: 'engagement_intervals', detail: { principal, intervals },
+  }) });
+
 // ---------- Status ----------
 export const getStatus = () => cachedJsonFetch('/status', { staleMs: 10_000, maxStaleMs: 30_000 });
 export const getProfile = () => jsonFetch('/profile');

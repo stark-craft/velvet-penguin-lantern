@@ -6,6 +6,7 @@ import { getInsight } from '../../api.js';
 import { scoreOf, sourceList } from '../../utils/intelligence.js';
 import { SignalVisual } from '../ArticleCard.jsx';
 import useModalFocus from './useModalFocus.js';
+import { useDossierTiming } from '../../utils/dossierTiming.js';
 
 function WorkflowBlock({ item, onSelect, onApprove, onRemove, onHide, onRestore, onVote, onSave, isSaved }) {
   const approved = item.approved_at || item.approved_by;
@@ -283,6 +284,7 @@ export default function ArticleModal({
   const [whyMatters, setWhyMatters] = useState('');
   const [insightLoading, setInsightLoading] = useState(false);
   const dialogRef = useModalFocus(Boolean(item), onClose);
+  useDossierTiming(item, Boolean(item));
 
   useEffect(() => {
     setExpanded(false);

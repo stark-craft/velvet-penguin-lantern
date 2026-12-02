@@ -27,6 +27,8 @@ import SamparkScheduler from './SamparkScheduler.jsx';
 import SamparkAnalytics from './SamparkAnalytics.jsx';
 import SamparkAccess from './SamparkAccess.jsx';
 import { WorkspaceActivity } from './shared/WorkspaceActivity.jsx';
+import useActiveEngagement from './shared/useActiveEngagement.js';
+import { activitySurface } from './shared/activeTime.js';
 import {
   WORKSPACE_DATA_CHANGE, NEWS_WORKSPACES, workspaceKey, visitWorkspace,
   invalidateWorkspaces, refreshWorkspace, workspacesForMutation, workspaceScope, briefingRevision,
@@ -153,6 +155,7 @@ export default function SamparkApp() {
   const [serviceError, setServiceError] = useState('');
   const returnPath = useRef('/for-you');
   const lastAnalyticsPath = useRef('');
+  useActiveEngagement(viewer?.principal, location.pathname);
   const { language, setLanguage, translationState } = useLanguage();
 
   useEffect(() => {
@@ -188,14 +191,7 @@ export default function SamparkApp() {
   // Wait for the server-issued viewer identity; never send query strings.
   useEffect(() => {
     if (!viewer?.principal) return;
-    const segment = location.pathname.split('/').filter(Boolean)[0] || '';
-    const surface = ({
-      'for-you': 'for_you', 'all-news': 'all_news', 'samsung-news': 'samsung_news',
-      research: 'research', following: 'following', hidden: 'hidden', history: 'history',
-      search: 'search', create: 'create', voc: 'voc', review: 'review', approved: 'approved',
-      gatekeeper: 'gatekeeper', sources: 'sources', scheduler: 'scheduler',
-      analytics: 'analytics', access: 'access',
-    })[segment];
+    const surface = activitySurface(location.pathname);
     if (!surface) return;
     const key = viewer.principal + ':' + surface;
     if (lastAnalyticsPath.current === key) return;

@@ -7171,6 +7171,21 @@ def track_activity(request: Request, response: Response, payload: dict = Body(..
     parsed_detail = parsed_detail if isinstance(parsed_detail, dict) else {}
     event_id = str(payload.get("recommendation_event_id") or payload.get("event_id")
                    or parsed_detail.get("event_id") or "")[:160] or None
+    if action == "engagement_intervals":
+        browser_key = getattr(request.state, "private_viewer_key", None)
+        intervals = parsed_detail.get("intervals")
+        # Match the principal that originated this batch, including delayed retries.
+        if (not browser_key or parsed_detail.get("principal") != browser_key
+                or not isinstance(intervals, list) or len(intervals) > 64):
+            raise HTTPException(status_code=400, detail="Invalid engagement batch")
+        if not ACTIVITY_STORE.ready:
+            return {"status": "ok", "tracked": False, "accepted": 0}
+        try:
+            accepted = ACTIVITY_STORE.record_engagement(browser_key, intervals)
+            return {"status": "ok", "tracked": True, "accepted": accepted}
+        except Exception as error:
+            print(f"[ANALYTICS] Engagement write failed: {type(error).__name__}", flush=True)
+            return {"status": "ok", "tracked": False, "accepted": 0}
     if isinstance(action, str) and action in CLIENT_ACTIVITY:
         tracked = record_browser_activity_best_effort(
             request, action, parsed_detail, event_id=event_id)
