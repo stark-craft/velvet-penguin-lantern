@@ -64,6 +64,7 @@ from news_scrapper.runtime_safety import (
     sweep_orphan_runtime_files,
 )
 from news_scrapper.personalization import PersonalizationService
+from news_scrapper.activity_store import ActivityStore
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.recommendation.identity import bind_viewer_request, set_viewer_cookie
 from news_scrapper.access_control import service as capability_service
@@ -228,6 +229,7 @@ TRAINING_FILE = os.path.join(ROOT_DIR, "trainingData.json")
 NOT_INTERESTED_FILE = os.path.join(ROOT_DIR, "not_interested_store.json")
 NOT_INTERESTED_EXPIRY_HOURS = 22
 USAGE_TRACKER_FILE = os.path.join(ROOT_DIR, "usage_tracker.json")
+ACTIVITY_STORE = ActivityStore(Path(ROOT_DIR) / "analytics.db")
 VIEWER_PROFILES_FILE = os.path.join(ROOT_DIR, "viewer_profiles.json")
 VIEWER_HIDDEN_FILE = os.path.join(ROOT_DIR, "viewer_hidden_store.json")
 VIEWER_SAVED_FILE = os.path.join(ROOT_DIR, "viewer_saved_store.json")
@@ -3324,12 +3326,12 @@ def filter_viewer_hidden(items, request, profile=None):
     ]
 
 
-def record_usage_best_effort(ip, profile, fingerprint, action, detail=""):
+def record_usage_best_effort(ip, profile, fingerprint, action, detail="", *, browser_key=None):
     """Never turn a committed private desk action into an apparent failure."""
 
     try:
         return record_usage_activity(
-            ip, profile, fingerprint, action, detail
+            ip, profile, fingerprint, action, detail, browser_key=browser_key
         )
     except Exception as error:
         print(
@@ -3786,6 +3788,17 @@ async def lifespan(app: FastAPI):
     sweep_orphan_runtime_files(NEWS_RUNTIME_DIR, active_job_ids=set(active_jobs))
     ensure_profile_storage()
     migrate_tracker_privacy()
+    if env_bool("TECHSCOUT_ACTIVITY_STORE_ENABLED", True):
+        try:
+            ACTIVITY_STORE.initialize()
+            print("[ANALYTICS] SQLite activity store ready.", flush=True)
+            with tracker_lock:
+                imported = ACTIVITY_STORE.migrate_legacy(USAGE_TRACKER_FILE)
+            if imported:
+                print(f"[ANALYTICS] Imported {imported} legacy events (device identity only).", flush=True)
+        except Exception as error:
+            ACTIVITY_STORE.ready = False
+            print(f"[ANALYTICS] SQLite initialization or migration failed: {type(error).__name__}", flush=True)
     resume_personal_briefing_jobs()
     scheduler_shutdown_event.clear()
     training_worker_stop.clear()
@@ -4470,6 +4483,7 @@ def import_archived_news(request: Request, payload: dict = Body(...)):
             fingerprint,
             "archive_import",
             json.dumps(representative, ensure_ascii=False),
+            browser_key=getattr(request.state, "private_viewer_key", None),
         )
         for item in imported[1:]:
             PERSONALIZATION_SERVICE.record_event(
@@ -6450,6 +6464,7 @@ def create_personal_url_briefings(request: Request, payload: dict = Body(...)):
                 "invalid": len(invalid),
             }
         ),
+        browser_key=getattr(request.state, "private_viewer_key", None),
     )
     return {
         "status": "partial" if dispatch_failures else "accepted",
@@ -6593,6 +6608,7 @@ def clear_personal_url_briefings(request: Request, payload: dict = Body(default=
             json.dumps(
                 {"removed": removed, "scope": requested_scope, "screen": "my_briefing"}
             ),
+            browser_key=getattr(request.state, "private_viewer_key", None),
         )
     return {
         "status": "success",
@@ -6686,6 +6702,7 @@ def save_for_current_viewer(
             fingerprint,
             "save_for_later",
             json.dumps(activity_detail, ensure_ascii=False),
+            browser_key=getattr(request.state, "private_viewer_key", None),
         )
         record_recommendation_best_effort(
             request,
@@ -6756,6 +6773,7 @@ def remove_saved_for_current_viewer(
                 removal_detail,
                 ensure_ascii=False,
             ),
+            browser_key=getattr(request.state, "private_viewer_key", None),
         )
         record_recommendation_best_effort(
             request,
@@ -6904,7 +6922,7 @@ def restore_from_not_interested(request: Request, background_tasks: BackgroundTa
 # ==========================================
 # --- USAGE TRACKING ENDPOINTS ---
 # ==========================================
-def record_usage_activity(ip, profile, fingerprint, action, detail=""):
+def record_usage_activity(ip, profile, fingerprint, action, detail="", *, browser_key=None):
     """Persist one authoritative activity event.
 
     Save/remove endpoints call this only after their JSON state actually
@@ -7071,6 +7089,11 @@ def record_usage_activity(ip, profile, fingerprint, action, detail=""):
         purge_old_entries(device)
         save_tracker(tracker)
     try:
+        ACTIVITY_STORE.record(browser_key=browser_key, device_id=device_id,
+                              action=action, profile=profile, detail=event_detail)
+    except Exception as error:
+        print(f"[ANALYTICS] SQLite activity write failed: {type(error).__name__}", flush=True)
+    try:
         if action == "batch_select" and isinstance(event_detail, dict):
             selected_items = event_detail.get("items", [])
             selected_items = selected_items if isinstance(selected_items, list) else []
@@ -7104,7 +7127,8 @@ def track_activity(request: Request, response: Response, payload: dict = Body(..
     fingerprint = payload.get("fingerprint", "unknown")
     action = payload.get("action", "")
     detail = payload.get("detail", "")
-    tracked = record_usage_activity(ip, profile, fingerprint, action, detail)
+    tracked = record_usage_activity(ip, profile, fingerprint, action, detail,
+                                    browser_key=getattr(request.state, "private_viewer_key", None))
     try:
         parsed_detail = json.loads(detail) if isinstance(detail, str) else detail
     except (TypeError, ValueError):
