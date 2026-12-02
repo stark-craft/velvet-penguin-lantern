@@ -9,6 +9,8 @@ import os
 import uuid
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from collections import deque
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -101,6 +103,46 @@ def ordered_parallel_map(fn, items, workers=1):
         return [fn(item) for item in items]
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scheduler_io") as pool:
         return list(pool.map(fn, items))
+
+
+@contextmanager
+def ordered_prefetch(fn, items, workers=1):
+    """Bound outstanding local I/O while a consumer handles each ordered result.
+
+    Unlike an eager map, the first completed ordered result is available
+    immediately and later work proceeds while the consumer is busy.
+    The context joins running tasks and cancels queued tasks on every exit.
+    """
+    workers = max(1, min(4, int(workers)))
+    source = iter(items)
+    if workers == 1:
+        yield map(fn, source)
+        return
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="scheduler_prefetch")
+    pending = deque()
+
+    def submit_one():
+        try:
+            item = next(source)
+        except StopIteration:
+            return
+        pending.append(pool.submit(fn, item))
+
+    def consume():
+        while pending:
+            future = pending.popleft()
+            result = future.result()
+            submit_one()
+            yield result
+
+    try:
+        for _ in range(workers * 2):
+            submit_one()
+        yield consume()
+    finally:
+        for future in pending:
+            future.cancel()
+        pool.shutdown(wait=True, cancel_futures=True)
 
 
 def atomic_publish(path, payload):

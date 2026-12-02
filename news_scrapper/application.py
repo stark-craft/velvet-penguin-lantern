@@ -56,7 +56,7 @@ from core.network_safety import assert_public_http_url, canonical_public_http_ur
 from core.storage import JsonStore
 from news_scrapper.scheduler_runtime import (
     CycleGate, next_deadline, startup_deadline, timestamp, format_scheduler_ist,
-    needs_training, ordered_parallel_map, atomic_publish,
+    needs_training, ordered_parallel_map, ordered_prefetch, atomic_publish,
 )
 from news_scrapper.runtime_safety import (
     SchedulerOwnership,
@@ -2339,74 +2339,77 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
         return item, failed
 
     print(f"[PIPELINE:{profile}] Image metadata starting: {len(source_items)} articles.", flush=True)
-    metadata_results = ordered_parallel_map(extract_metadata, source_items, local_workers)
-    chat_started = time.monotonic()
-    if chat_enabled:
-        print(f"[PIPELINE:{profile}] Samsung Chat starting: {len(source_items)} articles; budget: {min(chat_limit, len(source_items))}.", flush=True)
-    for index, (item, failed) in enumerate(metadata_results):
-        metadata_failures += int(failed or item.get("image_metadata_status") == "failed")
-        if chat_enabled and summarize_article_with_chat is not None and index < chat_limit:
-            cache_key = pipeline_cache_key(item, include_sources=True)
-            cached_values = CHAT_SUMMARY_CACHE.read()
-            cached = (
-                cached_values.get(cache_key)
-                if isinstance(cached_values, dict)
-                else None
-            )
-            if isinstance(cached, dict):
-                # Preserve this request's identity, source, full text and
-                # private-scope metadata. The cache only supplies generated
-                # summary fields for matching article content.
-                item.update(chat_summary_cache_payload(cached))
-                item["chat_summary_cache"] = "hit"
-                chat_cache_hits += 1
-            else:
-                chat_api_attempts += 1
-                try:
-                    summarized = summarize_article_with_chat(item)
-                except Exception as error:
-                    summarized = {
-                        **item,
-                        "chat_summary_status": "failed",
-                        "chat_summary_error": f"{type(error).__name__}: {error}"[:500],
-                    }
-                if summarized.get("chat_summary_status") == "success":
-                    chat_api_successes += 1
-                    cache_success(
-                        CHAT_SUMMARY_CACHE,
-                        cache_key,
-                        chat_summary_cache_payload(summarized),
-                    )
-                item = summarized
-                item["chat_summary_cache"] = "miss"
-            if item.get("chat_summary_status") != "success":
-                chat_failures += 1
-                print(
-                    f"[PIPELINE:{profile}] Samsung Chat failed for "
-                    f"'{item.get('title', '')[:70]}': "
-                    f"{item.get('chat_summary_error', 'unknown failure')}. "
-                    "Queued for local BART fallback.",
-                    flush=True,
-                )
-                chat_fallback_indices.append(len(output))
-            else:
-                chat_successes += 1
-        elif chat_enabled and index >= chat_limit:
-            # Fast clustering intentionally omitted local summarization because
-            # Chat owned the stage. Items beyond the configured Chat budget
-            # therefore require explicit local completion.
-            chat_fallback_indices.append(len(output))
-            item["chat_summary_status"] = "budget_local_fallback"
-        output.append(item)
+    # The metadata adapter only updates image fields; a bounded prefetch
+    # lets later image requests overlap with Chat's independent quota.
+    # Keep input ordering and the existing Chat/cache/fallback contract.
+    with ordered_prefetch(extract_metadata, source_items, local_workers) as metadata_results:
+        chat_started = time.monotonic()
         if chat_enabled:
-            _log_pipeline_progress(
-                profile, "Samsung Chat", index + 1, len(source_items), chat_started,
-                api_attempts=chat_api_attempts, api_success=chat_api_successes,
-                cache_hits=chat_cache_hits, failed=chat_failures,
-                completed=chat_successes, fallback_pending=len(chat_fallback_indices),
-            )
-            if index + 1 < min(chat_limit, len(source_items)) and FINAL_CHAT_SUMMARY_DELAY_SECONDS:
-                time.sleep(FINAL_CHAT_SUMMARY_DELAY_SECONDS)
+            print(f"[PIPELINE:{profile}] Samsung Chat starting: {len(source_items)} articles; budget: {min(chat_limit, len(source_items))}.", flush=True)
+        for index, (item, failed) in enumerate(metadata_results):
+            metadata_failures += int(failed or item.get("image_metadata_status") == "failed")
+            if chat_enabled and summarize_article_with_chat is not None and index < chat_limit:
+                cache_key = pipeline_cache_key(item, include_sources=True)
+                cached_values = CHAT_SUMMARY_CACHE.read()
+                cached = (
+                    cached_values.get(cache_key)
+                    if isinstance(cached_values, dict)
+                    else None
+                )
+                if isinstance(cached, dict):
+                    # Preserve this request's identity, source, full text and
+                    # private-scope metadata. The cache only supplies generated
+                    # summary fields for matching article content.
+                    item.update(chat_summary_cache_payload(cached))
+                    item["chat_summary_cache"] = "hit"
+                    chat_cache_hits += 1
+                else:
+                    chat_api_attempts += 1
+                    try:
+                        summarized = summarize_article_with_chat(item)
+                    except Exception as error:
+                        summarized = {
+                            **item,
+                            "chat_summary_status": "failed",
+                            "chat_summary_error": f"{type(error).__name__}: {error}"[:500],
+                        }
+                    if summarized.get("chat_summary_status") == "success":
+                        chat_api_successes += 1
+                        cache_success(
+                            CHAT_SUMMARY_CACHE,
+                            cache_key,
+                            chat_summary_cache_payload(summarized),
+                        )
+                    item = summarized
+                    item["chat_summary_cache"] = "miss"
+                if item.get("chat_summary_status") != "success":
+                    chat_failures += 1
+                    print(
+                        f"[PIPELINE:{profile}] Samsung Chat failed for "
+                        f"'{item.get('title', '')[:70]}': "
+                        f"{item.get('chat_summary_error', 'unknown failure')}. "
+                        "Queued for local BART fallback.",
+                        flush=True,
+                    )
+                    chat_fallback_indices.append(len(output))
+                else:
+                    chat_successes += 1
+            elif chat_enabled and index >= chat_limit:
+                # Fast clustering intentionally omitted local summarization because
+                # Chat owned the stage. Items beyond the configured Chat budget
+                # therefore require explicit local completion.
+                chat_fallback_indices.append(len(output))
+                item["chat_summary_status"] = "budget_local_fallback"
+            output.append(item)
+            if chat_enabled:
+                _log_pipeline_progress(
+                    profile, "Samsung Chat", index + 1, len(source_items), chat_started,
+                    api_attempts=chat_api_attempts, api_success=chat_api_successes,
+                    cache_hits=chat_cache_hits, failed=chat_failures,
+                    completed=chat_successes, fallback_pending=len(chat_fallback_indices),
+                )
+                if index + 1 < min(chat_limit, len(source_items)) and FINAL_CHAT_SUMMARY_DELAY_SECONDS:
+                    time.sleep(FINAL_CHAT_SUMMARY_DELAY_SECONDS)
     if not chat_enabled:
         return [
             structure_summary_for_dossier(item, "local_bart")
