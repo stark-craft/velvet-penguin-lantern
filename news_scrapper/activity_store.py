@@ -281,6 +281,20 @@ class ActivityStore:
         self._last_purge_day = day
         return accepted
 
+    def recommendation_read_intervals(self, browser_key, start_ms, end_ms):
+        """Read only the requesting browser's recent news reading intervals.
+        No employee labels, queries, research or administrative activity."""
+        if not self.ready or not browser_key:
+            return []
+        viewer = "browser:" + digest(browser_key)
+        with closing(self._connect()) as db:
+            return db.execute(
+                "SELECT start_ms,end_ms,surface,state,article_id,title FROM engagement_intervals "
+                "WHERE viewer_id=? AND start_ms>=? AND end_ms>? AND start_ms<? "
+                "ORDER BY start_ms DESC LIMIT 20000",
+                (viewer, start_ms, start_ms, end_ms),
+            ).fetchall()
+
     def engagement_summary(self, day=None):
         """Local/admin integration seam; never expose without access controls."""
         day = day or utc_now().astimezone(IST).date().isoformat()

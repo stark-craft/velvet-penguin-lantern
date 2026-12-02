@@ -44,6 +44,7 @@ UNIFIED_CORPUS_ENABLED = env_bool("UNIFIED_CORPUS_ENABLED", True)
 LEGACY_PROFILE_ROUTING_ENABLED = env_bool("LEGACY_PROFILE_ROUTING_ENABLED", False)
 HOOKS_ENABLED = env_bool("FOR_YOU_HOOKS_ENABLED", True)
 SEMANTIC_AFFINITY_ENABLED = env_bool("FOR_YOU_SEMANTIC_AFFINITY_ENABLED", False)
+RANKING_V2_ENABLED = env_bool("FOR_YOU_RANKING_V2_ENABLED", True)
 EXPLORATION_PERCENT = env_int("FOR_YOU_EXPLORATION_PERCENT", 15, 0, 50)
 EVENT_BATCH_SIZE = env_int("FOR_YOU_EVENT_BATCH_SIZE", 10, 1, 100)
 EVENT_FLUSH_SECONDS = env_int("FOR_YOU_EVENT_FLUSH_SECONDS", 15, 2, 120)
@@ -65,13 +66,15 @@ SERVICE = RecommendationService(
     exploration_percent=EXPLORATION_PERCENT,
     hooks_enabled=HOOKS_ENABLED,
     semantic_affinity_enabled=SEMANTIC_AFFINITY_ENABLED,
+    ranking_v2=RANKING_V2_ENABLED,
+    activity_store_provider=lambda: _legacy().ACTIVITY_STORE,
 )
 router = APIRouter(tags=["For You"])
 
 print(
     "[FOR YOU] "
     f"enabled={FOR_YOU_ENABLED} default_landing={FOR_YOU_DEFAULT_LANDING} "
-    f"hooks={HOOKS_ENABLED} semantic_affinity={SEMANTIC_AFFINITY_ENABLED} "
+    f"hooks={HOOKS_ENABLED} semantic_affinity={SEMANTIC_AFFINITY_ENABLED} ranking_v2={RANKING_V2_ENABLED} "
     f"profile_mode={'unified' if UNIFIED_CORPUS_ENABLED else 'legacy'} "
     f"broadcast_visibility={BROADCAST_VISIBILITY_MODE}",
     flush=True,
@@ -592,6 +595,10 @@ def recommendation_events(payload: RecommendationEventBatch, request: Request, r
     key, _, profile = _resolve(request, response)
     values = []
     authorized_article_ids: set[str] = set()
+    # Resolve visible server article metadata once per batch, rather than
+    # trusting the client's topic/title labels or scanning history per event.
+    v2_articles = None
+    v2_hidden_articles = None
     for event in payload.events:
         value = event.model_dump() if hasattr(event, "model_dump") else event.dict()
         value["feed_request_id"] = payload.feed_request_id
@@ -614,6 +621,49 @@ def recommendation_events(payload: RecommendationEventBatch, request: Request, r
                 value, identifier = validated
                 value["feed_request_id"] = payload.feed_request_id
                 authorized_article_ids.add(identifier)
+        elif RANKING_V2_ENABLED:
+            action = str(value.get("action") or "")
+            if action in {"search","search_intent"}:
+                # Search intent originates only from the authoritative search API.
+                value["action"] = ""
+            elif action not in {"interest_edit","feed_refresh"}:
+                if v2_articles is None:
+                    v2_articles = {article_id(a):a for a in _engagement_candidates_for_request(request)}
+                identifier = str(value.get("article_id") or "")
+                article = v2_articles.get(identifier)
+                if article is None and action == "hide":
+                    # The browser sends hide telemetry after the hide endpoint.
+                    # Only recover metadata for a story actually hidden by
+                    # this viewer and previously served to this viewer.
+                    if v2_hidden_articles is None:
+                        from .interest_model import stable_content_key
+                        hidden = _legacy().get_viewer_hidden_items(request, profile)
+                        if UNIFIED_CORPUS_ENABLED:
+                            hidden = [*_legacy().get_viewer_hidden_items(request,"default"),
+                                      *_legacy().get_viewer_hidden_items(request,"broadcast")]
+                        hidden_keys = {stable_content_key(h) for h in hidden if isinstance(h,dict)}
+                        served_ids = set(REPOSITORY.read(key).get("served") or {})
+                        v2_hidden_articles = {}
+                        for raw in _load_raw_engagement_pool():
+                            aid = article_id(raw)
+                            if aid in served_ids and stable_content_key(raw) in hidden_keys:
+                                v2_hidden_articles[aid] = raw
+                    article = v2_hidden_articles.get(identifier)
+                if article is not None:
+                    value["detail"] = {"title":str(article.get("title") or "")[:500],
+                        "topics":article_topics(article),"outcomes":article_outcomes(article),
+                        "source_family":source_family(article),
+                        "section": str((value.get("detail") or {}).get("section") or "")[:40]}
+                    if action == "dossier_dwell" and value.get("active_ms",0)<5000:
+                        value["action"] = ""
+                else:
+                    # Keep the client event count if a served hidden story
+                    # fell out of history, but never accept its supplied tags.
+                    value["detail"] = {}
+                    # The repository still requires a previously served ID.
+                    # Preserve valid delayed engagement telemetry for older pages.
+                    if action == "dossier_dwell" and value.get("active_ms",0)<5000:
+                        value["action"] = ""
         values.append(value)
     accepted_events = []
     accepted, duplicates, rejected = REPOSITORY.append_events(
@@ -980,6 +1030,12 @@ def for_you(
             *legacy.get_viewer_saved_items(request, "default"),
             *legacy.get_viewer_saved_items(request, "broadcast"),
         ]
+    hidden = None
+    if RANKING_V2_ENABLED:
+        hidden = legacy.get_viewer_hidden_items(request, profile)
+        if UNIFIED_CORPUS_ENABLED:
+            hidden = [*legacy.get_viewer_hidden_items(request,"default"),
+                      *legacy.get_viewer_hidden_items(request,"broadcast")]
     result = SERVICE.build_feed(
         key,
         articles,
@@ -988,6 +1044,7 @@ def for_you(
         limit=limit,
         viewer_name=str(legacy.get_signed_viewer_display_name(request) or ""),
         entitled_audiences={"all", "technology", "default", "broadcast"},
+        **({"hidden_items": hidden} if RANKING_V2_ENABLED else {}),
     )
     reaction_map = REACTIONS.snapshots(key, [article_id(item) for item in result.get("items") or []])
     for item in result.get("items") or []:

@@ -167,6 +167,8 @@ class ViewerRepository:
             prev_remember = bool(previous.get("remember_search_history", True))
             # merge only provided fields, preserve omitted
             current["preferences"] = {**previous, **cleaned, "updated_at": now}
+            if any(previous.get(k) != v for k,v in cleaned.items()):
+                current["feed_snapshots"] = {}
             if complete is True:
                 current["preferences"]["completed_at"] = now
             elif complete is False:
@@ -208,14 +210,23 @@ class ViewerRepository:
             current = {**empty_state(), **(state if isinstance(state, dict) else {})}
             current["search_history"] = []
             current["search_history_updated_at"] = now
+            current["events"] = [e for e in current.get("events", []) if isinstance(e,dict)
+                                 and e.get("action") not in {"search","search_intent"}]
+            current["feed_snapshots"] = {}
             return current
         return self._store(viewer_key).update(updater)
 
     def pause(self, viewer_key: str, paused: bool) -> dict[str, Any]:
         def updater(state: dict[str, Any]) -> dict[str, Any]:
             state = {**empty_state(), **(state if isinstance(state, dict) else {})}
+            previous = bool(state.get("personalization_paused"))
             state["personalization_paused"] = bool(paused)
-            state["updated_at"] = utcnow().isoformat(timespec="seconds")
+            stamp = utcnow().isoformat(timespec="seconds")
+            if previous != bool(paused):
+                state["feed_snapshots"] = {}
+                if previous:
+                    state["timing_resume_at"] = stamp
+            state["updated_at"] = stamp
             return state
         return self._store(viewer_key).update(updater)
 
@@ -234,6 +245,7 @@ class ViewerRepository:
                     "reaction": normalized,
                     "updated_at": now,
                     "detail": dict(detail or {}),
+                    "personalization_eligible": not bool(state.get("personalization_paused")),
                 }
             state["reaction_events"] = dict(list(reactions.items())[-2000:])
             state["updated_at"] = now
@@ -380,6 +392,17 @@ class ViewerRepository:
                 normalized = dict(event)
                 normalized["occurred_at"] = str(event.get("occurred_at") or utcnow().isoformat(timespec="seconds"))
                 normalized.pop("viewer_id", None)
+                eligible = not bool(state.get("personalization_paused"))
+                resumed = str(state.get("timing_resume_at") or "")
+                if resumed:
+                    try:
+                        occurrence = dt.datetime.fromisoformat(normalized["occurred_at"].replace("Z","+00:00"))
+                        if occurrence.tzinfo is None:
+                            occurrence = occurrence.replace(tzinfo=dt.timezone.utc)
+                        eligible = eligible and occurrence >= dt.datetime.fromisoformat(resumed)
+                    except (ValueError,TypeError):
+                        eligible = False
+                normalized["personalization_eligible"] = eligible
                 retained.append(normalized)
                 newly_accepted.append(normalized)
                 ids.add(event_id)
@@ -444,6 +467,7 @@ class ViewerRepository:
         previous_visit_at: str = "",
         max_snapshots: int = 8,
         ttl_minutes: int = 1440,
+        ranking_context: str = "",
     ) -> dict[str, Any]:
         """Persist a compact ranking order for stable load-more pagination.
 
@@ -480,6 +504,7 @@ class ViewerRepository:
                 "created_at": created_at,
                 "article_ids": normalized_ids,
                 "previous_visit_at": str(previous_visit_at or ""),
+                "ranking_context": str(ranking_context or "")[:64],
             }
             state["feed_snapshots"] = dict(list(retained.items())[-max(1, int(max_snapshots)):])
             return state
@@ -512,4 +537,5 @@ class ViewerRepository:
             "created_at": created.isoformat(timespec="seconds"),
             "article_ids": [str(value) for value in ids if str(value)],
             "previous_visit_at": str(snapshot.get("previous_visit_at") or ""),
+            "ranking_context": str(snapshot.get("ranking_context") or ""),
         }

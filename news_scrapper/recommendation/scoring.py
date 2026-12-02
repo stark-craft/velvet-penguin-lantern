@@ -56,14 +56,20 @@ def _text(article: dict[str, Any]) -> str:
     return re.sub(r"\s+", " ", " ".join(str(value or "") for value in values)).casefold()
 
 
+_TERM_PATTERNS = {
+    key: re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(t) for t in sorted(terms)) + r")(?![a-z0-9])")
+    for key, terms in {**TOPIC_TERMS, **OUTCOME_TERMS}.items()
+}
+
+
 def article_topics(article: dict[str, Any]) -> list[str]:
     text = _text(article)
-    return [topic for topic, terms in TOPIC_TERMS.items() if any(term in text for term in terms)] or ["general"]
+    return [topic for topic in TOPIC_TERMS if _TERM_PATTERNS[topic].search(text)] or ["general"]
 
 
 def article_outcomes(article: dict[str, Any]) -> list[str]:
     text = _text(article)
-    return [outcome for outcome, terms in OUTCOME_TERMS.items() if any(term in text for term in terms)]
+    return [outcome for outcome in OUTCOME_TERMS if _TERM_PATTERNS[outcome].search(text)]
 
 
 def source_family(article: dict[str, Any]) -> str:

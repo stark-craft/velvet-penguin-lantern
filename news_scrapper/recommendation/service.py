@@ -5,6 +5,11 @@ from __future__ import annotations
 import secrets
 import datetime as dt
 import re
+import threading
+import copy
+import hashlib
+import json
+from collections import OrderedDict
 from typing import Any
 
 from .candidates import article_id, collect_candidates
@@ -88,11 +93,17 @@ class RecommendationService:
         exploration_percent: int = 15,
         hooks_enabled: bool = False,
         semantic_affinity_enabled: bool = False,
+        ranking_v2: bool = False,
+        activity_store_provider=None,
     ):
         self.repository = repository
         self.exploration_percent = max(0, min(50, int(exploration_percent)))
         self.hooks_enabled = bool(hooks_enabled)
         self.semantic_affinity_enabled = bool(semantic_affinity_enabled)
+        self.ranking_v2 = bool(ranking_v2)
+        self.activity_store_provider = activity_store_provider
+        self._snapshot_cache = OrderedDict()
+        self._cache_lock = threading.RLock()
 
     def build_feed(
         self,
@@ -104,6 +115,7 @@ class RecommendationService:
         limit: int = 20,
         viewer_name: str = "",
         entitled_audiences: set[str] | None = None,
+        hidden_items=None,
     ) -> dict[str, Any]:
         state = self.repository.read(viewer_key)
         candidates = collect_candidates(
@@ -114,17 +126,54 @@ class RecommendationService:
             item.setdefault("institutional_priority", True)
         if self.hooks_enabled:
             candidates = [ensure_article_hooks(item) for item in candidates]
-        scored, diagnostics = score_candidates(
-            candidates,
-            state,
-            saved_items,
-            semantic_affinity_enabled=self.semantic_affinity_enabled,
-        )
-        ranked = diversify(scored, exploration_percent=self.exploration_percent)
         page_limit = max(1, min(50, int(limit)))
         snapshot_id, offset, legacy_cursor = parse_cursor(cursor)
         snapshot = self.repository.read_feed_snapshot(viewer_key, snapshot_id) if snapshot_id else None
         cursor_reset = bool(cursor and not legacy_cursor and snapshot is None)
+        preference_signature = hashlib.sha256(json.dumps(
+            [state.get("preferences") or {},bool(state.get("personalization_paused")),
+             state.get("timing_resume_at") or "",state.get("search_history_updated_at") or ""],
+            sort_keys=True, default=str).encode()).hexdigest()
+        if self.ranking_v2 and snapshot and snapshot.get("ranking_context") != preference_signature:
+            snapshot = None
+            cursor_reset = bool(cursor and not legacy_cursor)
+        cache_key = (viewer_key, snapshot_id, preference_signature)
+        cached = None
+        if self.ranking_v2 and snapshot:
+            with self._cache_lock:
+                cached = self._snapshot_cache.get(cache_key)
+                if cached:
+                    self._snapshot_cache.move_to_end(cache_key)
+        if cached:
+            # Keep the snapshot order and explanations, but use CURRENT
+            # eligible article objects so hidden/removed content cannot leak.
+            metadata, diagnostics = cached
+            ranked = []
+            for item in candidates:
+                rec = metadata.get(article_id(item))
+                if rec is not None:
+                    ranked.append({**item, "recommendation": copy.deepcopy(rec)})
+        elif self.ranking_v2:
+            from .interest_model import score_v2, diversify_v2
+            from .reading_signals import reading_signals
+            timing = []
+            if self.activity_store_provider and not state.get("personalization_paused"):
+                try:
+                    timing = reading_signals(self.activity_store_provider(), viewer_key,
+                                             state, candidates, dt.datetime.now(dt.timezone.utc))
+                except Exception:
+                    pass  # Analytics is additive; legacy signals remain usable.
+            scored, diagnostics = score_v2(candidates, state, saved_items,
+                semantic_enabled=self.semantic_affinity_enabled, timing_rows=timing,
+                hidden_items=hidden_items)
+            ranked = diversify_v2(scored, self.exploration_percent,
+                allow_exploration=not state.get("personalization_paused") and
+                    bool((state.get("preferences") or {}).get("surprise_me", True)))
+        else:
+            scored, diagnostics = score_candidates(
+                candidates, state, saved_items,
+                semantic_affinity_enabled=self.semantic_affinity_enabled)
+            ranked = diversify(scored, exploration_percent=self.exploration_percent)
         if snapshot is None:
             # Invalid/expired cursors restart safely at the first page. Legacy
             # numeric cursors retain their offset while receiving a stable V1
@@ -138,10 +187,19 @@ class RecommendationService:
                 snapshot_id,
                 snapshot_ids,
                 previous_visit_at=str(state.get("last_visit_at") or ""),
+                **({"ranking_context":preference_signature} if self.ranking_v2 else {}),
             )
         else:
             snapshot_ids = snapshot.get("article_ids") or []
 
+        if self.ranking_v2 and not cached and len(ranked)<=3000:
+            with self._cache_lock:
+                self._snapshot_cache[(viewer_key, snapshot_id, preference_signature)] = (
+                    {article_id(item): copy.deepcopy(item["recommendation"]) for item in ranked},
+                    dict(diagnostics))
+                self._snapshot_cache.move_to_end((viewer_key, snapshot_id, preference_signature))
+                while len(self._snapshot_cache)>16:
+                    self._snapshot_cache.popitem(last=False)
         ranked_by_id = {article_id(item): item for item in ranked if article_id(item)}
         page: list[dict[str, Any]] = []
         position = min(max(0, offset), len(snapshot_ids))
@@ -201,7 +259,7 @@ class RecommendationService:
                 fresh.append(item)
         return {
             "status": "success",
-            "ranking_version": "for-you-v1",
+            "ranking_version": "for-you-v2" if self.ranking_v2 else "for-you-v1",
             "feed_request_id": feed_request_id,
             "mode": mode,
             "viewer_name": viewer_name,
