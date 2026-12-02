@@ -263,7 +263,12 @@ export default function SamparkResearch({ active = true } = {}) {
     const link = target.closest('a[href]');
     if (!link) return;
     const url = link.href;
-    if (!isHuggingFaceResearchUrl(url)) return;
+    if (!isHuggingFaceResearchUrl(url)) {
+      if (/^https?:\/\//i.test(link.getAttribute('href') || '')) {
+        trackEvent(undefined, 'research_source_open', { surface: 'research' }).catch(() => {});
+      }
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     setHuggingFaceUrl(url);

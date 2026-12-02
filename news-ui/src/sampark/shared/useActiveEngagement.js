@@ -45,7 +45,10 @@ export default function useActiveEngagement(principal, pathname) {
       if (!model.foreground) void flush(true);
     };
     const activity = () => model.interact(Date.now());
-    const onContext = article => model.setContext(Date.now(), surfaceRef.current, article);
+    const onContext = article => {
+      model.setContext(Date.now(), surfaceRef.current, article);
+      if (!article) void flush(); // close is a useful durability boundary
+    };
     const unsubscribe = subscribeDossier(onContext);
     const onPageHide = () => {
       model.setForeground(Date.now(), false);

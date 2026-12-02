@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '../news-scrapper/components/Icon.jsx';
+import SamparkWorkspaceShell from './shared/SamparkWorkspaceShell.jsx';
 import { getAccessCapabilities, getAccessPrincipals, updateAccessPrincipal } from '../news-scrapper/api.js';
 
-const KNOWN_CAPABILITIES = ['review.news.view','review.news.submit','review.news.approve','review.contributions.view','review.contributions.publish','contributions.create','approved.view','sources.view','sources.manage','scheduler.view','scheduler.control','gatekeeper.review','analytics.view','voc.review','region.correct','model.train','crawl.run','system.status.detail','access.manage'];
+const KNOWN_CAPABILITIES = ['review.news.view','review.news.submit','review.news.approve','review.contributions.view','review.contributions.publish','contributions.create','approved.view','sources.view','sources.manage','scheduler.view','scheduler.control','gatekeeper.review','analytics.view','analytics.users.view','voc.review','region.correct','model.train','crawl.run','system.status.detail','access.manage'];
 
 function RowEditor({ record, busy, error, saved, onSave, onCancel }) {
   const [name, setName] = useState(record.display_name || '');
@@ -34,6 +35,7 @@ export default function SamparkAccess({ capabilities = [], onAccessChanged }) {
   const hasAccess = capabilities.includes('access.manage');
   const [state, setState] = useState({ status: 'loading', error: '', data: [] });
   const [editing, setEditing] = useState('');
+  const [currentError, setCurrentError] = useState('');
   const [rowBusy, setRowBusy] = useState({});
   const [rowErrors, setRowErrors] = useState({});
   const [rowSaved, setRowSaved] = useState({});
@@ -44,6 +46,18 @@ export default function SamparkAccess({ capabilities = [], onAccessChanged }) {
     getAccessPrincipals().then((res) => setState({ status: 'ready', error: '', data: res?.items || [] })).catch((e) => setState({ status: 'error', error: e?.message || 'Access principals could not be loaded.', data: [] }));
   };
   useEffect(() => { load(); }, [hasAccess]);
+
+  const editCurrentBrowser = async () => {
+    setCurrentError('');
+    try {
+      const current = await getAccessCapabilities();
+      const principal = current.principal;
+      if (!principal) throw new Error('No signed browser identity is available.');
+      setState(prev => ({ ...prev, data: prev.data.some(r => r.principal === principal) ? prev.data :
+        [...prev.data, { principal, display_name: '', known_ips: [], capabilities: [], grant_by_ip: false }] }));
+      setEditing(principal);
+    } catch (e) { setCurrentError(e?.message || 'Cannot resolve this browser.'); }
+  };
 
   const saveRow = async (principal, record) => {
     setRowBusy((c) => ({ ...c, [principal]: true }));
@@ -76,6 +90,9 @@ export default function SamparkAccess({ capabilities = [], onAccessChanged }) {
   return (
     <SamparkWorkspaceShell title="Access Management" description="Authorized viewers and network grants. Temporary role sessions are short-lived and never listed here; no secret keys are shown.">
       <div className="sampark-access-list">
+        <button className="btn-secondary" type="button" onClick={editCurrentBrowser}>Edit current browser grant</button>
+        {currentError && <p role="alert">{currentError}</p>}
+        <p className="sampark-workspace-note">Individual Analytics requires both analytics.view and analytics.users.view. The latter applies only to the signed browser, never to shared IP or role-session grants.</p>
         <small>{(state.data || []).length} authorized viewers — viewer identity, network access, and temporary sessions are listed separately. No secret keys are shown.</small>
       </div>
       {(state.data || []).map((r) => (

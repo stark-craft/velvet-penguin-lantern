@@ -39,6 +39,7 @@ ALL_CAPABILITIES = frozenset(
         "scheduler.control",
         "gatekeeper.review",
         "analytics.view",
+        "analytics.users.view",
         "voc.review",
         "region.correct",
         "model.train",
@@ -47,6 +48,8 @@ ALL_CAPABILITIES = frozenset(
         "access.manage",
     }
 )
+
+INDIVIDUAL_ANALYTICS_CAPABILITY = "analytics.users.view"
 
 ACCESS_FILE = Path(NEWS_RUNTIME_DIR) / "access_control.json"
 AUDIT_FILE = Path(NEWS_RUNTIME_DIR) / "access_control_audit.json"
@@ -95,7 +98,7 @@ def bootstrap_capabilities_for_ip(ip: str) -> set[str]:
     resolved = normalize_ip(ip)
     capabilities: set[str] = set()
     mappings = (
-        ("FULL_ACCESS_ALLOWED_IPS", "", set(ALL_CAPABILITIES)),
+        ("FULL_ACCESS_ALLOWED_IPS", "", set(ALL_CAPABILITIES) - {INDIVIDUAL_ANALYTICS_CAPABILITY}),
         ("CONTRIBUTIONS_ALLOWED_IPS", "127.0.0.1,::1", {"contributions.create"}),
         ("ANALYTICS_ALLOWED_IPS", "127.0.0.1,::1", {"analytics.view"}),
         (
@@ -182,7 +185,7 @@ def network_capabilities(ip: str) -> set[str]:
                 for value in record.get("capabilities", [])
                 if str(value) in ALL_CAPABILITIES
             )
-    return granted
+    return granted - {INDIVIDUAL_ANALYTICS_CAPABILITY}
 
 
 def _prune_sessions(now: float | None = None) -> None:
@@ -209,7 +212,7 @@ def create_privileged_session(
     *,
     role: str,
 ) -> str:
-    granted = {value for value in capabilities if value in ALL_CAPABILITIES}
+    granted = {value for value in capabilities if value in ALL_CAPABILITIES} - {INDIVIDUAL_ANALYTICS_CAPABILITY}
     token = secrets.token_urlsafe(32)
     with _SESSION_LOCK:
         _prune_sessions()

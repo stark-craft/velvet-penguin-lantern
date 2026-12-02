@@ -96,6 +96,15 @@ def _fail(error: Exception) -> HTTPException:
     return HTTPException(status_code=400, detail=str(error))
 
 
+def _activity(request, action):
+    # Successful server mutations only. Do not copy document text or review notes.
+    try:
+        from news_scrapper.application import record_browser_activity_best_effort
+        record_browser_activity_best_effort(request, action)
+    except Exception as error:
+        print(f"[ANALYTICS] Contribution activity write failed: {type(error).__name__}", flush=True)
+
+
 @router.get("/contribute-access")
 def contribution_access(request: Request):
     ip = access.get_client_ip(request)
@@ -136,6 +145,7 @@ async def import_document(
         )
     except ContributionError as error:
         raise _fail(error) from error
+    _activity(request, "contribution_import")
     return record
 
 
@@ -143,7 +153,9 @@ async def import_document(
 def create_draft(request: Request, response: Response, payload: DraftUpdate):
     access.require_contributor_ip(request)
     try:
-        return service.create_draft(_owner(request, response), payload.model_dump())
+        result = service.create_draft(_owner(request, response), payload.model_dump())
+        _activity(request, "contribution_create")
+        return result
     except ContributionError as error:
         raise _fail(error) from error
 
@@ -201,7 +213,9 @@ def lock_review(request: Request, response: Response):
 def publish_one(record_id: str, request: Request):
     _require_publisher(request)
     try:
-        return service.publish_record(record_id)
+        result = service.publish_record(record_id)
+        _activity(request, "contribution_publish")
+        return result
     except ContributionError as error:
         raise _fail(error) from error
     except LookupError as error:
@@ -212,7 +226,9 @@ def publish_one(record_id: str, request: Request):
 def request_changes_one(record_id: str, request: Request, payload: ReviewNote):
     _require_publisher(request)
     try:
-        return service.request_changes(record_id, payload.note)
+        result = service.request_changes(record_id, payload.note)
+        _activity(request, "contribution_changes_requested")
+        return result
     except ContributionError as error:
         raise _fail(error) from error
     except LookupError as error:
@@ -223,7 +239,9 @@ def request_changes_one(record_id: str, request: Request, payload: ReviewNote):
 def reject_one(record_id: str, request: Request, payload: ReviewNote):
     _require_publisher(request)
     try:
-        return service.reject_record(record_id, payload.note)
+        result = service.reject_record(record_id, payload.note)
+        _activity(request, "contribution_reject")
+        return result
     except ContributionError as error:
         raise _fail(error) from error
     except LookupError as error:
@@ -256,7 +274,9 @@ def get_one(record_id: str, request: Request, response: Response):
 def update_one(record_id: str, request: Request, response: Response, payload: DraftUpdate):
     access.require_contributor_ip(request)
     try:
-        return service.update_draft(_owner(request, response), record_id, payload.model_dump())
+        result = service.update_draft(_owner(request, response), record_id, payload.model_dump())
+        _activity(request, "contribution_update")
+        return result
     except ContributionError as error:
         raise _fail(error) from error
     except LookupError as error:
@@ -272,6 +292,8 @@ def delete_one(record_id: str, request: Request, response: Response):
         raise _fail(error) from error
     except LookupError as error:
         raise _fail(error) from error
+    if deleted:
+        _activity(request, "contribution_delete")
     return {"deleted": deleted}
 
 
@@ -279,7 +301,9 @@ def delete_one(record_id: str, request: Request, response: Response):
 def withdraw_one(record_id: str, request: Request, response: Response):
     access.require_contributor_ip(request)
     try:
-        return service.withdraw_submission(_owner(request, response), record_id)
+        result = service.withdraw_submission(_owner(request, response), record_id)
+        _activity(request, "contribution_withdraw")
+        return result
     except ContributionError as error:
         raise _fail(error) from error
     except LookupError as error:
@@ -290,7 +314,9 @@ def withdraw_one(record_id: str, request: Request, response: Response):
 def archive_one(record_id: str, request: Request):
     _require_publisher(request)
     try:
-        return service.archive_record(record_id)
+        result = service.archive_record(record_id)
+        _activity(request, "contribution_archive")
+        return result
     except (ContributionError, LookupError) as error:
         raise _fail(error) from error
 
@@ -299,7 +325,9 @@ def archive_one(record_id: str, request: Request):
 def restore_one(record_id: str, request: Request):
     _require_publisher(request)
     try:
-        return service.restore_record(record_id)
+        result = service.restore_record(record_id)
+        _activity(request, "contribution_restore")
+        return result
     except (ContributionError, LookupError) as error:
         raise _fail(error) from error
 
@@ -317,7 +345,9 @@ def permanent_delete_one(record_id: str, request: Request):
 def submit_one(record_id: str, request: Request, response: Response):
     access.require_contributor_ip(request)
     try:
-        return service.submit_draft(_owner(request, response), record_id)
+        result = service.submit_draft(_owner(request, response), record_id)
+        _activity(request, "contribution_submit")
+        return result
     except ContributionError as error:
         raise _fail(error) from error
     except LookupError as error:

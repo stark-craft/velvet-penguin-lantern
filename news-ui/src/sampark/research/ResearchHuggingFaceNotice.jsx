@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
+import { trackEvent } from '../../news-scrapper/api.js';
 import useModalFocus from '../../news-scrapper/components/modals/useModalFocus.js';
 
 // IT4U's landing page is the location shown in the internal reference image.
@@ -74,7 +75,7 @@ export default function ResearchHuggingFaceNotice({ url, onClose }) {
             <Icon name="external" size={15} /> Request proxy exception
           </a>
           <a className="research-hf-action is-primary" href={url}
-            target="_blank" rel="noopener noreferrer" onClick={onClose}>
+            target="_blank" rel="noopener noreferrer" onClick={() => { trackEvent(undefined, 'research_source_open', { surface: 'research' }).catch(() => {}); onClose(); }}>
             I already have an exception <Icon name="external" size={15} />
           </a>
         </div>

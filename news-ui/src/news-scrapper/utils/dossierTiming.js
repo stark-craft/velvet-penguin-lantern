@@ -13,7 +13,7 @@ export function subscribeDossier(fn) {
 }
 export function useDossierTiming(item, enabled = true) {
   const id = enabled ? String(item?.article_id || item?.article_key || item?.id ||
-    item?.canonical_link || item?.link || item?.url || '') : '';
+    item?.canonical_link || item?.link || item?.url || (item?.title ? 'title:' + item.title : '')) : '';
   const title = id ? String(item?.title || item?.label || '').slice(0, 256) : '';
   useEffect(() => {
     if (!id) return undefined;

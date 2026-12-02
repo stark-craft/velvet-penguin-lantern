@@ -25,11 +25,11 @@ def _role_key(role: str) -> str:
 
 
 ROLE_CAPABILITIES = {
-    "director": service.ALL_CAPABILITIES - {"access.manage"},
+    "director": service.ALL_CAPABILITIES - {"access.manage", service.INDIVIDUAL_ANALYTICS_CAPABILITY},
     "gatekeeper": {"gatekeeper.review", "model.train", "region.correct"},
     "analytics": {"analytics.view"},
     "editor": {"review.contributions.view", "review.contributions.publish"},
-    "executive": service.ALL_CAPABILITIES,
+    "executive": service.ALL_CAPABILITIES - {service.INDIVIDUAL_ANALYTICS_CAPABILITY},
 }
 
 

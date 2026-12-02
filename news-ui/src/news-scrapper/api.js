@@ -574,6 +574,13 @@ export const updateViewerProfile = (profile) =>
 
 // ---------- Analytics ----------
 export const getAnalyticsAccess = () => jsonFetch('/analytics/access');
+export const getAnalyticsV2 = (first, last, options = {}) =>
+  jsonFetch('/analytics/v2/overview?' + new URLSearchParams({ first, last }), options);
+export const getAnalyticsV2Users = (first, last, offset = 0, q = '', options = {}) =>
+  jsonFetch('/analytics/v2/users?' + new URLSearchParams({ first, last, offset: String(offset), q }), options);
+export const getAnalyticsV2User = (id, first, last, offset = 0, action = '', options = {}) =>
+  jsonFetch('/analytics/v2/users/' + encodeURIComponent(id) + '?' +
+    new URLSearchParams({ first, last, offset: String(offset), ...(action ? { action } : {}) }), options);
 export const getTrendsAccess = () => jsonFetch('/trends/access');
 export const getAnalytics = (key) => {
   const normalized = String(key || '').trim();

@@ -4442,6 +4442,7 @@ def select_news(request: Request, item: dict = Body(...)):
         item["selected_by"] = viewer_name or str(item.get("selected_by", "")).strip() or "Unknown"
         store["selected"].append(item)
         save_workflow_store(store, request)
+    record_browser_activity_best_effort(request, "workflow_select", {"title": item.get("title"), "article_key": _article_identity(item)})
     return {"status": "success", "count": len(store["selected"]), "profile": profile}
 
 
@@ -4545,6 +4546,7 @@ def approve_news(request: Request, payload: dict = Body(...)):
         item_to_approve["approved_at"] = datetime.datetime.now().isoformat(timespec="minutes")
         store["approved"].append(item_to_approve)
         save_workflow_store(store, request)
+    record_browser_activity_best_effort(request, "workflow_approve", {"title": item_title, "article_key": _article_identity(item_to_approve)})
     return {"status": "success", "message": "Approved", "profile": profile}
 
 
@@ -4561,8 +4563,12 @@ def remove_news(request: Request, payload: dict = Body(...)):
     )
     with workflow_lock:
         store = load_workflow_store(request)
+        before = len(store[list_type])
         store[list_type] = [i for i in store[list_type] if i["title"] != title]
         save_workflow_store(store, request)
+        changed = len(store[list_type]) != before
+    if changed:
+        record_browser_activity_best_effort(request, "workflow_remove_" + list_type, {"title": title})
     return {"status": "success", "profile": profile}
 
 
@@ -5833,8 +5839,10 @@ def voc_update_status(feedback_id: str, request: Request, payload: dict = Body(.
             except Exception:
                 items = []
         updated = None
+        changed = False
         for it in items:
             if str(it.get("id")) == str(feedback_id):
+                changed = it.get("status") != new_status
                 it["status"] = new_status
                 it["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
                 updated = it
@@ -5847,7 +5855,9 @@ def voc_update_status(feedback_id: str, request: Request, payload: dict = Body(.
             f.flush()
             os.fsync(f.fileno())
         os.replace(temp_file, VOC_FEEDBACK_FILE)
-        return {"status": "success", "item": updated}
+    if changed:
+        record_browser_activity_best_effort(request, "voc_status_" + new_status)
+    return {"status": "success", "item": updated}
 
 
 # ==========================================
@@ -7322,6 +7332,73 @@ def update_viewer_profile(request: Request, payload: dict = Body(...)):
     }
 
 
+def _analytics_v2_access(request, individual=False):
+    capability_service.require_capability(request, "analytics.view")
+    if individual:
+        capability_service.require_capability(request, "analytics.users.view")
+    if not ACTIVITY_STORE.ready:
+        raise HTTPException(status_code=503, detail="Analytics activity store unavailable")
+
+
+def _analytics_v2_report(request, first, last, *, individual=False, viewer_id=None,
+                         limit=100, offset=0, action=None):
+    from news_scrapper.analytics_reporting import report
+    from news_scrapper.activity_store import digest
+    _analytics_v2_access(request, individual)
+    try:
+        result = report(ACTIVITY_STORE, first, last, viewer_id=viewer_id,
+                        include_viewers=individual, limit=limit, offset=offset, action=action)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if individual:
+        # Exact signed-principal matches only. Never join by IP or infer a person.
+        names = {}
+        for principal, profile in load_viewer_profiles().items():
+            if isinstance(profile, dict) and profile.get("display_name"):
+                names["browser:" + digest(principal)] = (str(profile["display_name"])[:200], "self_reported")
+        for record in capability_service.list_principals():
+            if record.get("principal") and record.get("display_name"):
+                names["browser:" + digest(record["principal"])] = (
+                    str(record["display_name"])[:200], "administrator_label")
+        for row in result.get("viewers", []):
+            label, provenance = names.get(row["viewer_id"], ("Browser " + row["viewer_id"].split(":")[-1][:8], "pseudonymous"))
+            row.update(display_name=label, name_source=provenance)
+        record_browser_activity_best_effort(request, "analytics_individual_access",
+            {"target": viewer_id or "viewer_list", "from": result["from"], "to": result["to"]})
+    return result
+
+
+@app.get("/analytics/v2/overview")
+def analytics_v2_overview(request: Request, response: Response, first: str = Query(None),
+                          last: str = Query(None)):
+    response.headers["Cache-Control"] = "no-store"
+    return _analytics_v2_report(request, first, last)
+
+
+@app.get("/analytics/v2/users")
+def analytics_v2_users(request: Request, response: Response, first: str = Query(None),
+                       last: str = Query(None), offset: int = Query(0, ge=0, le=100000),
+                       limit: int = Query(100, ge=1, le=200), q: str = Query("", max_length=200)):
+    response.headers["Cache-Control"] = "no-store"
+    result = _analytics_v2_report(request, first, last, individual=True)
+    needle = q.casefold().strip()
+    viewers = [row for row in result["viewers"] if not needle or
+               needle in row["display_name"].casefold() or needle in row["viewer_id"]]
+    return {"from": result["from"], "to": result["to"], "viewers": viewers[offset:offset+limit],
+            "total": len(viewers), "offset": offset, "limit": limit}
+
+
+@app.get("/analytics/v2/users/{viewer_id}")
+def analytics_v2_user(viewer_id: str, request: Request, response: Response,
+                      first: str = Query(None), last: str = Query(None),
+                      limit: int = Query(100, ge=1, le=200),
+                      offset: int = Query(0, ge=0, le=100000),
+                      action: str = Query(None, max_length=80)):
+    response.headers["Cache-Control"] = "no-store"
+    return _analytics_v2_report(request, first, last, individual=True, viewer_id=viewer_id,
+                                limit=limit, offset=offset, action=action)
+
+
 @app.get("/analytics")
 def get_analytics(request: Request, key: str = Query(None)):
     ip = require_analytics_access(request, key)
@@ -7378,6 +7455,17 @@ def get_analytics(request: Request, key: str = Query(None)):
 
     summary.sort(key=lambda x: x["engagement_score"])
     known_count = sum(1 for device in summary if device.get("known_team_member"))
+    individual = capability_service.has_capability(request, "analytics.users.view")
+    aggregate_actions = {}
+    for device in summary:
+        for action, count in device["totals"]["actions"].items():
+            aggregate_actions[action] = aggregate_actions.get(action, 0) + count
+    if not individual:
+        return {"status": "success", "date": today, "device_count": len(summary),
+                "known_team_member_count": known_count, "unknown_device_count": len(summary) - known_count,
+                "actions": aggregate_actions, "totals": {
+                    name: sum(d["totals"].get(name, 0) for d in summary)
+                    for name in ("page_loads", "searches", "articles_clicked", "votes", "exports", "minutes_approx", "voc_feedback")}}
     return {
         "status": "success",
         "device_count": len(summary),

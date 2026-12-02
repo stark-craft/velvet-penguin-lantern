@@ -1,104 +1,161 @@
 import React, { useEffect, useState } from 'react';
-import Icon from '../news-scrapper/components/Icon.jsx';
-import { getAnalytics } from '../news-scrapper/api.js';
+import { getAnalyticsV2, getAnalyticsV2Users, getAnalyticsV2User } from '../news-scrapper/api.js';
 import SamparkWorkspaceShell from './shared/SamparkWorkspaceShell.jsx';
+import { duration, istDay, rangeFor, eventLabel, istStamp } from './shared/analyticsFormat.js';
+import './analytics.css';
 
-export default function SamparkAnalytics({ capabilities = [] }) {
-  const hasAccess = capabilities.includes('analytics.view');
-  const [state, setState] = useState({ status: 'loading', error: '', data: null });
+const TABS = ['Overview', 'Users', 'Content', 'Navigation', 'For You', 'Legacy'];
+const number = value => Number(value || 0).toLocaleString('en-IN');
+const rowsOf = obj => Object.entries(obj || {}).sort((a,b) => b[1]-a[1]);
+const empty = 'No recorded activity for this period.';
+const count = (data, key) => data?.actions?.[key] || 0;
 
-  useEffect(() => {
-    if (!hasAccess) { setState({ status: 'ready', error: '', data: null }); return; }
-    setState({ status: 'loading', error: '', data: null });
-    getAnalytics().then((res) => setState({ status: 'ready', error: '', data: res })).catch((e) => setState({ status: 'error', error: e?.message || 'Analytics could not be loaded.', data: null }));
-  }, [hasAccess]);
+function Metric({ label, value, note }) {
+  return <div className="sa2-metric"><span>{label}</span><strong>{value}</strong>{note && <small>{note}</small>}</div>;
+}
+function Panel({ title, children, note }) {
+  return <section className="sa2-panel"><h2>{title}</h2>{note && <p className="sa2-note">{note}</p>}{children}</section>;
+}
+function Bars({ data, time = false }) {
+  const rows = rowsOf(data);
+  const max = Math.max(1, ...rows.map(r=>r[1]));
+  if (!rows.length) return <p className="sa2-note">{empty}</p>;
+  return <div className="sa2-bars">{rows.slice(0,30).map(([key,value])=><div className="sa2-bar" key={key}>
+    <div><span>{eventLabel(key)}</span><strong>{time ? duration(value) : number(value)}</strong></div>
+    <span className="sa2-track"><i style={{width: Math.max(0,value/max*100)+'%'}} /></span>
+  </div>)}</div>;
+}
+function Daily({ daily }) {
+  const max = Math.max(1,...daily.map(d=>d.active_ms));
+  return <div className="sa2-daily">{daily.map(d=><div key={d.day} title={d.day+' · '+duration(d.active_ms)+' · '+number(d.events)+' events'}>
+    <span className="sa2-column"><i style={{height: Math.max(0,d.active_ms/max*100)+'%'}} /></span><small>{d.day.slice(5)}</small>
+    <span className="sa2-sr">{duration(d.active_ms)}</span>
+  </div>)}</div>;
+}
+function Table({ headers, children }) {
+  return <div className="sa2-table-wrap"><table className="sa2-table"><thead><tr>{headers.map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+}
+function Pager({ total, offset, limit=100, change }) {
+  return <div className="sa2-pager"><span>{total ? offset+1 : 0}–{Math.min(total,offset+limit)} of {number(total)}</span>
+    <button type="button" disabled={!offset} onClick={()=>change(Math.max(0,offset-limit))}>Previous</button>
+    <button type="button" disabled={offset+limit>=total} onClick={()=>change(offset+limit)}>Next</button></div>;
+}
+function ContentTable({ items }) {
+  if (!items.length) return <p className="sa2-note">{empty}</p>;
+  return <Table headers={['Content','Active time','Opens','Reads*','Likes','Dislikes','Follows']}>{items.map(item=><tr key={item.article_id}>
+    <td>{item.title || item.article_id.slice(0,24)}</td><td>{duration(item.active_ms)}</td><td>{number((item.actions.dossier_open||0)+(item.actions.article_click||0)+(item.actions.research_open||0))}</td>
+    <td>{number((item.actions.dossier_dwell||0)+(item.actions.source_open||0))}</td><td>{number(item.actions.like)}</td><td>{number(item.actions.dislike)}</td><td>{number(item.actions.save_for_later)}</td>
+  </tr>)}</Table>;
+}
+function useRequest(enabled, load, dependencies, auto=false) {
+  const [state,setState] = useState({loading:true,error:'',data:null});
+  useEffect(()=>{
+    if (!enabled) { setState({loading:false,error:'',data:null}); return undefined; }
+    let alive=true, pending=false, controller;
+    const run=async (initial=false)=>{
+      if (pending || (!initial && document.visibilityState!=='visible')) return;
+      pending=true; controller=new AbortController();
+      if (initial) setState({loading:true,error:'',data:null});
+      try {
+        const data=await load(controller.signal);
+        if (alive) setState({loading:false,error:'',data});
+      } catch(e) {
+        if (alive && e?.name!=='AbortError') setState({loading:false,error:e?.message||'Could not load analytics.',data:null});
+      } finally { pending=false; }
+    };
+    run(true);
+    const timer=auto ? window.setInterval(()=>run(),30000) : null;
+    return ()=>{ alive=false; controller?.abort(); if(timer) window.clearInterval(timer); };
+    // The caller passes all inputs of its request explicitly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled,auto,...dependencies]);
+  return state;
+}
+function Status({ state }) {
+  return state.loading ? <p role="status" className="sa2-note">Loading analytics…</p> : state.error ? <p role="alert" className="sa2-error">{state.error}</p> : null;
+}
 
-  if (!hasAccess) return <SamparkWorkspaceShell title="Analytics" description="Articles processed, kept/dropped, source performance, recommendation engagement." error="You don’t have access to this workspace. Requires analytics.view." />;
-  if (state.status === 'loading') return <SamparkWorkspaceShell title="Analytics" description="Articles processed, kept/dropped, source performance." loading />;
-  if (state.status === 'error') return <SamparkWorkspaceShell title="Analytics" description="Articles processed, kept/dropped." error={state.error} />;
+function Users({ first,last,allowed,revision }) {
+  const [query,setQuery]=useState('');
+  const [search,setSearch]=useState('');
+  const [offset,setOffset]=useState(0);
+  const [selected,setSelected]=useState(null);
+  const [eventOffset,setEventOffset]=useState(0);
+  const [action,setAction]=useState('');
+  const list=useRequest(allowed, signal=>getAnalyticsV2Users(first,last,offset,search,{signal}),[first,last,offset,search,revision]);
+  const detail=useRequest(allowed&&!!selected,signal=>getAnalyticsV2User(selected.viewer_id,first,last,eventOffset,action,{signal}),[selected?.viewer_id,first,last,eventOffset,action,revision]);
+  if (!allowed) return <Panel title="Individual activity is restricted"><p className="sa2-note">Requires analytics.users.view in addition to analytics.view. Ask an authorized access administrator.</p></Panel>;
+  const d=detail.data;
+  return <>
+    <Panel title="Viewer directory" note="Signed browser identities, not verified employee accounts. Labels may be administrator-assigned or self-reported.">
+      <form className="sa2-filters" onSubmit={e=>{e.preventDefault();setSearch(query.trim());setOffset(0);setSelected(null);}}>
+        <input aria-label="Find viewer" placeholder="Find viewer or browser ID" value={query} onChange={e=>setQuery(e.target.value)} /><button type="submit">Search</button>
+      </form>
+      <Status state={list}/>
+      {list.data && <><Table headers={['Viewer','Identity label','Active time','Events','Days active','Last seen']}>{list.data.viewers.map(v=><tr key={v.viewer_id}>
+        <td><button className="sa2-link" type="button" onClick={()=>{setSelected(v);setEventOffset(0);setAction('');}}>{v.display_name}</button><small>{v.viewer_id.split(':')[1].slice(0,12)}</small></td>
+        <td>{eventLabel(v.name_source)}</td><td>{duration(v.active_ms)}</td><td>{number(v.events)}</td><td>{v.active_days}</td><td>{istStamp(v.last_activity)}</td>
+      </tr>)}</Table><Pager total={list.data.total} offset={offset} change={setOffset}/></>}
+    </Panel>
+    {selected && <Panel title={'Activity · '+selected.display_name}>
+      <button type="button" className="sa2-link" onClick={()=>setSelected(null)}>Close viewer details</button>
+      <Status state={detail}/>
+      {d && <>
+        <div className="sa2-metrics"><Metric label="Active" value={duration(d.totals.active_ms)}/><Metric label="Idle" value={duration(d.totals.idle_ms)}/><Metric label="Events" value={number(d.totals.events)}/><Metric label="Sessions" value={number(d.totals.sessions)}/></div>
+        <div className="sa2-columns"><Panel title="Workspace time"><Bars data={d.workspace_ms} time/></Panel><Panel title="Actions"><Bars data={d.actions}/></Panel></div>
+        <Panel title="Article and research dossier time">{d.article_times.length ? <Table headers={['Title','Workspace','Active time']}>{d.article_times.map(a=><tr key={a.surface+':'+a.article_id}><td>{a.title||a.article_id.slice(0,24)}</td><td>{eventLabel(a.surface)}</td><td>{duration(a.active_ms)}</td></tr>)}</Table> : <p className="sa2-note">{empty}</p>}</Panel>
+        <Panel title="Sessions" note="Sessions use observed intervals, with a new session after a 30-minute gap. Unobserved time is not counted as idle.">
+          <Table headers={['Start IST','End IST','Active','Idle']}>{d.sessions.map(s=><tr key={s.start_ms}><td>{istStamp(s.start_ms)}</td><td>{istStamp(s.end_ms)}</td><td>{duration(s.active_ms)}</td><td>{duration(s.idle_ms)}</td></tr>)}</Table>
+        </Panel>
+        <Panel title="Event timeline" note="Newest first. Timestamp is server-recorded receipt time.">
+          <label>Action <select value={action} onChange={e=>{setAction(e.target.value);setEventOffset(0);}}><option value="">All actions</option>{rowsOf(d.actions).map(([a])=><option key={a} value={a}>{eventLabel(a)}</option>)}</select></label>
+          <Table headers={['Time IST','Action','Context','Profile']}>{d.timeline.items.map((e,i)=><tr key={e.occurred_at+':'+i}><td>{istStamp(e.occurred_at)}</td><td>{eventLabel(e.action)}</td><td>{[e.detail.title,e.detail.surface&&eventLabel(e.detail.surface),e.detail.navigation,e.detail.location,e.detail.format,e.detail.kind,e.detail.interaction,e.detail.active_ms!=null?duration(e.detail.active_ms):null].filter(Boolean).join(' · ')||'—'}</td><td>{e.profile||'—'}</td></tr>)}</Table>
+          <Pager total={d.timeline.total} offset={eventOffset} change={setEventOffset}/>
+        </Panel>
+      </>}
+    </Panel>}
+  </>;
+}
 
-  const data = state.data || {};
-  const aggregates = (() => {
-    const raw = data?.data || data;
-    if (!raw || typeof raw !== 'object') return null;
-    const devices = Array.isArray(raw.devices) ? raw.devices : null;
-    if (devices) {
-      const sum = (fn) => devices.reduce((acc, d) => acc + (fn(d) || 0), 0);
-      const totals = {
-        page_loads: sum(d=> d.totals?.page_loads),
-        searches: sum(d=> d.totals?.searches),
-        articles_clicked: sum(d=> d.totals?.articles_clicked),
-        votes: sum(d=> d.totals?.votes),
-        exports: sum(d=> d.totals?.exports),
-        voc_feedback: sum(d=> d.totals?.voc_feedback),
-        minutes_approx: sum(d=> d.totals?.minutes_approx),
-      };
-      const actionAgg = {};
-      for(const d of devices){
-        const ac = d.totals?.actions || {};
-        for(const [k,v] of Object.entries(ac)) actionAgg[k] = (actionAgg[k]||0) + (Number(v)||0);
-      }
-      // derive specific values from actual aggregated action counts
-      const reactions = (actionAgg['like']||0)+(actionAgg['dislike']||0)+(actionAgg['interested']||0)+(actionAgg['not_interested']||0)+(actionAgg['vote_interested']||0)+(actionAgg['vote_not_interested']||0) || totals.votes || 0;
-      const saves = (actionAgg['save']||0)+(actionAgg['save_for_later']||0)+(actionAgg['unsave']||0);
-      // reads: dossier_dwell + source_open are qualifying reads; fallback to articles_clicked
-      const readsFromActions = (actionAgg['dossier_dwell']||0)+(actionAgg['source_open']||0);
-      const reads = readsFromActions || totals.articles_clicked || 0;
-      const total_events = Object.values(actionAgg).reduce((a,b)=>a+(Number(b)||0),0);
-      const voc_count = totals.voc_feedback ?? 0;
-      return {
-        device_count: raw.device_count ?? devices.length,
-        known_team_member_count: raw.known_team_member_count ?? devices.filter(d=>d.known_team_member).length,
-        unknown_device_count: raw.unknown_device_count ?? devices.filter(d=>!d.known_team_member).length,
-        date: raw.date || raw.generated_at,
-        ...totals,
-        actions: actionAgg,
-        reactions,
-        saves,
-        reads,
-        total_events,
-        engagement_total: total_events || totals.page_loads || 0,
-        voc_count,
-        recommendation_summary: raw.recommendation_summary || null,
-        devices,
-      };
-    }
-    // fallback for non-device payloads: try to derive similarly if actions present
-    const actions = raw.actions || raw.action_counts || {};
-    if (actions && typeof actions === 'object' && Object.keys(actions).length) {
-      const reactions = (actions['like']||0)+(actions['dislike']||0)+(actions['interested']||0)+(actions['not_interested']||0) || raw.votes || 0;
-      const saves = (actions['save']||0)+(actions['save_for_later']||0);
-      const reads = (actions['dossier_dwell']||0)+(actions['source_open']||0) || raw.articles_clicked || raw.reads || 0;
-      const total_events = Object.values(actions).reduce((a,b)=>a+(Number(b)||0),0);
-      return { ...raw, reactions, saves, reads, total_events, engagement_total: total_events, voc_count: raw.voc_feedback ?? raw.voc_count ?? 0, actions };
-    }
-    return raw;
-  })();
-  const hasData = aggregates && Object.keys(aggregates).length > 0;
-  const getVal = (key) => {
-    const v = aggregates?.[key] ?? data?.[key] ?? null;
-    // return null for missing values rather than display string, preserve legitimate zero
-    return v !== null && v !== undefined ? v : null;
-  };
-  const displayVal = (key) => {
-    const v = getVal(key);
-    return v !== null ? String(v) : '—';
-  };
-
-  return (
-    <SamparkWorkspaceShell title="Analytics" description="Aggregated reading and feedback trends.">
-      {!hasData ? <div className="sampark-workspace-empty"><Icon name="inbox" size={20} /><p>No activity recorded yet — trends appear after reading and feedback.</p></div> : (
-        <div className="sampark-analytics-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-          <div className="sampark-analytics-card"><strong>Devices</strong><span>{displayVal('device_count')} devices · {displayVal('known_team_member_count')} team · {displayVal('unknown_device_count')} unknown</span></div>
-          <div className="sampark-analytics-card"><strong>Date</strong><span>{getVal('date') ?? getVal('generated_at') ?? '—'}</span></div>
-          <div className="sampark-analytics-card"><strong>Page loads</strong><span>{displayVal('page_loads')} · Searches: {displayVal('searches')}</span></div>
-          <div className="sampark-analytics-card"><strong>Article engagement</strong><span>Clicks/reads: {String(getVal('reads') ?? getVal('articles_clicked') ?? getVal('article_clicks') ?? '—')} · Reactions: {String(getVal('reactions') ?? '—')} · Saves: {String(getVal('saves') ?? '—')}</span></div>
-          <div className="sampark-analytics-card"><strong>Exports</strong><span>{Array.isArray(aggregates?.exports) ? aggregates.exports.length : displayVal('exports')} · VOC: {String(getVal('voc_count') ?? getVal('voc_feedback') ?? '—')}</span></div>
-          <div className="sampark-analytics-card"><strong>Engagement totals</strong><span>{String(getVal('engagement_total') ?? getVal('total_events') ?? '—')}</span></div>
-          {aggregates?.recommendation_summary && <div className="sampark-analytics-card"><strong>Recommendation quality</strong><span>{JSON.stringify(aggregates.recommendation_summary).slice(0,120)}</span></div>}
-        </div>
-      )}
-      <div className="sampark-workspace-note" role="status">Every value above derives from a returned field; no placeholder sentence.</div>
-    </SamparkWorkspaceShell>
-  );
+export default function SamparkAnalytics({ capabilities=[] }) {
+  const hasAccess=capabilities.includes('analytics.view');
+  const individual=hasAccess&&capabilities.includes('analytics.users.view');
+  const [tab,setTab]=useState('Overview');
+  const [period,setPeriod]=useState('today');
+  const [dates,setDates]=useState(()=>rangeFor('today'));
+  const [revision,setRevision]=useState(0);
+  const today=istDay();
+  const range=period==='custom'?dates:rangeFor(period,today);
+  const {first,last}=range;
+  const valid=first&&last&&first<=last&&last<=today&&first>=rangeFor('30',today).first;
+  const overview=useRequest(hasAccess&&valid&&tab!=='Users',signal=>getAnalyticsV2(first,last,{signal}),[first,last,revision,tab],period==='today'&&tab!=='Users');
+  const d=overview.data;
+  const changePeriod=p=>{setPeriod(p);if(p==='custom')setDates(range);};
+  if(!hasAccess) return <SamparkWorkspaceShell title="Analytics 2.0" error="Requires analytics.view." />;
+  return <SamparkWorkspaceShell title="Analytics 2.0" description="Measured engagement, content performance and authorized individual activity. All dates and times are IST.">
+    <div className="sa2">
+      <div className="sa2-toolbar"><div className="sa2-filters">
+        <label>Period <select value={period} onChange={e=>changePeriod(e.target.value)}><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Custom</option></select></label>
+        {period==='custom'&&<><label>From <input type="date" value={first} min={rangeFor('30',today).first} max={today} onChange={e=>setDates(v=>({...v,first:e.target.value}))}/></label><label>To <input type="date" value={last} min={first} max={today} onChange={e=>setDates(v=>({...v,last:e.target.value}))}/></label></>}
+        <button type="button" onClick={()=>setRevision(v=>v+1)}>Refresh</button>
+      </div><small>{first} — {last} · {period==='today'&&tab!=='Users'?'30s refresh when visible':'Manual refresh'}</small></div>
+      <nav className="sa2-tabs" aria-label="Analytics sections">{TABS.map(t=><button type="button" key={t} aria-pressed={tab===t} className={tab===t?'active':''} onClick={()=>setTab(t)}>{t}{t==='Users'&&!individual?' · Restricted':''}</button>)}</nav>
+      {!valid ? <p role="alert" className="sa2-error">Choose a valid range within the last 30 days.</p> : tab==='Users' ? <Users key={first+':'+last} first={first} last={last} allowed={individual} revision={revision}/> : <>
+        <Status state={overview}/>
+        {d&&<>
+          <p className="sa2-note">Updated {istStamp(d.generated_at)} · Historical imports are separate. Active time is an estimate, not a measure of employee productivity.</p>
+          {tab==='Overview'&&<>
+            <div className="sa2-metrics"><Metric label="Active viewers" value={number(d.totals.viewers)} note="Distinct observed browsers"/><Metric label="Total active time" value={duration(d.totals.active_ms)}/><Metric label="Recorded idle time" value={duration(d.totals.idle_ms)}/><Metric label="Interaction events" value={number(d.totals.events)}/><Metric label="Qualified read signals" value={number(d.totals.qualified_reads)} note="Distinct recorded viewer/article/day keys"/><Metric label="Sessions" value={number(d.totals.sessions)}/></div>
+            <Panel title="Daily active time" note="Hover each bar for date, duration and event count."><Daily daily={d.daily}/></Panel>
+            <div className="sa2-columns"><Panel title="Workspace engagement"><Bars data={d.workspace_ms} time/></Panel><Panel title="Interaction breakdown"><Bars data={d.actions}/></Panel></div>
+            <Panel title="Daily activity"><Table headers={['Day','Viewers','Events','Active','Idle']}>{d.daily.map(day=><tr key={day.day}><td>{day.day}</td><td>{day.viewers}</td><td>{number(day.events)}</td><td>{duration(day.active_ms)}</td><td>{duration(day.idle_ms)}</td></tr>)}</Table></Panel>
+          </>}
+          {tab==='Content'&&<><div className="sa2-metrics"><Metric label="Article opens" value={number(count(d,'dossier_open'))}/><Metric label="Likes" value={number(count(d,'like'))}/><Metric label="Dislikes" value={number(count(d,'dislike'))}/><Metric label="Follows" value={number(count(d,'save_for_later'))}/><Metric label="Research opens" value={number(count(d,'research_open'))}/><Metric label="Exports generated" value={number(count(d,'export_generated'))}/></div><Panel title="Top content" note="Up to 100 records, ordered by active time. *Read-event count includes dwell and source opens; it is not a unique-reader metric. Content aliases may remain separate."><ContentTable items={d.content}/></Panel></>}
+          {tab==='Navigation'&&<div className="sa2-columns"><Panel title="Workspace active time"><Bars data={d.workspace_ms} time/></Panel><Panel title="Observed visits and Samsung newsroom navigation"><Bars data={d.navigation}/></Panel></div>}
+          {tab==='For You'&&<><div className="sa2-metrics"><Metric label="Qualified impressions" value={number(d.for_you.qualified_impression)}/><Metric label="Dossier opens" value={number(d.for_you.dossier_open)}/><Metric label="Dwell events" value={number(d.for_you.dossier_dwell)}/><Metric label="Source opens" value={number(d.for_you.source_open)}/><Metric label="Active time" value={duration(d.workspace_ms.for_you)}/></div><Panel title="For You interaction signals" note="Accepted recommendation events with a For You surface. Counts are not a unique impression conversion funnel."><Bars data={d.for_you}/></Panel></>}
+          {tab==='Legacy'&&<Panel title="Imported activity" note="Historical device snapshots only. No inferred employee identities, reconstructed reading time or merger into new browser totals."><Metric label="Imported events in range" value={number(d.legacy.events)}/><Bars data={d.legacy.actions}/></Panel>}
+        </>}
+      </>}
+    </div>
+  </SamparkWorkspaceShell>;
 }

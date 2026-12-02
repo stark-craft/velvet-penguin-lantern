@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import ArticleModal from '../../news-scrapper/components/modals/ArticleModal.jsx';
+import { trackEvent } from '../../news-scrapper/api.js';
 import LeadershipMessageModal from './LeadershipMessageModal.jsx';
 import SriDStoryModal from './SriDStoryModal.jsx';
 import SriDInternalModal from './SriDInternalModal.jsx';
@@ -69,6 +70,13 @@ export default function SamsungNewsPage({ active = true } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const [activeChannel, setActiveChannel] = useState('internal');
+  const lastChannel = useRef('');
+  useEffect(() => {
+    if (!active) { lastChannel.current = ''; return; }
+    if (lastChannel.current === activeChannel) return;
+    lastChannel.current = activeChannel;
+    trackEvent(undefined, 'samsung_navigation', { navigation: activeChannel }).catch(() => {});
+  }, [active, activeChannel]);
   const [feed, setFeed] = useState({ global: [], local: [], inside: [], sampark: [] });
   const [published, setPublished] = useState([]);
   const [totals, setTotals] = useState({ global: 0, local: 0, sampark: 0 });

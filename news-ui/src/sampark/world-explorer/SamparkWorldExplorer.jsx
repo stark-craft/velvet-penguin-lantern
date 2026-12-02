@@ -1,3 +1,4 @@
+import { trackEvent } from '../../news-scrapper/api.js';
 import React, { useMemo, useState } from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { buildWorldCoverage, WORLD_MARKETS } from './worldExplorerModel.js';
@@ -75,10 +76,14 @@ function StoryCollection({ articles, name, subtitle, onOpen, onShowRegions, comp
 export default function SamparkWorldExplorer({ articles = [], onOpen, coverageComplete = true }) {
   const coverage = useMemo(() => buildWorldCoverage(articles), [articles]);
   const [page, setPage] = useState({ kind: 'all' });
-  const openHome = () => setPage({ kind: 'home' });
-  const openRegion = (id) => setPage({ kind: 'region', id });
-  const openCountry = (id) => setPage({ kind: 'country', id });
-  const openDesk = (id, kind = 'business') => setPage({ kind, id });
+  const navigateExplorer = (kind, id) => {
+    setPage(id ? { kind, id } : { kind });
+    trackEvent(undefined, 'samsung_navigation', id ? { kind, location: String(id) } : { navigation: kind }).catch(() => {});
+  };
+  const openHome = () => navigateExplorer('home');
+  const openRegion = (id) => navigateExplorer('region', id);
+  const openCountry = (id) => navigateExplorer('country', id);
+  const openDesk = (id, kind = 'business') => navigateExplorer(kind, id);
   const region = coverage.regions.find((r) => r.id === page.id);
   const country = WORLD_MARKETS.find((m) => m.code === page.id);
   const countryRegion = country && coverage.regions.find((r) => r.id === country.regionId);
@@ -103,7 +108,7 @@ export default function SamparkWorldExplorer({ articles = [], onOpen, coverageCo
     {page.kind === 'home' ? <>
       <div className="swe-home-actions">
         <div><span className="swe-eyebrow">01 / DISCOVER</span><h3>Explore by region</h3><p>Select a region to browse its Samsung newsrooms.</p></div>
-        <button className="swe-text-action" type="button" onClick={() => setPage({ kind: 'all' })}>View combined Global feed <Icon name="chevR" size={16} /></button>
+        <button className="swe-text-action" type="button" onClick={() => navigateExplorer('all')}>View combined Global feed <Icon name="chevR" size={16} /></button>
       </div>
       <div className="swe-region-grid">
         {coverage.regions.map((item, index) => (
@@ -130,7 +135,7 @@ export default function SamparkWorldExplorer({ articles = [], onOpen, coverageCo
       {coverage.all.length > 0 && <div className="swe-editorial-note">
         <span><Icon name="radar" size={16} /> In focus</span>
         <button type="button" onClick={() => onOpen(coverage.all[0])}>{coverage.all[0].title}</button>
-        <button type="button" aria-label="Open the combined Global feed" onClick={() => setPage({ kind: 'all' })}><Icon name="chevR" size={17} /></button>
+        <button type="button" aria-label="Open the combined Global feed" onClick={() => navigateExplorer('all')}><Icon name="chevR" size={17} /></button>
       </div>}
     </> : null}
 

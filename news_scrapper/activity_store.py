@@ -37,6 +37,8 @@ CREATE INDEX IF NOT EXISTS activity_viewer_time
 CREATE INDEX IF NOT EXISTS activity_action_day
     ON activity_events(action, recorded_day);
 CREATE INDEX IF NOT EXISTS activity_day ON activity_events(recorded_day);
+CREATE INDEX IF NOT EXISTS activity_occurred ON activity_events(occurred_at);
+CREATE INDEX IF NOT EXISTS activity_viewer_occurred ON activity_events(viewer_id,occurred_at);
 CREATE TABLE IF NOT EXISTS engagement_intervals (
     interval_id TEXT PRIMARY KEY,
     viewer_id TEXT NOT NULL REFERENCES viewers(viewer_id),
@@ -58,13 +60,16 @@ CONTENT_ACTIONS = {
     "approve", "hide_personal", "restore_personal_hidden", "remove_selected",
     "remove_approved", "archive_import", "like", "dislike", "reaction_clear",
     "qualified_impression", "research_open", "research_watch", "research_unwatch",
+    "research_source_open", "workflow_select", "workflow_approve",
+    "workflow_remove_selected", "workflow_remove_approved",
 }
 SURFACES = {
     "for_you", "all_news", "shared_briefing", "samsung_news", "research",
     "following", "hidden", "history", "search", "search_results", "create", "voc", "review",
     "approved", "gatekeeper", "sources", "scheduler", "analytics", "access",
 }
-CLIENT_ACTIVITY = {"workspace_visit", "research_open", "research_watch", "research_unwatch"}
+CLIENT_ACTIVITY = {"workspace_visit", "research_open", "research_watch", "research_unwatch",
+                   "research_source_open", "samsung_navigation"}
 
 
 def utc_now():
@@ -83,6 +88,26 @@ def projected_detail(action, detail):
         surface = detail.get("surface")
         if isinstance(surface, str) and surface in SURFACES:
             result["surface"] = surface
+    if action == "analytics_individual_access":
+        target = detail.get("target")
+        if isinstance(target, str) and (target == "viewer_list" or target.startswith("browser:")):
+            result["target"] = target[:80]
+        for key in ("from", "to"):
+            value = detail.get(key)
+            if isinstance(value, str) and len(value) == 10:
+                result[key] = value
+        return result
+    if action == "samsung_navigation":
+        result["surface"] = "samsung_news"
+        value = detail.get("navigation")
+        if isinstance(value, str) and value in {"internal", "global", "local", "home", "all"}:
+            result["navigation"] = value
+        kind, location = detail.get("kind"), detail.get("location")
+        if kind in ("region", "country", "business", "regional") and isinstance(location, str):
+            # Only bounded newsroom identifiers, not free-text search or URLs.
+            if 0 < len(location) <= 80 and all(c.isalnum() or c in " -_&" for c in location):
+                result.update(kind=kind, location=location)
+        return result
     if action == "workspace_visit":
         return result
     if action == "export_generated":
