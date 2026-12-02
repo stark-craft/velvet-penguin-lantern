@@ -2,6 +2,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -17,7 +18,8 @@ class ActivityStoreTests(unittest.TestCase):
         self.store.initialize()
 
     def rows(self, query):
-        with sqlite3.connect(self.path) as db:
+        # sqlite3's context manager does not close the connection.
+        with closing(sqlite3.connect(self.path)) as db:
             return db.execute(query).fetchall()
 
     def record(self, key, action="article_click", detail=None, event_id=None):
@@ -69,7 +71,7 @@ class ActivityStoreTests(unittest.TestCase):
 
     def test_retention(self):
         self.record("a")
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE activity_events SET recorded_day='2000-01-01'")
         self.store.initialize()
         self.assertEqual(self.rows("SELECT COUNT(*) FROM activity_events"), [(0,)])
