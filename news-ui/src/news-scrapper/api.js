@@ -650,11 +650,21 @@ export const rejectInternalContent = (recordId, note = '') =>
 export const archiveInternalContent = (recordId) =>
   jsonFetch(`/internal-content/${recordId}/archive`, { method: 'POST' });
 
-export const getInternalNotifications = () => jsonFetch('/internal-content/notifications');
+// Notification reads are private and must not join an old identity's in-flight
+// request. Marking a notice read should not invalidate unrelated news feeds.
+async function internalNotificationFetch(path, options = {}) {
+  const res = await fetchWithTimeout(BASE + path, {
+    ...options, cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+  }, 15000);
+  return readApiResponse(res);
+}
+export const getInternalNotifications = (options = {}) =>
+  internalNotificationFetch('/internal-content/notifications', options);
 
-export const markInternalNotificationsRead = (ids) =>
-  jsonFetch('/internal-content/notifications/read', {
-    method: 'POST',
+export const markInternalNotificationsRead = (ids, options = {}) =>
+  internalNotificationFetch('/internal-content/notifications/read', {
+    ...options, method: 'POST',
     body: JSON.stringify({ ids: Array.isArray(ids) ? ids : [] }),
   });
 

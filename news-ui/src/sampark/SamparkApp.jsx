@@ -353,7 +353,7 @@ export default function SamparkApp() {
         <label className="lang-btn" data-no-translate><Icon name="globe" size={16} /><select aria-label="Language" onChange={(event) => changeLanguage(event.target.value)} value={language}><option value="en">English</option><option value="ko">한국어</option></select></label>
         <button aria-label="Open settings" className="icon-btn settings-btn" onClick={() => setSettingsOpen(true)} type="button"><Icon name="settings" size={18} /></button>
         {capabilities.includes('voc.review') && <button aria-label="Open VOC review inbox" title="VOC review inbox" className="icon-btn settings-btn" onClick={() => navigate('/voc?view=review')} type="button"><Icon name="inbox" size={18} /></button>}
-        {canWriteOrPublishNews && <SamparkNotificationBell />}
+        {canWriteOrPublishNews && <SamparkNotificationBell key={cacheScope} />}
         {canWriteOrPublishNews && <button className="create-news-btn" onClick={openCreateNews} type="button"><Icon name="plus" size={16} /> Create News</button>}
       </div>
     </header>
