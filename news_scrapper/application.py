@@ -5485,36 +5485,10 @@ def search_archive(
     offset = max(0, offset)
     result["total"] = len(visible_results)
     page = visible_results[offset:offset + limit]
-    # Projected list payload: only fields the list/dossier render. Full bodies
-    # stay out of the 100-card payload; the dossier shows summary text.
-    projected = []
-    for article in page:
-        if not isinstance(article, dict):
-            continue
-        projected.append({
-            "title": article.get("title"),
-            "summary": article.get("summary"),
-            "master_summary": article.get("master_summary"),
-            "snippet": article.get("snippet"),
-            "link": article.get("link"),
-            "url": article.get("url"),
-            "canonical_link": article.get("canonical_link"),
-            "source": article.get("source"),
-            "src": article.get("src"),
-            "date": article.get("date"),
-            "archive_date": article.get("archive_date"),
-            "category": article.get("category"),
-            "region": article.get("region"),
-            "source_count": article.get("source_count"),
-            "importance_score": article.get("importance_score"),
-            "score": article.get("score"),
-            "signal_score": article.get("signal_score"),
-            "keywords_found": article.get("keywords_found"),
-            "search_score": article.get("search_score"),
-            "matched_terms": article.get("matched_terms"),
-            "archive_file": article.get("archive_file"),
-            "search_scope": article.get("search_scope"),
-        })
+    # Send the same display fields used by the shared news reader, not the
+    # full raw bodies. Opening an already-returned result needs no extra lookup.
+    from news_scrapper.archive_projection import project_archive_reader
+    projected = [project_archive_reader(article) for article in page if isinstance(article, dict)]
     result["results"] = projected
     result["count"] = len(result["results"])
     result["has_more"] = offset + result["count"] < result["total"]

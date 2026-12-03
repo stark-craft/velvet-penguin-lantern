@@ -7,7 +7,7 @@ import { useArticleEngagement } from './useArticleEngagement.js';
 // not a separate copy or a legacy modal with similar styles.
 export default function NewsArticleModal({ item, surface='shared_briefing', onClose,
   saved=false, onSave, onHide, onReact, savedHydrated=false, reactionsHydrated=false,
-  notice='', onRetryReaction, reactionReady=true }) {
+  notice='', onRetryReaction, reactionReady=true, detailPending=false, detailUnavailable=false }) {
   const engagement=useArticleEngagement(item || {}, {surface});
   const id=item ? articleKey(item) : '';
   useEffect(()=>{ if(item && id) engagement.onDossierOpen(item); },[id]);
@@ -23,6 +23,8 @@ export default function NewsArticleModal({ item, surface='shared_briefing', onCl
     onVote={reactionsHydrated ? onReact : undefined}
     reactionReady={reactionReady}
     documentNotice={notice}
+    detailPending={detailPending}
+    detailUnavailable={detailUnavailable}
     onRetryReaction={onRetryReaction}
     onSourceOpen={()=>engagement.onSourceOpen()}
   />;

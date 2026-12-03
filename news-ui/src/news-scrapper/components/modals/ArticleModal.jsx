@@ -276,6 +276,8 @@ export default function ArticleModal({
   reactionReady = true,
   onRetryReaction,
   hideWhyThisMatters = false,
+  detailPending = false,
+  detailUnavailable = false,
   variant = 'default',
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -303,6 +305,14 @@ export default function ArticleModal({
 
     if (item.why_matters) {
       setWhyMatters(item.why_matters);
+      setInsightLoading(false);
+      return undefined;
+    }
+
+    // Search may be enriching a compact result from an older backend.
+    // Do not generate insight from a truncated record while that is pending.
+    if (detailPending || detailUnavailable) {
+      setWhyMatters('');
       setInsightLoading(false);
       return undefined;
     }
@@ -337,7 +347,7 @@ export default function ArticleModal({
     return () => {
       cancelled = true;
     };
-  }, [item?.id, item?.title, item?.summary, item?.why_matters, variant, hideWhyThisMatters]);
+  }, [item?.id, item?.title, item?.summary, item?.why_matters, variant, hideWhyThisMatters, detailPending, detailUnavailable]);
 
   useEffect(() => {
     if (!item) return undefined;
@@ -455,7 +465,11 @@ export default function ArticleModal({
               <section className="dossier-section mt-8">
                 <h4 className="text-xs font-semibold uppercase tracking-[0.22em] text-sky-200">{isStreamlined && !isDocument ? 'Why this matters to Samsung' : 'Why This Matters'}</h4>
                 <p className="mt-3 text-base leading-8 text-slate-300">
-                  {insightLoading
+                  {detailUnavailable && !item.why_matters
+                    ? 'Additional article context is unavailable. Close and reopen to retry.'
+                    : detailPending && !item.why_matters
+                    ? 'Loading article context…'
+                    : insightLoading
                     ? 'Generating strategic implication...'
                     : whyMatters || (isStreamlined
                       ? (isForYou

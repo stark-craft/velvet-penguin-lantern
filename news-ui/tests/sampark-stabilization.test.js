@@ -421,3 +421,17 @@ test('Search and All News share one article reader with real viewer actions', ()
   assert.match(modal, /isStreamlined && !isDocument \? 'Why this matters to Samsung'/);
   assert.match(modal, /\{!hideWhyThisMatters && \(/);
 });
+
+
+test('Search opens the shared reader immediately; detail fetch is legacy fallback', () => {
+  const search = read('../src/sampark/SamparkSearchResults.jsx');
+  const shared = read('../src/sampark/shared/NewsArticleModal.jsx');
+  const modal = read('../src/news-scrapper/components/modals/ArticleModal.jsx');
+  const click = search.slice(search.indexOf('const requestArticle=item=>'),search.indexOf('const closeArticle='));
+  assert.match(click,/setOpenArticle\(item\)/);
+  assert.match(click,/setDetailRequest\(item.reader_ready\?null:\{item\}\)/);
+  assert.doesNotMatch(click,/\bawait\s+\w|\basync\s*\(|\.then\(/);
+  assert.doesNotMatch(search,/Opening article…|Loading full article details…/);
+  assert.match(shared,/detailPending=\{detailPending\}/);
+  assert.match(modal,/if \(detailPending \|\| detailUnavailable\)/);
+});

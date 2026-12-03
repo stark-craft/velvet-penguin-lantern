@@ -49,7 +49,11 @@ export default function SamparkSearchResults({ query: initialQuery }) {
         const apiSort = sort === 'newest' ? 'date_desc' : 'relevance';
         const response = await searchExtractedIntelligence({ query, from_date: from || undefined, to_date: to || undefined, target_sites: source || undefined, sort: apiSort, limit: 100, offset: 0 }, signal);
         if (response?.status === 'error') throw new Error(response.message || 'Search could not be completed.');
-        const batch = normalizeList((response?.results || []).map((item) => ({ ...item, date: item.archive_date || item.date })));
+        const batch = (response?.results || []).filter(Boolean).map((item, index) => ({
+          ...normalizeArticle(item, index),
+          archive_date: item.archive_date || item.date,
+          reader_ready: item.reader_ready === true,
+        }));
         const total = Number(response?.total ?? batch.length);
         const has_more = Boolean(response?.has_more) || total > batch.length;
         return { items: batch.slice(0, 100), total, has_more, displayKey: searchDisplayKey(query, from, to, source, sort) };
@@ -157,7 +161,7 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     const to = toParam.trim();
     if(from || to){
       list = list.filter(it=>{
-        const d = String(it.date || it.archive_date || '').slice(0,10);
+        const d = String(it.archive_date || it.date || '').slice(0,10);
         if(!d) return true;
         if(from && d < from) return false;
         if(to && d > to) return false;
@@ -181,8 +185,8 @@ export default function SamparkSearchResults({ query: initialQuery }) {
   const actionLock=useRef(false);
   const detailGeneration=useRef(0);
   const feedback=useDossierReactions(openArticle);
-  // Only a complete, normalized archive record enters the common reader.
-  // Never substitute the compact search projection when lookup fails.
+  // Older backend compatibility only: hydrate the already-open reader.
+  // Current search responses contain every reader display field.
   useEffect(()=>{
     if(!detailRequest)return undefined;
     const token=++detailGeneration.current;
@@ -194,37 +198,60 @@ export default function SamparkSearchResults({ query: initialQuery }) {
         if(!res?.article || typeof res.article!=='object')throw new Error('Full article details unavailable.');
         const normalized=normalizeArticle(res.article);
         if(!normalized)throw new Error('Full article details unavailable.');
-        openedResultKey.current=articleKey(item);
-        openedReader.current=normalized;
-        setOpenArticle(normalized);setDetailRequest(null);setDetailError('');
+        // Keep the initial identity stable for engagement, reactions and
+        // modal expansion state while the rest of the article is enriched.
+        const enriched={...normalized,
+          id:item.id||normalized.id,
+          article_id:item.article_id||normalized.article_id,
+          article_key:item.article_key||normalized.article_key,
+          canonical_link:item.canonical_link||normalized.canonical_link,
+          url:item.url||normalized.url,
+          reader_ready:true,
+        };
+        setOpenArticle(enriched);setDetailRequest(null);setDetailError('');
       })
       .catch(e=>{
         if(controller.signal.aborted||token!==detailGeneration.current)return;
-        setDetailError(e?.message||'Could not open article details.');
+        if(e?.status===404 || e?.status===403 || e?.status===401){
+          openedReader.current=null;openedResultKey.current='';
+          setOpenArticle(null);setDetailRequest(null);
+          setDetailError('This article is no longer available. Refresh your search.');
+          return;
+        }
+        setDetailError(e?.message||'Additional article details unavailable.');
       });
     return()=>{controller.abort();};
   },[detailRequest]);
   useEffect(()=>{
+    detailGeneration.current+=1;
     openedReader.current=null;openedResultKey.current='';
     setOpenArticle(null);setDetailRequest(null);setDetailError('');setActionNotice('');
   },[displayKey]);
+  const readerKey=openArticle ? openedResultKey.current : '';
   useEffect(()=>{
-    if(!openArticle)return undefined;
+    if(!readerKey)return undefined;
     let cancelled=false;
-    setSavedReady(false);setActionNotice('');
+    setSavedReady(false);
     getViewerSaved().then(res=>{
       if(cancelled)return;
       setSavedKeys(new Set(normalizeList(res?.items||[]).map(articleKey)));setSavedReady(true);
     }).catch(()=>{if(!cancelled)setActionNotice('Follow status unavailable. Close and reopen the article to retry.');});
     return()=>{cancelled=true;};
-  },[openArticle]);
+  },[readerKey]);
   const requestArticle=item=>{
     if(actionLock.current)return;
-    setSavedReady(false);setDetailError('');setActionNotice('');setDetailRequest({item});
+    // Commit the reader immediately. No network wait before opening.
+    detailGeneration.current+=1;
+    openedResultKey.current=articleKey(item);
+    openedReader.current=item;
+    setSavedReady(false);setDetailError('');setActionNotice('');
+    setOpenArticle(item);
+    setDetailRequest(item.reader_ready?null:{item});
   };
   const closeArticle=()=>{
     openedReader.current=null;openedResultKey.current='';
-    setSavedReady(false);setOpenArticle(null);setActionNotice('');
+    detailGeneration.current+=1;
+    setSavedReady(false);setOpenArticle(null);setDetailRequest(null);setDetailError('');setActionNotice('');
   };
   const saveArticle=async item=>{
     if(!savedReady||actionLock.current)return;
@@ -363,10 +390,7 @@ export default function SamparkSearchResults({ query: initialQuery }) {
           {sourceParam&&<span><Icon name="filter" size={13}/>{sourceParam}</span>}
           <button type="button" className="tax-search-link" onClick={clearFilters}>Clear filters</button>
         </div>}
-        {detailRequest&&<div className="tax-search-limit" role={detailError?'alert':'status'}>
-          {detailError?<>Article details unavailable: {detailError} <button className="tax-search-link" type="button" onClick={()=>requestArticle(detailRequest.item)}>Retry</button></>:<>Loading full article details…</>}
-          {' '}<button className="tax-search-link" type="button" onClick={()=>{setDetailRequest(null);setDetailError('');}}>Cancel</button>
-        </div>}
+        {!openArticle&&detailError&&<div className="tax-search-limit" role="alert">{detailError} <button className="tax-search-link" type="button" onClick={()=>{setDetailError('');retrySearch();}}>Refresh search</button></div>}
         {ready && state.total > 100 && <p className="tax-search-limit">Showing 100 of {state.total.toLocaleString()} matches in this search. Refine filters to explore more.</p>}
         {dateError && !filterOpen && <p className="tax-search-mobile-error tax-search-error" role="alert">{dateError}</p>}
         {currentError?<div className="tax-search-state is-error" role="alert"><span className="tax-search-state-icon"><Icon name="warning" size={26}/></span><h3>Search could not be completed</h3><p>{currentError}</p>{validateDates(fromParam.trim(), toParam.trim())?<button type="button" className="btn-secondary" onClick={clearFilters}>Clear filters</button>:<button type="button" className="btn-secondary" onClick={retrySearch}>Try again</button>}</div>:
@@ -380,16 +404,16 @@ export default function SamparkSearchResults({ query: initialQuery }) {
                 {group.items.map((item,index)=>{
                   const title = item.title || 'Untitled news item';
                   const source = item.source || item.src || 'TechAXis';
-                  const date = searchDateLabel(item.date || item.archive_date);
+                  const date = searchDateLabel(item.archive_date || item.date);
                   const href = sourceLink(item);
                   return <article className="tax-search-card" key={articleKey(item)||group.key+index}>
-                    <button type="button" className="tax-search-card-button" onClick={()=>requestArticle(item)} aria-label={'Open article: '+title} disabled={actionBusy||Boolean(detailRequest && !detailError)}>
+                    <button type="button" className="tax-search-card-button" onClick={()=>requestArticle(item)} aria-label={'Open article: '+title} disabled={actionBusy}>
                       <span className="tax-search-card-icon"><Icon name="file" size={23}/></span>
                       <span className="tax-search-card-body">
                         <span className="tax-search-card-meta"><span className="tax-search-publisher">{source}</span><span className="tax-search-dot" aria-hidden="true"/><span>{item.category||'News'}</span>{date&&<><span className="tax-search-dot" aria-hidden="true"/><span>{date}</span></>}</span>
                         <strong>{renderMatch(title)}</strong>
                         {item.summary&&<span className="tax-search-card-summary">{renderMatch(item.summary)}</span>}
-                        <span className="tax-search-card-footer"><span>{detailRequest?.item===item&&!detailError?'Opening article…':'Read intelligence brief'}</span>{href&&<span className="tax-search-original"><Icon name="external" size={12}/> Source available</span>}</span>
+                        <span className="tax-search-card-footer"><span>Read intelligence brief</span>{href&&<span className="tax-search-original"><Icon name="external" size={12}/> Source available</span>}</span>
                       </span>
                       <Icon name="chevR" size={19} className="tax-search-chevron"/>
                     </button>
@@ -408,13 +432,15 @@ export default function SamparkSearchResults({ query: initialQuery }) {
       surface="search_results"
       onClose={closeArticle}
       saved={savedKeys.has(articleKey(openArticle))}
-      savedHydrated={savedReady}
+      savedHydrated={savedReady&&openArticle.reader_ready}
       onSave={actionBusy?undefined:saveArticle}
-      onHide={actionBusy?undefined:hideArticle}
-      reactionsHydrated={feedback.ready}
-      reactionReady={feedback.ready}
+      onHide={actionBusy||!openArticle.reader_ready?undefined:hideArticle}
+      reactionsHydrated={feedback.ready&&openArticle.reader_ready}
+      reactionReady={feedback.ready&&openArticle.reader_ready}
       onReact={feedback.onVote}
-      notice={actionNotice||feedback.error}
+      detailPending={!openArticle.reader_ready && !detailError}
+      detailUnavailable={!openArticle.reader_ready && Boolean(detailError)}
+      notice={actionNotice||feedback.error||detailError}
       onRetryReaction={feedback.error?feedback.onRetry:undefined}
     />}
   </section>;
