@@ -23,8 +23,11 @@
   font-weight:500;font-family:inherit;font-size:12px;line-height:1.2;white-space:nowrap;
   pointer-events:none;opacity:0;visibility:hidden;transition:opacity 140ms,transform 140ms,visibility 140ms;
 }
-.tax-share-tooltip-anchor:hover .tax-share-tooltip,.tax-share-tooltip-anchor:focus-within .tax-share-tooltip {
-  opacity:1;visibility:visible;transform:translateX(-50%) translateY(0);
+/* Initial programmatic dossier focus must never reveal a hover tooltip. */
+@media (hover:hover) and (pointer:fine) {
+  .tax-share-tooltip-anchor:hover .tax-share-tooltip {
+    opacity:1;visibility:visible;transform:translateX(-50%) translateY(0);
+  }
 }
 /* Share is a native top-layer dialog: it retains the original focus and
    clipboard/Knox behavior without changing any of the dossier body styles. */
@@ -123,3 +126,7 @@ html[data-theme="dark"] .tax-share-launch:not(:disabled),html.dark .tax-share-la
 @media(prefers-reduced-motion:reduce) {
   .tax-share-trigger,.tax-share-tooltip,.tax-share-dialog button,.tax-share-link,.tax-share-recipient-field {transition:none}
 }
+
+.tax-share-paste-guide {display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:11px;text-align:center;font-size:12px;line-height:1.5;color:var(--share-muted)}
+.tax-share-paste-guide>span:first-child {display:inline-flex;align-items:center;gap:5px}
+.tax-share-paste-guide kbd {font-family:inherit;font-size:11px;font-weight:650;border:1px solid var(--share-line);border-bottom-width:2px;background:var(--share-bg);color:var(--share-text);border-radius:4px;padding:1px 5px;white-space:nowrap}

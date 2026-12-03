@@ -303,7 +303,7 @@ export default function SamsungChannelContent({
         <header className="samsung-channel-archive-header">
           <div>
             <span className="samsung-channel-kicker">{isInternal ? 'Internal publishing' : 'Samsung News'}</span>
-            <h2 id="samsung-channel-news-heading">{isInternal ? 'SRI-D Tech AXis' : `${channel.label} News`}</h2>
+            <h2 id="samsung-channel-news-heading">{isInternal ? 'SRI-D Internal' : `${channel.label} News`}</h2>
           </div>
           <span className="samsung-channel-total">{archiveTotal} {isInternal
             ? archiveTotal === 1 ? 'item' : 'items'

@@ -4,9 +4,9 @@ import {
 } from '../../news-scrapper/internal/samsungInternalModel.js';
 
 export const SAMPARK_SAMSUNG_CHANNELS = [
-  { id: 'internal', label: 'SRI-D Tech AXis', icon: 'layers' },
-  { id: 'global', label: 'Samsung Global', icon: 'globe' },
+  { id: 'internal', label: 'SRI-D Internal', icon: 'layers' },
   { id: 'local', label: 'Samsung Local', icon: 'radar' },
+  { id: 'global', label: 'Samsung Global', icon: 'globe' },
 ];
 const CONTENT_LABELS = {
   leadership: 'Leadership Message', announcement: 'Announcement',

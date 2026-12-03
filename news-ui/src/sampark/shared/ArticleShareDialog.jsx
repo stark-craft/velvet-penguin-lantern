@@ -53,7 +53,7 @@ export default function ArticleShareDialog({item,onClose}) {
   });
   const openKnox=command=>{
     window.location.href=command;
-    setStatus('Knox launch requested. Paste the article link into the conversation.');
+    setStatus('Knox launch requested. In the message box, press Ctrl+V to paste the article link, then send.');
     setPrepared(false);
   };
   const launch=async()=>{
@@ -139,9 +139,12 @@ export default function ArticleShareDialog({item,onClose}) {
     </div>
     <footer className="tax-share-footer">
       <button className="tax-share-launch" type="button" disabled={!selected.length||launching} onClick={launch}>
-        <Icon name="external" size={18}/> {prepared?'Open Knox Messenger':'Copy link & open Knox Messenger'}<Icon name="chevR" size={16}/>
+        <Icon name="external" size={18}/> {prepared?'Open Knox Messenger':'Open Knox & paste link'}<Icon name="chevR" size={16}/>
       </button>
-      <p><Icon name="shield" size={14}/> Paste the link and send it in Knox. Nothing is sent automatically.</p>
+      <div className="tax-share-paste-guide">
+        <span><Icon name="duplicate" size={14}/> Link copied to clipboard when you open Knox.</span>
+        <span>In the Knox message box, press <kbd>Ctrl</kbd> + <kbd>V</kbd> to paste, then send.</span>
+      </div>
     </footer>
   </dialog>;
 }

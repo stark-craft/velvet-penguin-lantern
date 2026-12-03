@@ -3,6 +3,7 @@ import Icon from '../../news-scrapper/components/Icon.jsx';
 import SamparkTooltip from '../shared/SamparkTooltip.jsx';
 import { sanitizeExternalUrl } from '../shared/safeLink.js';
 import { imageOf } from './allNewsModel.js';
+import { requestCardShare, canShareArticle } from '../shared/cardShare.js';
 
 export default function NewsCard({ item, variant='default', onOpen, onLike, onDislike, onFollow, onHide, onSourceOpen, isFollowing, likeActive, dislikeActive, likeCount=0, dislikeCount=0, busy, busyReaction, busySave, busyHide, savedHydrated, reactionsHydrated, reviewAllowed=false, workflowReady=false, checked=false, isSelected=false, isApproved=false, onCheck, onSubmitForReview }){
   const [menuOpen, setMenuOpen] = useState(false);
@@ -84,6 +85,7 @@ export default function NewsCard({ item, variant='default', onOpen, onLike, onDi
               <SamparkTooltip label="More actions"><button aria-expanded={menuOpen} aria-haspopup="menu" aria-label="More actions" className={`tsan-card-more${menuOpen ? ' is-open' : ''}`} onClick={()=>setMenuOpen(value=>!value)} type="button"><Icon name="dots" size={15} /></button></SamparkTooltip>
               {menuOpen && <span className="tsan-card-menu" role="menu">
                 <button className="tsan-card-menu-item" onClick={()=>runMenuAction(onOpen)} role="menuitem" type="button"><Icon name="file" size={14} /><span>Open article details</span></button>
+                {canShareArticle(item) && <button className="tsan-card-menu-item" onClick={e=>{e.stopPropagation();setMenuOpen(false);requestCardShare(item,menuRef.current?.querySelector('[aria-haspopup="menu"]'));}} role="menuitem" type="button"><Icon name="share" size={14}/><span>Share</span></button>}
                 <button className={`tsan-card-menu-item is-like${likeActive ? ' is-active' : ''}`} disabled={Boolean(busyReaction ?? busy) || !reactionsHydrated} onClick={()=>runMenuAction(onLike)} role="menuitem" type="button"><Icon name="thumbsUp" size={14} /><span>{likeActive ? 'Remove like' : 'Like'}{likeCount > 0 ? ` (${likeCount})` : ''}</span></button>
                 <button className={`tsan-card-menu-item is-dislike${dislikeActive ? ' is-active' : ''}`} disabled={Boolean(busyReaction ?? busy) || !reactionsHydrated} onClick={()=>runMenuAction(onDislike)} role="menuitem" type="button"><Icon name="thumbsDown" size={14} /><span>{dislikeActive ? 'Remove dislike' : 'Dislike'}{dislikeCount > 0 ? ` (${dislikeCount})` : ''}</span></button>
                 {onFollow && <button className={`tsan-card-menu-item is-follow${isFollowing ? ' is-active' : ''}`} disabled={Boolean(busySave ?? busy) || !savedHydrated} onClick={()=>runMenuAction(onFollow)} role="menuitem" type="button"><Icon name={isFollowing ? 'check' : 'bookmark'} size={14} /><span>{isFollowing ? 'Unfollow' : 'Follow'}</span></button>}

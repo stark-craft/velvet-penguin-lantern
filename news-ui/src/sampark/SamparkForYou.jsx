@@ -22,6 +22,7 @@ import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
 import useRecommendationEvents from '../news-scrapper/for-you/useRecommendationEvents.js';
 import ArticleModal from '../news-scrapper/components/modals/ArticleModal.jsx';
 import SamparkTooltip from './shared/SamparkTooltip.jsx';
+import { requestCardShare, canShareArticle } from './shared/cardShare.js';
 import { hideOptimistic, hideRollback, findNeighbors } from './shared/hideHelper.js';
 import useAutoDismiss from './shared/useAutoDismiss.js';
 // per-article per-action optimistic with ref-based deduplication (no stale closure)
@@ -368,6 +369,10 @@ function ForYouCardMenu({ item, saved, savedReady, isPending, onSave, onHide, on
           >
             <Icon name="bookmark" size={14} /> {saved ? 'Following' : 'Follow'}
           </button>
+          {canShareArticle(item) && <button className="cn-action-item share-item" role="menuitem" type="button"
+            onClick={e=>{e.stopPropagation();e.preventDefault();setOpen(false);requestCardShare(item,wrapRef.current?.querySelector('[aria-haspopup="menu"]'));}}>
+            <Icon name="share" size={14}/><span>Share</span>
+          </button>}
           <button
             className="cn-action-item hide-item"
             disabled={busyHide}
