@@ -84,31 +84,64 @@ export default function ArticleShareDialog({item,onClose}) {
       const r=dialog.current.getBoundingClientRect();
       if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();
     }}}>
-    <div className="tax-share-head"><div><h3 id="tax-share-title">Share intelligence</h3><p>Samsung TechAXis</p></div>
-      <button type="button" className="tax-share-close" aria-label="Close sharing" onClick={onClose}><Icon name="x" size={20}/></button></div>
-    <div className="tax-share-preview">{item.title}</div>
-    <section><h4>Copy news link</h4><p>Share an article directly with your colleagues.</p>
-      <div className="tax-share-link"><input ref={input} aria-label="Article link" readOnly value={url} onFocus={e=>e.target.select()}/>
-        <button type="button" onClick={copy}><Icon name="duplicate"/> Copy</button></div>
-      <p role="status">{copyStatus}</p>
-      {['localhost','127.0.0.1','[::1]'].includes(window.location.hostname)&&<p className="tax-share-warning">Local testing address. Use the deployed LAN portal to share with other devices.</p>}
-    </section>
-    <section><h4>Share via Knox Messenger</h4><p>Choose colleagues, then open their Knox conversation.</p>
-      <div className="tax-share-selected">{selected.map(person=><button key={person.id} type="button" title={'Remove '+person.name}
-        disabled={launching} onClick={()=>{setPrepared(false);setSelected(old=>old.filter(p=>p.id!==person.id));}}>{person.name}<Icon name="x" size={13}/></button>)}</div>
-      <label className="tax-share-search"><Icon name="search"/><input ref={search} aria-label="Find colleagues" placeholder="Search name or Knox ID" autoComplete="off" spellCheck={false}
-        value={query} maxLength={100} disabled={launching} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{
-          if(e.key==='Enter'&&visible.length){e.preventDefault();add(visible[0]);}
-        }}/></label>
-      {query.trim().length>=2&&<div className="tax-share-results" aria-label="Matching colleagues">
-        {loading?<p role="status">Searching…</p>:visible.length?visible.map(p=><button key={p.id} type="button" disabled={launching||selected.length>=MAX_RECIPIENTS} onClick={()=>add(p)}>
-          <span className="tax-share-avatar">{p.name.split(/\s+/).slice(0,2).map(t=>t[0]).join('').toUpperCase()}</span>
-          <span><strong>{p.name}</strong><small>{p.id}</small></span><Icon name="plus"/></button>):!status&&<p>No matching colleagues.</p>}
-      </div>}
-      <div className="tax-share-count">{selected.length} of {MAX_RECIPIENTS} colleagues selected</div>
-      <button className="tax-share-launch" type="button" disabled={!selected.length||launching} onClick={launch}><Icon name="external"/> {prepared?'Open Knox Messenger':'Copy link & open Knox Messenger'}</button>
-      <p>Paste the link and send it in Knox. Nothing is sent automatically.</p>
-      {status&&<p role="status">{status}</p>}
-    </section>
+    <header className="tax-share-head">
+      <div className="tax-share-heading">
+        <span className="tax-share-heading-icon"><Icon name="share" size={22}/></span>
+        <div><h3 id="tax-share-title">Share intelligence</h3><p>Samsung TechAXis</p></div>
+      </div>
+      <button type="button" className="tax-share-close" aria-label="Close sharing" onClick={onClose}><Icon name="x" size={20}/></button>
+    </header>
+    <div className="tax-share-body">
+      <div className="tax-share-preview">
+        <span className="tax-share-preview-icon"><Icon name="file" size={20}/></span>
+        <div className="tax-share-preview-copy">
+          <span className="tax-share-eyebrow">SHARING ARTICLE</span>
+          <strong title={item.title}>{item.title}</strong>
+        </div>
+      </div>
+      <section className="tax-share-section" aria-labelledby="tax-share-link-heading">
+        <div className="tax-share-section-heading">
+          <span className="tax-share-section-icon"><Icon name="duplicate" size={18}/></span>
+          <div><h4 id="tax-share-link-heading">Copy news link</h4><p>Share a direct link to this article.</p></div>
+        </div>
+        <div className="tax-share-link"><input ref={input} aria-label="Article link" readOnly value={url} onFocus={e=>e.target.select()}/>
+          <button type="button" onClick={copy} className={copyStatus==='Link copied.'?'is-copied':''}><Icon name={copyStatus==='Link copied.'?'check':'duplicate'} size={15}/> {copyStatus==='Link copied.'?'Copied':'Copy link'}</button>
+        </div>
+        {copyStatus&&<p className="tax-share-copy-status" role="status">{copyStatus}</p>}
+        {['localhost','127.0.0.1','[::1]'].includes(window.location.hostname)&&<p className="tax-share-warning"><Icon name="warning" size={14}/> Local testing link. Use the deployed LAN portal for sharing with other devices.</p>}
+      </section>
+      <section className="tax-share-section tax-share-knox" aria-labelledby="tax-share-knox-heading">
+        <div className="tax-share-section-heading">
+          <span className="tax-share-section-icon"><Icon name="external" size={18}/></span>
+          <div><h4 id="tax-share-knox-heading">Share via Knox Messenger</h4><p>Find and select colleagues to start a conversation.</p></div>
+        </div>
+        <div className="tax-share-recipient-label"><span>Recipients</span><span className="tax-share-count" aria-live="polite">{selected.length} / {MAX_RECIPIENTS} selected</span></div>
+        <div className="tax-share-recipient-field">
+          {selected.length>0&&<div className="tax-share-selected">{selected.map(person=><button key={person.id} type="button" title={'Remove '+person.name} aria-label={'Remove '+person.name}
+            disabled={launching} onClick={()=>{setPrepared(false);setSelected(old=>old.filter(p=>p.id!==person.id));}}>
+            <span>{person.name}</span><Icon name="x" size={13}/></button>)}</div>}
+          <label className="tax-share-search"><Icon name="search" size={19}/><input ref={search} aria-label="Find colleagues" placeholder="Search name or Knox ID" autoComplete="off" spellCheck={false}
+            value={query} maxLength={100} disabled={launching} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{
+              if(e.key==='Enter'&&visible.length){e.preventDefault();add(visible[0]);}
+            }}/></label>
+        </div>
+        {query.trim().length>=2&&<div className="tax-share-results" aria-label="Matching colleagues" aria-busy={loading}>
+          {loading?<p className="tax-share-result-state" role="status">Searching…</p>:visible.length?<>
+            <div className="tax-share-result-label">Matching colleagues</div>
+            {visible.map(p=><button key={p.id} type="button" disabled={launching||selected.length>=MAX_RECIPIENTS} onClick={()=>add(p)}>
+              <span className="tax-share-avatar">{p.name.split(/\s+/).slice(0,2).map(t=>t[0]).join('').toUpperCase()}</span>
+              <span className="tax-share-person"><strong>{p.name}</strong><small>{p.id}</small></span>
+              <span className="tax-share-result-add"><Icon name="plus" size={17}/></span>
+            </button>)}</>:!status&&<p className="tax-share-result-state">No matching colleagues.</p>}
+        </div>}
+        {status&&<p className="tax-share-status" role="status">{status}</p>}
+      </section>
+    </div>
+    <footer className="tax-share-footer">
+      <button className="tax-share-launch" type="button" disabled={!selected.length||launching} onClick={launch}>
+        <Icon name="external" size={18}/> {prepared?'Open Knox Messenger':'Copy link & open Knox Messenger'}<Icon name="chevR" size={16}/>
+      </button>
+      <p><Icon name="shield" size={14}/> Paste the link and send it in Knox. Nothing is sent automatically.</p>
+    </footer>
   </dialog>;
 }

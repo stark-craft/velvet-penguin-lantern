@@ -401,8 +401,11 @@ export default function ArticleModal({
             )}
           </div>
           <div className="tax-dossier-header-actions">
-            {canShare && <button className="tax-share-trigger" type="button" onClick={()=>setShareOpen(true)}><Icon name="share" size={17}/> Share</button>}
-            <button aria-label="Close dossier" className="x" onClick={onClose} type="button"><Icon name="x" /></button>
+            {canShare && <span className="tax-share-tooltip-anchor">
+              <button className="tax-share-trigger" type="button" aria-label="Share" aria-haspopup="dialog" onClick={()=>setShareOpen(true)}><Icon name="share" size={19}/></button>
+              <span className="tax-share-tooltip" aria-hidden="true">Share</span>
+            </span>}
+            <button aria-label="Close dossier" className="x" onClick={onClose} type="button"><Icon name="x" size={19}/></button>
           </div>
         </div>
 

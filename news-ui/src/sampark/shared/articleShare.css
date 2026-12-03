@@ -1,31 +1,125 @@
-.tax-dossier-header-actions{display:flex;align-items:center;gap:10px}
-.tax-share-trigger{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border:1px solid #8ba7d455;border-radius:9px;background:#2563eb18;color:inherit;font:inherit;font-weight:600;cursor:pointer}
-.tax-share-dialog{box-sizing:border-box;width:min(520px,calc(100vw - 28px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #94a3b850;border-radius:18px;padding:22px;background:#fff;color:#18243a;box-shadow:0 22px 90px #0005;position:fixed;inset:0;margin:auto;font-family:inherit}
-.tax-share-dialog::backdrop{background:#0f172a70;backdrop-filter:blur(5px)}
-.tax-share-dialog h3{font-size:20px;line-height:1.3;margin:0;font-weight:700}
-.tax-share-dialog h4{font-size:15px;font-weight:700;margin:0 0 4px}
-.tax-share-dialog p{font-size:12px;line-height:1.5;opacity:.8;margin:4px 0 8px;overflow-wrap:anywhere}
-.tax-share-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.tax-share-close{background:none;border:0;color:inherit;cursor:pointer;padding:5px}
-.tax-share-preview{border-radius:10px;background:#64748b12;padding:12px;font-size:14px;font-weight:600;line-height:1.5;margin:10px 0 14px}
-.tax-share-dialog section+section{border-top:1px solid #94a3b840;padding-top:16px;margin-top:16px}
-.tax-share-link,.tax-share-search{display:flex;align-items:center;gap:8px;border:1px solid #94a3b875;border-radius:9px;padding:7px 9px}
-.tax-share-link input,.tax-share-search input{width:100%;min-width:0;flex:1;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;outline:0}
-.tax-share-link:focus-within,.tax-share-search:focus-within{outline:2px solid #2563eb;outline-offset:1px}
-.tax-share-link button,.tax-share-launch{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;background:#245bc5;color:#fff;font-size:13px;font-weight:600;padding:9px 12px;white-space:nowrap;cursor:pointer}
-.tax-share-selected{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
-.tax-share-selected button{display:flex;align-items:center;gap:5px;border:1px solid #94a3b850;border-radius:15px;background:#2563eb12;color:inherit;padding:5px 8px;font-size:12px;cursor:pointer}
-.tax-share-results{max-height:200px;overflow:auto;margin-top:5px;border:1px solid #94a3b840;border-radius:9px}
-.tax-share-results>p{padding:8px}
-.tax-share-results button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:0;border-bottom:1px solid #94a3b825;background:transparent;color:inherit;padding:8px 10px;cursor:pointer}
-.tax-share-results button:hover,.tax-share-results button:focus-visible{background:#2563eb12}
-.tax-share-results button>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
-.tax-share-results strong,.tax-share-results small{display:block;font-size:12px}
-.tax-share-results small{font-weight:400;opacity:.75}
-.tax-share-avatar{display:grid;place-items:center;width:32px;height:32px;flex-shrink:0;background:#64748b20;border-radius:50%;font-size:12px}
-.tax-share-count{font-size:12px;opacity:.8;margin:10px 0}
-.tax-share-launch{width:100%;white-space:normal;padding:12px}
-.tax-share-dialog button:disabled{opacity:.45;cursor:not-allowed}
-.tax-share-warning{color:#a16207}
-html.dark .tax-share-dialog,html[data-theme="dark"] .tax-share-dialog,body.dark .tax-share-dialog{background:#182337;color:#e8eefb}
-html.dark .tax-share-warning,html[data-theme="dark"] .tax-share-warning{color:#fbbf24}
+/* Dossier actions: the legacy .x used margin-left:auto on the button.
+   Now that both controls share a wrapper, that wrapper owns the alignment. */
+.modal.dossier > .head.dossier-head > .tax-dossier-header-actions {
+  display:flex; align-items:center; justify-content:flex-end;
+  flex:0 0 auto; margin-left:auto; gap:8px;
+}
+.modal.dossier > .head.dossier-head > div:first-child {min-width:0}
+.modal.dossier > .head.dossier-head > .tax-dossier-header-actions > .x {
+  margin:0; position:static; flex:none;
+}
+.tax-share-tooltip-anchor {position:relative;display:inline-flex;flex:none}
+.modal.dossier .tax-share-trigger {
+  display:grid;place-items:center;flex:none;width:42px;height:42px;
+  padding:0;border:1px solid var(--line,#dce2ec);border-radius:12px;
+  background:var(--surface-soft,#f2f5fb);color:var(--text,#33465e);
+  cursor:pointer;transition:background 150ms,border-color 150ms,color 150ms;
+}
+.modal.dossier .tax-share-trigger:hover {background:#2563eb14;border-color:#7595dc;color:var(--primary,#245bc5)}
+.tax-share-trigger:focus-visible,.tax-share-dialog button:focus-visible {outline:2px solid var(--share-accent,#3564d5);outline-offset:3px}
+.tax-share-tooltip {
+  position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%) translateY(-3px);
+  z-index:30;padding:6px 10px;border-radius:7px;background:#18243a;color:white;
+  font-weight:500;font-family:inherit;font-size:12px;line-height:1.2;white-space:nowrap;
+  pointer-events:none;opacity:0;visibility:hidden;transition:opacity 140ms,transform 140ms,visibility 140ms;
+}
+.tax-share-tooltip-anchor:hover .tax-share-tooltip,.tax-share-tooltip-anchor:focus-within .tax-share-tooltip {
+  opacity:1;visibility:visible;transform:translateX(-50%) translateY(0);
+}
+/* Share is a native top-layer dialog: it retains the original focus and
+   clipboard/Knox behavior without changing any of the dossier body styles. */
+.tax-share-dialog {
+  --share-bg:#fff;--share-soft:#f6f8fc;--share-text:#19263b;--share-muted:#617086;
+  --share-line:#e0e6f0;--share-accent:#245bc5;--share-tint:#edf3ff;--share-success:#17784e;
+  --share-warning:#96570a;
+  box-sizing:border-box;width:min(560px,calc(100vw - 28px));max-height:calc(100dvh - 40px);
+  padding:0;overflow:auto;overscroll-behavior:contain;position:fixed;inset:0;margin:auto;
+  border:1px solid var(--share-line);border-radius:22px;background:var(--share-bg);color:var(--share-text);
+  box-shadow:0 28px 90px #0f172a45,0 4px 18px #0f172a14;font-family:inherit;
+  scrollbar-width:thin;scrollbar-color:var(--share-line) transparent;
+}
+.tax-share-dialog::backdrop {background:#0b142d77;backdrop-filter:blur(7px)}
+.tax-share-dialog * {box-sizing:border-box}
+.tax-share-dialog h3,.tax-share-dialog h4,.tax-share-dialog p {margin:0}
+.tax-share-dialog h3 {font-size:21px;line-height:1.25;font-weight:700;letter-spacing:-.025em;color:var(--share-text)}
+.tax-share-dialog h4 {font-size:14px;line-height:1.4;font-weight:650;color:var(--share-text)}
+.tax-share-dialog p {font-size:12px;line-height:1.55;color:var(--share-muted);overflow-wrap:anywhere}
+.tax-share-head {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 24px 18px;border-bottom:1px solid var(--share-line)}
+.tax-share-heading {display:flex;align-items:center;gap:12px;min-width:0}
+.tax-share-heading p {margin-top:4px;font-weight:500}
+.tax-share-heading-icon,.tax-share-preview-icon,.tax-share-section-icon {display:grid;place-items:center;flex:none}
+.tax-share-heading-icon {width:45px;height:45px;border-radius:13px;background:var(--share-tint);color:var(--share-accent)}
+.tax-share-close {display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;background:transparent;border:1px solid transparent;color:var(--share-muted);cursor:pointer}
+.tax-share-close:hover {background:var(--share-soft);border-color:var(--share-line);color:var(--share-text)}
+.tax-share-body {padding:20px 24px 22px}
+.tax-share-preview {display:flex;align-items:center;gap:13px;padding:13px 14px;border:1px solid var(--share-line);border-radius:12px;background:var(--share-soft)}
+.tax-share-preview-icon {width:40px;height:40px;border-radius:10px;background:var(--share-bg);color:var(--share-accent);border:1px solid var(--share-line)}
+.tax-share-preview-copy {min-width:0;flex:1}
+.tax-share-eyebrow {display:block;color:var(--share-muted);font-size:10px;font-weight:700;letter-spacing:.08em;margin-bottom:4px}
+.tax-share-preview strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:1.45;font-weight:600;overflow-wrap:anywhere}
+.tax-share-section {margin-top:20px}
+.tax-share-knox {border-top:1px solid var(--share-line);padding-top:20px}
+.tax-share-section-heading {display:flex;align-items:flex-start;gap:10px;margin-bottom:13px}
+.tax-share-section-heading p {margin-top:3px}
+.tax-share-section-icon {width:34px;height:34px;background:var(--share-soft);border:1px solid var(--share-line);border-radius:9px;color:var(--share-accent)}
+.tax-share-link,.tax-share-recipient-field {border:1px solid var(--share-line);border-radius:11px;background:var(--share-bg);transition:border-color 150ms,box-shadow 150ms}
+.tax-share-link {display:flex;align-items:center;gap:8px;padding:6px 7px 6px 11px}
+.tax-share-link input,.tax-share-search input {width:100%;min-width:0;flex:1;border:0;background:transparent;color:var(--share-text);font:inherit;font-size:13px;outline:0;box-shadow:none}
+.tax-share-link input {color:var(--share-muted);text-overflow:ellipsis}
+.tax-share-search input::placeholder {color:var(--share-muted);opacity:.8}
+.tax-share-link:focus-within,.tax-share-recipient-field:focus-within {border-color:var(--share-accent);box-shadow:0 0 0 3px var(--share-tint)}
+.tax-share-link button,.tax-share-launch {display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:8px;font-family:inherit;font-size:13px;font-weight:650;cursor:pointer;transition:background 150ms,color 150ms,border-color 150ms}
+.tax-share-link button {flex:none;white-space:nowrap;padding:9px 12px;border:1px solid transparent;background:var(--share-tint);color:var(--share-accent)}
+.tax-share-link button:hover {border-color:var(--share-accent)}
+.tax-share-link button.is-copied {color:var(--share-success);background:var(--share-soft);border-color:var(--share-line)}
+.tax-share-dialog .tax-share-copy-status {margin:7px 0 0}
+.tax-share-dialog .tax-share-warning {display:flex;align-items:flex-start;gap:6px;color:var(--share-warning);margin:8px 0 0}
+.tax-share-warning svg,.tax-share-footer p svg {flex:none;margin-top:2px}
+.tax-share-recipient-label {display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;font-size:12px;font-weight:600}
+.tax-share-count {font-size:11px;font-weight:500;color:var(--share-muted);font-variant-numeric:tabular-nums}
+.tax-share-recipient-field {padding:6px;max-height:180px;overflow:auto}
+.tax-share-selected {display:flex;flex-wrap:wrap;gap:6px;padding:3px 3px 5px}
+.tax-share-selected button {display:flex;align-items:center;gap:7px;max-width:100%;min-width:0;border:1px solid var(--share-line);border-radius:7px;background:var(--share-tint);color:var(--share-accent);padding:6px 8px;font-family:inherit;font-size:12px;font-weight:550;cursor:pointer}
+.tax-share-selected button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tax-share-selected button svg {flex:none}
+.tax-share-selected button:hover {border-color:var(--share-accent)}
+.tax-share-search {display:flex;align-items:center;gap:9px;min-height:35px;padding:5px 7px;color:var(--share-muted)}
+.tax-share-search>svg {flex:none}
+.tax-share-results {max-height:210px;overflow:auto;margin-top:7px;border:1px solid var(--share-line);border-radius:11px;background:var(--share-bg);scrollbar-width:thin}
+.tax-share-result-label {font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:650;color:var(--share-muted);padding:11px 12px 5px}
+.tax-share-dialog .tax-share-result-state {padding:15px;text-align:center}
+.tax-share-results button {display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-top:1px solid var(--share-line);background:transparent;color:var(--share-text);padding:10px 12px;cursor:pointer;font:inherit}
+.tax-share-results button:first-of-type {border-top:0}
+.tax-share-results button:hover,.tax-share-results button:focus-visible {background:var(--share-soft)}
+.tax-share-person {flex:1;min-width:0;overflow-wrap:anywhere}
+.tax-share-person strong,.tax-share-person small {display:block}
+.tax-share-person strong {font-size:13px;line-height:1.35;font-weight:650}
+.tax-share-person small {font-size:11px;line-height:1.5;font-weight:400;color:var(--share-muted);margin-top:2px}
+.tax-share-avatar {display:grid;place-items:center;width:35px;height:35px;flex:none;background:var(--share-tint);color:var(--share-accent);border-radius:50%;font-size:12px;font-weight:650}
+.tax-share-result-add {display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:7px;color:var(--share-accent);background:var(--share-tint)}
+.tax-share-dialog .tax-share-status {margin-top:10px;padding:9px 11px;border:1px solid var(--share-line);border-radius:8px;background:var(--share-soft)}
+.tax-share-footer {padding:16px 24px 19px;border-top:1px solid var(--share-line);background:var(--share-soft)}
+.tax-share-launch {width:100%;min-height:45px;justify-content:center;white-space:normal;text-align:center;padding:12px 15px;border:1px solid transparent;background:var(--share-accent);color:white}
+.tax-share-launch:not(:disabled):hover {filter:brightness(.94)}
+.tax-share-launch:disabled {background:var(--share-line);color:var(--share-muted);cursor:not-allowed}
+.tax-share-dialog button:disabled:not(.tax-share-launch) {opacity:.5;cursor:not-allowed}
+.tax-share-footer p {display:flex;align-items:flex-start;justify-content:center;gap:6px;margin-top:10px;text-align:center;font-size:11px}
+html[data-theme="dark"] .tax-share-dialog,html.dark .tax-share-dialog,body.dark .tax-share-dialog {
+  --share-bg:#1a1d2c;--share-soft:#202536;--share-text:#eff1fa;--share-muted:#aab3c8;
+  --share-line:#353d51;--share-accent:#9bb7ff;--share-tint:#293653;--share-success:#8be1b4;--share-warning:#f8c478;
+  box-shadow:0 30px 90px #0009;
+}
+html[data-theme="dark"] .tax-share-launch:not(:disabled),html.dark .tax-share-launch:not(:disabled),body.dark .tax-share-launch:not(:disabled) {background:#527ee5;color:#fff}
+@media(max-width:480px) {
+  .tax-share-dialog {border-radius:16px;max-height:calc(100dvh - 24px)}
+  .tax-share-head,.tax-share-body,.tax-share-footer {padding-left:16px;padding-right:16px}
+  .tax-share-heading-icon {width:39px;height:39px}
+  .tax-share-dialog h3 {font-size:19px}
+  .tax-share-section {margin-top:16px}
+  .tax-share-knox {padding-top:16px}
+  .tax-share-link button {padding:8px}
+  .modal.dossier .tax-share-trigger {width:38px;height:38px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .tax-share-trigger,.tax-share-tooltip,.tax-share-dialog button,.tax-share-link,.tax-share-recipient-field {transition:none}
+}
