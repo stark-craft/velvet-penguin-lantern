@@ -1066,15 +1066,52 @@ def fallback_why_it_matters(item):
     category = str(item.get("category", "technology intelligence") or "technology intelligence")
     category_lower = category.lower()
     if "broadcast" in category_lower:
-        consequence = "It could reshape distribution reach, rights economics, and regulatory priorities for broadcast operators."
-    elif "ai" in category_lower:
-        consequence = "It may shift product capability, compute demand, and competitive positioning for AI teams."
-    elif any(term in category_lower for term in ["display", "television", "device"]):
-        consequence = "It may influence product roadmaps, supplier choices, and near-term competitive differentiation."
+        consequence = (
+            "For Samsung's TV and connected-device businesses, broadcast developments "
+            "could affect content distribution, viewing experiences or platform "
+            "partnerships. Samsung could monitor whether the change affects service "
+            "availability, interoperability, advertising models or demand for "
+            "compatible devices before considering product or ecosystem changes."
+        )
+    elif re.search(r"\b(?:ai|ml)\b|artificial intelligence|machine learning", category_lower):
+        consequence = (
+            "AI developments could matter to Samsung's device, software and "
+            "semiconductor businesses through changes in on-device capabilities, "
+            "compute efficiency or demand for memory and processing hardware. "
+            "Samsung could assess the relevant performance, cost and deployment "
+            "trade-offs and monitor whether competitors or customers adopt the "
+            "technology before drawing product or investment conclusions."
+        )
+    elif any(term in category_lower for term in ("semiconductor", "memory", "foundry", "chip")):
+        consequence = (
+            "For Samsung's semiconductor businesses, this category of development "
+            "could affect customer requirements, manufacturing competitiveness or "
+            "demand for memory, foundry and system chips. Samsung could monitor "
+            "changes in technology adoption, capacity, costs and competitive "
+            "benchmarks to determine whether there is a material opportunity or "
+            "risk for its semiconductor portfolio."
+        )
+    elif any(term in category_lower for term in ("display", "television", "device", "mobile", "smartphone", "appliance")):
+        consequence = (
+            "For Samsung's device and display businesses, this development could "
+            "have implications for product differentiation, component choices, "
+            "customer expectations or ecosystem compatibility. Samsung could "
+            "evaluate relevant changes in performance, cost and adoption, "
+            "and monitor whether they create a meaningful competitive advantage "
+            "or require a response in future product planning."
+        )
     else:
-        consequence = "It may change competitive priorities, investment choices, or execution risk for decision-makers."
+        consequence = (
+            "This development may warrant monitoring from Samsung's enterprise-wide "
+            "perspective if it affects customer demand, technology adoption, "
+            "competitive positioning, supply chains or regulatory requirements. "
+            "The most relevant Samsung business would need to establish its "
+            "actual exposure before treating the news as an opportunity or risk; "
+            "a direct business impact cannot be established by this fallback alone."
+        )
     return (
-        f"{consequence} The signal is supported by {source_count} "
+        f"{consequence} This is a category-level assessment, not a confirmed "
+        f"Samsung impact; the article has {source_count} "
         f"source{'s' if source_count != 1 else ''}."
     )
 
@@ -1111,7 +1148,7 @@ def generate_why_it_matters(item, profile=DEFAULT_PROFILE):
         or ""
     ).strip()
     cache_key = hashlib.sha256(
-        f"{profile}|{title}|{summary[:1000]}".encode("utf-8")
+        f"samsung-impact-v2|{profile}|{title}|{summary[:1200]}".encode("utf-8")
     ).hexdigest()
 
     with insight_cache_lock:
@@ -1131,11 +1168,14 @@ def generate_why_it_matters(item, profile=DEFAULT_PROFILE):
         source = "fallback"
     else:
         prompt = (
-            "You are preparing an executive intelligence briefing. "
-            "Complete the sentence 'This matters because...' in one concise sentence, "
-            "describing strategic impact, risk, opportunity, or market consequence, "
-            "not repeating the headline. "
-            f"Title: {title}. Summary: {summary[:800]}"
+            "Explain why this news matters to Samsung and its businesses, "
+            "not just one research centre. Write a 60-90 word paragraph in 3-4 "
+            "sentences. Identify the relevant Samsung business or technology, "
+            "explain the competitive opportunity, risk or commercial impact and "
+            "what Samsung could evaluate or monitor. Use only the article facts "
+            "and public business context; qualify uncertain implications and "
+            "avoid inventing internal plans or repeating the headline. "
+            f"Title: {title}. Summary: {summary[:1200]}"
         )
         try:
             with opinion_lock:
@@ -1147,12 +1187,16 @@ def generate_why_it_matters(item, profile=DEFAULT_PROFILE):
                 )
                 outputs = model.generate(
                     **inputs,
-                    max_new_tokens=64,
+                    max_new_tokens=128,
                     do_sample=False,
                 )
             insight = tokenizer.decode(outputs[0], skip_special_tokens=True).strip()
             source = "flan-t5-local"
-            if is_weak_generated_insight(insight, title, summary):
+            if (
+                is_weak_generated_insight(insight, title, summary)
+                or len(insight.split()) < 30
+                or not re.search(r"\bsamsung\b", insight, flags=re.I)
+            ):
                 insight = fallback_why_it_matters(item)
                 source = "fallback-after-flan"
         except Exception as e:
@@ -2428,7 +2472,9 @@ def enrich_final_articles(items, profile=DEFAULT_PROFILE, use_chat=None, local_w
         for index, (item, failed) in enumerate(metadata_results):
             metadata_failures += int(failed or item.get("image_metadata_status") == "failed")
             if chat_enabled and summarize_article_with_chat is not None and index < chat_limit:
-                cache_key = pipeline_cache_key(item, include_sources=True)
+                # Version only the Chat cache: old generic impact text must not
+                # bypass the enterprise-wide prompt; Web Search cache is unchanged.
+                cache_key = "samsung-impact-v2:" + pipeline_cache_key(item, include_sources=True)
                 cached_values = CHAT_SUMMARY_CACHE.read()
                 cached = (
                     cached_values.get(cache_key)
@@ -2773,10 +2819,18 @@ def process_personal_briefing_job(viewer_key, profile, job_id, url):
             if enrich_article_image_metadata is not None:
                 item = enrich_article_image_metadata(item)
             item = apply_local_bart_fallback([item], profile)[0]
-        item["why_matters"], item["insight_source"] = generate_why_it_matters(
-            item,
-            profile,
-        )
+        existing_insight = str(
+            item.get("why_it_matters") or item.get("why_matters") or ""
+        ).strip()
+        if existing_insight:
+            item["why_matters"] = existing_insight
+            item["insight_source"] = item.get("summarized_by") or "stored"
+        else:
+            item["why_matters"], item["insight_source"] = generate_why_it_matters(
+                item,
+                profile,
+            )
+        item["why_it_matters"] = item["why_matters"]
         item["created_at"] = datetime.datetime.now().isoformat(
             timespec="seconds"
         )

@@ -204,13 +204,13 @@ Return strict JSON only with these keys:
 - summary_lead: one or two concise sentences explaining what happened
 - key_points: an array of 3 to 5 factual, non-repetitive important points
 - ppt_summary: a concise presentation-ready summary
-- why_it_matters: one or two sentences describing strategic impact without repeating the summary
+- why_it_matters: a substantive 60-90 word paragraph (3-4 sentences) explaining why this development matters specifically to Samsung and its businesses. Take an enterprise-wide Samsung perspective, not the perspective of a single R&D centre or employee. Identify the most relevant Samsung business, product portfolio, technology roadmap, supply chain, or market exposure (for example Galaxy/mobile, memory/foundry/system semiconductors, displays, TVs, appliances, networks, AI/software, automotive/HARMAN, or ecosystem services). Connect the article's concrete development to a plausible competitive threat, commercial opportunity, operational risk, customer impact, or strategic decision, and explain the mechanism and what Samsung should evaluate or monitor where useful. Select only genuinely relevant areas; do not list businesses mechanically, repeat the summary, or use generic filler. If the connection is indirect or uncertain, say so explicitly. Distinguish article facts from conditional implications; do not claim knowledge of Samsung's internal plans, partnerships, financial exposure, or actions that the article does not establish.
 - article_intent: one concise label such as Product Launch, Research, Regulation, Partnership, Investment, Market Update, Security, or Corporate Strategy
 - category: a concise technology category
 - region: exactly Global or Local
 - importance_score: an integer from 1 to 10
 
-Do not invent facts, numbers, quotations, dates, or implications. Use only the supplied article and source metadata.
+Do not invent facts, numbers, quotations, or dates. Ground factual claims in the supplied article and source metadata. In why_it_matters only, use general knowledge of Samsung's public business areas to reason about potential implications; mark inferences as possibilities rather than established facts. Do not fabricate a Samsung connection when no credible one exists.
 
 Title: {clean(output.get('title'))}
 Source: {clean(output.get('source'))}

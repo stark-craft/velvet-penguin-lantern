@@ -307,8 +307,8 @@ export default function ArticleModal({
       return undefined;
     }
 
-    if (item.why_matters) {
-      setWhyMatters(item.why_matters);
+    if (item.why_matters || item.why_it_matters) {
+      setWhyMatters(item.why_matters || item.why_it_matters);
       setInsightLoading(false);
       return undefined;
     }
@@ -333,7 +333,7 @@ export default function ArticleModal({
     setInsightLoading(true);
     getInsight({
       title: item.title,
-      master_summary: item.summary,
+      master_summary: item.master_summary || item.summary,
       summary: item.summary,
       category: item.category,
       source_count: item.source_count,
@@ -351,7 +351,7 @@ export default function ArticleModal({
     return () => {
       cancelled = true;
     };
-  }, [item?.id, item?.title, item?.summary, item?.why_matters, variant, hideWhyThisMatters, detailPending, detailUnavailable]);
+  }, [item?.id, item?.title, item?.summary, item?.master_summary, item?.why_matters, item?.why_it_matters, variant, hideWhyThisMatters, detailPending, detailUnavailable]);
 
   useEffect(() => {
     if (!item) return undefined;
@@ -478,9 +478,9 @@ export default function ArticleModal({
               <section className="dossier-section mt-8">
                 <h4 className="text-xs font-semibold uppercase tracking-[0.22em] text-sky-200">{isStreamlined && !isDocument ? 'Why this matters to Samsung' : 'Why This Matters'}</h4>
                 <p className="mt-3 text-base leading-8 text-slate-300">
-                  {detailUnavailable && !item.why_matters
+                  {detailUnavailable && !(item.why_matters || item.why_it_matters)
                     ? 'Additional article context is unavailable. Close and reopen to retry.'
-                    : detailPending && !item.why_matters
+                    : detailPending && !(item.why_matters || item.why_it_matters)
                     ? 'Loading article context…'
                     : insightLoading
                     ? 'Generating strategic implication...'
