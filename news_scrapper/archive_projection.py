@@ -12,14 +12,15 @@ _FIELDS = (
     "conf", "keywords", "keywords_found", "search_score", "matched_terms",
     "archive_file", "search_scope", "image_url", "image", "thumbnail",
     "top_image", "media_url", "why_matters", "why_it_matters", "insight",
-    "ai_opinion", "origin", "tone",
+    "ai_opinion", "origin", "tone", "source_id", "source_family", "vertical", "verticals", "audiences",
+    "cluster_id", "published_at", "first_seen", "region_basis",
 )
 _SOURCE_FIELDS = ("name", "source", "publisher", "title", "url", "link", "date", "published")
 
 
 def project_archive_reader(article):
     result = {key: article.get(key) for key in _FIELDS if key in article}
-    sources = article.get("sources")
+    sources = article.get("sources") or article.get("source_list")
     if isinstance(sources, list):
         result["sources"] = [
             {key: source[key] for key in _SOURCE_FIELDS if key in source}

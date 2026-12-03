@@ -13,6 +13,7 @@ import SamparkSamsungNews from './SamparkSamsungNews.jsx';
 import SamparkCreate from './SamparkCreate.jsx';
 import SamparkCreateModal from './create-news/SamparkCreateModal.jsx';
 import SamparkNotificationBell from './shared/SamparkNotificationBell.jsx';
+import SharedArticleReader from './shared/SharedArticleReader.jsx';
 import { searchClearTarget, searchSubmitTarget } from './searchNav.js';
 import SamparkLogin from './SamparkLogin.jsx';
 import SamparkFollowing from './SamparkFollowing.jsx';
@@ -339,6 +340,13 @@ export default function SamparkApp() {
     auth?.sessionRole, auth?.privilegedSessionActive);
   const waitingForIdentity = Boolean(auth && !auth.viewer && (auth.viewerLoading || auth.capabilitiesLoading));
   const openCreateNews = () => navigate('/create', { state: { backgroundLocation: location } });
+  const sharedId = !backgroundLocation && ['/all-news','/samsung-news'].includes(location.pathname)
+    ? new URLSearchParams(location.search).get('article') : null;
+  const closeSharedArticle = () => {
+    const params = new URLSearchParams(location.search);
+    params.delete('article');
+    navigate({pathname:location.pathname,search:params.toString(),hash:location.hash},{replace:true});
+  };
   return <div className="techscout-app">
     <a className="skip-link" href="#news-main-content">Skip to news</a>
     {/* Sampark supplies the surrounding portal chrome; TechAXis begins here. */}
@@ -370,6 +378,10 @@ export default function SamparkApp() {
         {!workspaceKey(workspaceLocation.pathname) && <Routes location={workspaceLocation}>
           <Route path="/" element={<Navigate replace to="/for-you" />} /><Route path="/index.html" element={<Navigate replace to="/for-you" />} /><Route path="/home" element={<Navigate replace to="/all-news" />} /><Route path="/samsung-internal" element={<Navigate replace to="/samsung-news" />} /><Route path="/create" element={<SamparkCreate />} /><Route path="/login" element={<SamparkLogin />} /><Route path="/following" element={<SamparkFollowing />} /><Route path="/hidden" element={<SamparkHidden />} /><Route path="/history" element={<SamparkHistory capabilities={capabilities} />} /><Route path="/voc" element={<SamparkVoc key={cacheScope} capabilities={capabilities} />} /><Route path="/review" element={<SamparkReview capabilities={capabilities} />} /><Route path="/approved" element={<SamparkApproved capabilities={capabilities} />} /><Route path="/gatekeeper" element={<SamparkGatekeeper capabilities={capabilities} />} /><Route path="/sources" element={<SamparkSources capabilities={capabilities} />} /><Route path="/scheduler" element={<SamparkScheduler capabilities={capabilities} />} /><Route path="/analytics" element={<SamparkAnalytics capabilities={capabilities} />} /><Route path="/access" element={<SamparkAccess capabilities={capabilities} onAccessChanged={refreshAccess} />} /><Route path="/search" element={<SamparkSearchResults key={viewer?.principal || 'pending'} query={query} />} /><Route path="*" element={<Navigate replace to="/for-you" />} />
         </Routes>}
+        {!waitingForIdentity && sharedId !== null && <SharedArticleReader
+          key={cacheScope+':'+sharedId+':'+location.pathname} shareId={sharedId}
+          workspace={location.pathname.slice(1)} onClose={closeSharedArticle}
+          onWorkspace={next=>navigate({pathname:'/'+next,search:location.search},{replace:true})}/>}
         {backgroundLocation && (
           <Routes>
             <Route path="/create" element={<SamparkCreateModal onClose={() => navigate(-1)} />} />

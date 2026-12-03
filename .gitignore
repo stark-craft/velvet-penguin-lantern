@@ -43,3 +43,9 @@ viewer_profiles.json
 viewer_hidden_store.json
 viewer_saved_store.json
 workflow_store*.json
+
+# Private employee directory source (never commit)
+/names.xlsx
+/names.xlsm
+/names/
+/employee_directory.db*

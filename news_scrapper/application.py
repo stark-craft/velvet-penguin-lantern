@@ -67,6 +67,8 @@ from news_scrapper.personalization import PersonalizationService
 from news_scrapper.activity_store import ActivityStore, CLIENT_ACTIVITY
 from news_scrapper.intelligence_store import IntelligenceStore
 from news_scrapper.briefing_repository import BriefingRepository
+from news_scrapper.employee_directory import EmployeeDirectory
+from news_scrapper.article_sharing import SHARE_ID, shared_workspace
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.recommendation.identity import bind_viewer_request, set_viewer_cookie
 from news_scrapper.access_control import service as capability_service
@@ -453,6 +455,8 @@ INTELLIGENCE_STORE_DIR = os.path.join(ROOT_DIR, "intelligence_store")
 UNIFIED_HISTORY_DIR = os.path.join(INTELLIGENCE_STORE_DIR, "unified", "history")
 INTELLIGENCE_SQLITE_SHADOW_ENABLED = env_bool("INTELLIGENCE_SQLITE_SHADOW_ENABLED", False)
 INTELLIGENCE_DB = IntelligenceStore(Path(INTELLIGENCE_STORE_DIR) / "intelligence.db")
+EMPLOYEE_DIRECTORY = EmployeeDirectory(Path(ROOT_DIR) / "employee_directory.db")
+TECHAXIS_DIRECTORY_ENABLED = env_bool("TECHAXIS_DIRECTORY_ENABLED", False)
 INTELLIGENCE_SQLITE_AUTHORITATIVE = env_bool("INTELLIGENCE_SQLITE_AUTHORITATIVE", False)
 if INTELLIGENCE_SQLITE_AUTHORITATIVE and not UNIFIED_CORPUS_ENABLED:
     raise RuntimeError("SQLite authoritative mode requires unified corpus")
@@ -5662,6 +5666,53 @@ def search_archive(
     except Exception:
         pass
     return result
+
+
+@app.post("/viewer/employee-directory/search")
+def search_employee_directory(request: Request, response: Response, payload: dict = Body(...)):
+    # The existing intranet portal is the trust boundary, not the browser
+    # cookie (which is pseudonymous, not employee authentication).
+    response.headers["Cache-Control"] = "no-store"
+    if not TECHAXIS_DIRECTORY_ENABLED:
+        raise HTTPException(status_code=503, detail="Colleague directory is not enabled.")
+    if request.headers.get("sec-fetch-site") == "cross-site" or not getattr(request.state,"private_viewer_key",None):
+        raise HTTPException(status_code=403, detail="Directory access unavailable.")
+    query = payload.get("query")
+    if not isinstance(query,str) or len(query)>100:
+        raise HTTPException(status_code=400, detail="Invalid search.")
+    # POST body keeps employee names out of ordinary URL/access logs.
+    # No activity, recommendation, analytics or recipient tracking.
+    REQUEST_LIMITER.check("employee_directory", get_client_ip(request), limit=180, window_seconds=60)
+    try:
+        return {"items": EMPLOYEE_DIRECTORY.search(query)}
+    except Exception:
+        raise HTTPException(status_code=503, detail="Colleague directory is unavailable.")
+
+
+@app.get("/archive/shared/{share_id}")
+@_briefing_snapshot
+def read_shared_article(request: Request, response: Response, share_id: str, workspace: str = Query("all-news")):
+    response.headers["Cache-Control"] = "no-store"
+    if request.headers.get("sec-fetch-site") == "cross-site" or not getattr(request.state,"private_viewer_key",None):
+        raise HTTPException(status_code=403, detail="Article access unavailable.")
+    if not INTELLIGENCE_SQLITE_AUTHORITATIVE:
+        raise HTTPException(status_code=503, detail="Shared articles require SQLite intelligence storage.")
+    if not SHARE_ID.fullmatch(share_id) or workspace not in ("all-news","samsung-news"):
+        raise HTTPException(status_code=404, detail="Article unavailable.")
+    article = INTELLIGENCE_DB.resolve_share_id(share_id)
+    destination = shared_workspace(article)
+    if not destination:
+        raise HTTPException(status_code=404, detail="This article is no longer available.")
+    # Reapply current viewer policy; never disclose hidden or rejected content.
+    visible = filter_viewer_hidden([article],request,"default")
+    visible = filter_viewer_hidden(visible,request,"broadcast")
+    if not visible or is_already_rejected(article.get("title",""), load_not_interested_store(request)):
+        raise HTTPException(status_code=404, detail="This article is unavailable in your current news view.")
+    if workspace != destination:
+        return {"workspace":destination}
+    from news_scrapper.archive_projection import project_archive_reader
+    result = project_archive_reader(apply_learned_region(article,DEFAULT_PROFILE))
+    return {"workspace":destination,"article":result}
 
 
 @app.get("/archive/article")

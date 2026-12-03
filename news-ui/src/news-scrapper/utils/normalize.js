@@ -173,6 +173,7 @@ export function normalizeArticle(raw, idx = 0) {
     id:            raw.id || raw.title || ('a' + idx),
     article_id:    raw.article_id || '',
     article_key:   raw.article_key || '',
+    share_id:      raw.share_id || '',
     title,
     summary,
     summary_lead: summaryLead || summary,

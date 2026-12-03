@@ -27,6 +27,7 @@ const PATHS = {
   studio:    <><path d="M5 5h9l5 5v9H5z"/><path d="M14 5v5h5"/><path d="M9 14h6M12 11v6"/><path d="M3 8V3h5"/></>,
   archive:   <><rect x="3" y="4" width="18" height="4"/><path d="M5 8v12h14V8M10 12h4"/></>,
   bookmark:  <><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18l-6-4-6 4z"/></>,
+  share:     <><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></>,
   duplicate: <><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></>,
   refresh:   <><path d="M4 4v6h6"/><path d="M20 20v-6h-6"/><path d="M20 10a8 8 0 0 0-14-4M4 14a8 8 0 0 0 14 4"/></>,
   calendar:  <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/></>,

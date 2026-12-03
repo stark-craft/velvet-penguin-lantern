@@ -7,6 +7,8 @@ import { scoreOf, sourceList } from '../../utils/intelligence.js';
 import { SignalVisual } from '../ArticleCard.jsx';
 import useModalFocus from './useModalFocus.js';
 import { useDossierTiming } from '../../utils/dossierTiming.js';
+import ArticleShareDialog from '../../../sampark/shared/ArticleShareDialog.jsx';
+import { validShareId } from '../../../sampark/shared/shareLinks.js';
 
 function WorkflowBlock({ item, onSelect, onApprove, onRemove, onHide, onRestore, onVote, onSave, isSaved }) {
   const approved = item.approved_at || item.approved_by;
@@ -280,6 +282,7 @@ export default function ArticleModal({
   detailUnavailable = false,
   variant = 'default',
 }) {
+  const [shareOpen, setShareOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [sourcesExpanded, setSourcesExpanded] = useState(variant === 'document');
   const [reasonsExpanded, setReasonsExpanded] = useState(false);
@@ -289,6 +292,7 @@ export default function ArticleModal({
   useDossierTiming(item, Boolean(item));
 
   useEffect(() => {
+    setShareOpen(false);
     setExpanded(false);
     setSourcesExpanded(variant === 'document');
     setReasonsExpanded(false);
@@ -372,6 +376,8 @@ export default function ArticleModal({
   const isDocument = variant === 'document';
   const isAllBriefings = variant === 'all-briefings';
   const isStreamlined = isForYou || isAllBriefings || isDocument;
+  const canShare = !isDocument && typeof window !== 'undefined'
+    && /^\/sampark(?:\/|$)/.test(window.location.pathname) && validShareId(item.share_id);
   const hasArticleActions = Boolean(onVote || onSave || onHide || (isDocument && onViewDocument) || documentNotice);
 
   return createPortal(
@@ -394,9 +400,13 @@ export default function ArticleModal({
               </div>
             )}
           </div>
-          <button aria-label="Close dossier" className="x" onClick={onClose} type="button"><Icon name="x" /></button>
+          <div className="tax-dossier-header-actions">
+            {canShare && <button className="tax-share-trigger" type="button" onClick={()=>setShareOpen(true)}><Icon name="share" size={17}/> Share</button>}
+            <button aria-label="Close dossier" className="x" onClick={onClose} type="button"><Icon name="x" /></button>
+          </div>
         </div>
 
+        {canShare && shareOpen && <ArticleShareDialog key={item.share_id} item={item} onClose={()=>setShareOpen(false)}/>}
         <div className="dossier-layout grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="dossier-reading overflow-y-auto p-5 sm:p-6">
             <SignalVisual item={item} className="dossier-hero h-72 rounded-[24px]" />

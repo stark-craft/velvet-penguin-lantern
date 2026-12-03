@@ -50,6 +50,8 @@ export default function useModalFocus(open, onClose) {
     });
 
     const onKeyDown = (event) => {
+      // The nested native share dialog owns Escape and its own focus trap.
+      if (document.querySelector('dialog[data-techaxis-share][open]')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         closeRef.current?.();
