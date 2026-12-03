@@ -397,3 +397,16 @@ test('Samsung focus explains unresolvable items after loading', ()=>{
   assert.match(samsung, /publishedMatch/);
   assert.match(samsung, /focus_match/);
 });
+
+
+test('Search uses the current article details layout and Samsung impact heading', () => {
+  const search = read('../src/sampark/SamparkSearchResults.jsx');
+  const modal = read('../src/news-scrapper/components/modals/ArticleModal.jsx');
+  assert.match(search, /<ArticleModal\s+item=\{dossierDetail \|\| openArticle\}\s+variant="all-briefings"/);
+  assert.match(search, /getArchiveArticle/);
+  assert.match(search, /onSourceOpen=\{\(\) => dossierEngagement\.onSourceOpen\(\)\}/);
+  assert.match(modal, /isStreamlined = isForYou \|\| isAllBriefings \|\| isDocument/);
+  assert.match(modal, /isStreamlined && !isDocument \? 'Why this matters to Samsung'/);
+  assert.match(modal, /\{!hideWhyThisMatters && \(/);
+  assert.match(modal, /\{hasArticleActions && <ForYouActions/);
+});

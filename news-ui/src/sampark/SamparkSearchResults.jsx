@@ -342,6 +342,7 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     </div>
     {openArticle && <ArticleModal
       item={dossierDetail || openArticle}
+      variant="all-briefings"
       onClose={handleCloseDossier}
       onSourceOpen={() => dossierEngagement.onSourceOpen()}
     />}

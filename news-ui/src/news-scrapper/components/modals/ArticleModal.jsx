@@ -362,6 +362,7 @@ export default function ArticleModal({
   const isDocument = variant === 'document';
   const isAllBriefings = variant === 'all-briefings';
   const isStreamlined = isForYou || isAllBriefings || isDocument;
+  const hasArticleActions = Boolean(onVote || onSave || onHide || (isDocument && onViewDocument) || documentNotice);
 
   return createPortal(
     <div className="modal-overlay" onClick={onClose}>
@@ -452,7 +453,7 @@ export default function ArticleModal({
 
             {!hideWhyThisMatters && (
               <section className="dossier-section mt-8">
-                <h4 className="text-xs font-semibold uppercase tracking-[0.22em] text-sky-200">Why This Matters</h4>
+                <h4 className="text-xs font-semibold uppercase tracking-[0.22em] text-sky-200">{isStreamlined && !isDocument ? 'Why this matters to Samsung' : 'Why This Matters'}</h4>
                 <p className="mt-3 text-base leading-8 text-slate-300">
                   {insightLoading
                     ? 'Generating strategic implication...'
@@ -511,7 +512,7 @@ export default function ArticleModal({
 
             {isStreamlined && (
               <>
-                <ForYouActions item={item} onHide={onHide} onVote={onVote} onSave={onSave} onViewDocument={isDocument ? onViewDocument : undefined} isDocument={isDocument} isSaved={isSaved} documentNotice={documentNotice} reactionReady={reactionReady} onRetryReaction={onRetryReaction} />
+                {hasArticleActions && <ForYouActions item={item} onHide={onHide} onVote={onVote} onSave={onSave} onViewDocument={isDocument ? onViewDocument : undefined} isDocument={isDocument} isSaved={isSaved} documentNotice={documentNotice} reactionReady={reactionReady} onRetryReaction={onRetryReaction} />}
                 {isForYou && item.recommendation?.reasons?.length > 0 && (
                   <section className="dossier-section dossier-why-seen">
                     <button
