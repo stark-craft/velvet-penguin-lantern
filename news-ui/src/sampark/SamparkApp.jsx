@@ -34,6 +34,7 @@ import {
   invalidateWorkspaces, refreshWorkspace, workspacesForMutation, workspaceScope, briefingRevision,
 } from './shared/workspaceRetention.js';
 import './sampark.css';
+import './search.css';
 const SEARCH_HISTORY_KEY = 'sampark-search-history-v1';
 const LEGACY_SEARCH_HISTORY_KEY = 'sampark-search-history-v1';
 
@@ -56,11 +57,6 @@ function readSearchHistoryForViewer(viewer) {
   } catch {
     return [];
   }
-}
-
-function readSearchHistory() {
-  // Initial read before viewer known — use anon namespace, will be replaced on viewer load
-  return readSearchHistoryForViewer(null);
 }
 
 function ForYouStructure({ active = true }) {
@@ -147,7 +143,7 @@ export default function SamparkApp() {
   const navigate = useNavigate();
   const query = new URLSearchParams(location.search).get('q') || '';
   const [searchDraft, setSearchDraft] = useState(query);
-  const [searchHistory, setSearchHistory] = useState(readSearchHistory);
+  const [searchHistory, setSearchHistory] = useState({ owner: '', items: [] });
   const [settings, setSettings] = useState(readSamparkSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [viewer, setViewer] = useState(null);
@@ -202,7 +198,7 @@ export default function SamparkApp() {
   // Reload search history when viewer identity becomes known (per-viewer namespace)
   useEffect(() => {
     if (viewer?.principal) {
-      setSearchHistory(readSearchHistoryForViewer(viewer));
+      setSearchHistory({ owner: viewer.principal, items: readSearchHistoryForViewer(viewer) });
     }
   }, [viewer?.principal]);
 
@@ -231,7 +227,7 @@ export default function SamparkApp() {
             window.localStorage.removeItem(getNamespacedHistoryKey(viewer));
             window.localStorage.removeItem(SEARCH_HISTORY_KEY);
           } catch { }
-          setSearchHistory([]);
+          setSearchHistory({ owner: '', items: [] });
         }
       }
     }).catch(() => { });
@@ -265,7 +261,7 @@ export default function SamparkApp() {
 
   const submitSearch = (event) => {
     event?.preventDefault();
-    const clean = searchDraft.trim();
+    const clean = searchDraft.trim().slice(0, 200);
     if (!clean) {
       // Inside Search, an empty submit stays in the workspace (empty prompt);
       // elsewhere it returns to the previous route.
@@ -290,10 +286,10 @@ export default function SamparkApp() {
       );
       return;
     }
-    if (settings.saveSearchHistory) {
-      const next = [clean, ...searchHistory.filter((item) => item.toLocaleLowerCase() !== clean.toLocaleLowerCase())].slice(0, 12);
-      setSearchHistory(next);
-      window.localStorage.setItem(getNamespacedHistoryKey(viewer), JSON.stringify(next));
+    if (settings.saveSearchHistory && viewer?.principal) {
+      const next = [clean, ...readSearchHistoryForViewer(viewer).filter((item) => item.toLocaleLowerCase() !== clean.toLocaleLowerCase())].slice(0, 12);
+      setSearchHistory({ owner: viewer.principal, items: next });
+      try { window.localStorage.setItem(getNamespacedHistoryKey(viewer), JSON.stringify(next)); } catch {}
     }
     const target =
       searchSubmitTarget(
@@ -349,7 +345,13 @@ export default function SamparkApp() {
     <header className="techscout-header">
       <div className="techscout-brand-row"><NavLink className="techscout-logo" to="/for-you" aria-label="Samsung TechAXis home" data-no-translate><span className="logo-samsung">Samsung</span><span className="logo-techscout techaxis-wordmark" data-no-translate>Tech<span className="techaxis-ax">AX</span>is</span></NavLink><div className="techscout-greeting"><p>{hasName ? <>Hi <span data-no-translate>{displayName}</span>! Your Personalized Technology briefing</> : 'Your Personalized Technology briefing'}</p></div></div>
       <div className="techscout-actions">
-        <form className="search-bar" onSubmit={submitSearch} role="search"><button aria-label="Search Technologies News" className="search-submit" type="submit"><Icon name="search" size={16} /></button><input aria-label="Search all archived news" list="sampark-search-history" onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search Technologies News" type="search" value={searchDraft} />{searchDraft && <button aria-label="Clear search" className="search-clear" onClick={clearSearch} type="button"><Icon name="x" size={14} /></button>}<datalist id="sampark-search-history">{searchHistory.map((item) => <option key={item} value={item} />)}</datalist><span style={{ display: 'none' }}>Search Technologies News</span></form>
+        <form className="search-bar tax-header-search" onSubmit={submitSearch} role="search" aria-label="Search Technologies News">
+          <Icon name="search" size={18} className="tax-header-search-icon"/>
+          <input aria-label="Search all archived news" list={settings.saveSearchHistory && viewer?.principal ? 'sampark-search-history' : undefined} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search news, companies, topics" type="search" value={searchDraft} maxLength={200}/>
+          {searchDraft && <button aria-label="Clear search" title="Clear search" className="search-clear" onClick={clearSearch} type="button"><Icon name="x" size={15}/></button>}
+          <button aria-label="Search Technologies News" title="Search news" className="tax-header-submit" type="submit"><Icon name="chevR" size={17}/></button>
+          {settings.saveSearchHistory && viewer?.principal && <datalist id="sampark-search-history">{(searchHistory.owner === viewer.principal ? searchHistory.items : []).map((item) => <option key={item} value={item}/>)}</datalist>}
+        </form>
         <label className="lang-btn" data-no-translate><Icon name="globe" size={16} /><select aria-label="Language" onChange={(event) => changeLanguage(event.target.value)} value={language}><option value="en">English</option><option value="ko">한국어</option></select></label>
         <button aria-label="Open settings" className="icon-btn settings-btn" onClick={() => setSettingsOpen(true)} type="button"><Icon name="settings" size={18} /></button>
         {capabilities.includes('voc.review') && <button aria-label="Open VOC review inbox" title="VOC review inbox" className="icon-btn settings-btn" onClick={() => navigate('/voc?view=review')} type="button"><Icon name="inbox" size={18} /></button>}
@@ -366,7 +368,7 @@ export default function SamparkApp() {
         {!waitingForIdentity && <RetainedMainWorkspaces key={cacheScope} location={workspaceLocation} capabilities={workspaceCapabilities} />}
         {waitingForIdentity && workspaceKey(workspaceLocation.pathname) && <div className="tsan-loading" role="status"><span className="sampark-spinner" /> Preparing your workspace…</div>}
         {!workspaceKey(workspaceLocation.pathname) && <Routes location={workspaceLocation}>
-          <Route path="/" element={<Navigate replace to="/for-you" />} /><Route path="/index.html" element={<Navigate replace to="/for-you" />} /><Route path="/home" element={<Navigate replace to="/all-news" />} /><Route path="/samsung-internal" element={<Navigate replace to="/samsung-news" />} /><Route path="/create" element={<SamparkCreate />} /><Route path="/login" element={<SamparkLogin />} /><Route path="/following" element={<SamparkFollowing />} /><Route path="/hidden" element={<SamparkHidden />} /><Route path="/history" element={<SamparkHistory capabilities={capabilities} />} /><Route path="/voc" element={<SamparkVoc key={cacheScope} capabilities={capabilities} />} /><Route path="/review" element={<SamparkReview capabilities={capabilities} />} /><Route path="/approved" element={<SamparkApproved capabilities={capabilities} />} /><Route path="/gatekeeper" element={<SamparkGatekeeper capabilities={capabilities} />} /><Route path="/sources" element={<SamparkSources capabilities={capabilities} />} /><Route path="/scheduler" element={<SamparkScheduler capabilities={capabilities} />} /><Route path="/analytics" element={<SamparkAnalytics capabilities={capabilities} />} /><Route path="/access" element={<SamparkAccess capabilities={capabilities} onAccessChanged={refreshAccess} />} /><Route path="/search" element={<SamparkSearchResults query={query} />} /><Route path="*" element={<Navigate replace to="/for-you" />} />
+          <Route path="/" element={<Navigate replace to="/for-you" />} /><Route path="/index.html" element={<Navigate replace to="/for-you" />} /><Route path="/home" element={<Navigate replace to="/all-news" />} /><Route path="/samsung-internal" element={<Navigate replace to="/samsung-news" />} /><Route path="/create" element={<SamparkCreate />} /><Route path="/login" element={<SamparkLogin />} /><Route path="/following" element={<SamparkFollowing />} /><Route path="/hidden" element={<SamparkHidden />} /><Route path="/history" element={<SamparkHistory capabilities={capabilities} />} /><Route path="/voc" element={<SamparkVoc key={cacheScope} capabilities={capabilities} />} /><Route path="/review" element={<SamparkReview capabilities={capabilities} />} /><Route path="/approved" element={<SamparkApproved capabilities={capabilities} />} /><Route path="/gatekeeper" element={<SamparkGatekeeper capabilities={capabilities} />} /><Route path="/sources" element={<SamparkSources capabilities={capabilities} />} /><Route path="/scheduler" element={<SamparkScheduler capabilities={capabilities} />} /><Route path="/analytics" element={<SamparkAnalytics capabilities={capabilities} />} /><Route path="/access" element={<SamparkAccess capabilities={capabilities} onAccessChanged={refreshAccess} />} /><Route path="/search" element={<SamparkSearchResults key={viewer?.principal || 'pending'} query={query} />} /><Route path="*" element={<Navigate replace to="/for-you" />} />
         </Routes>}
         {backgroundLocation && (
           <Routes>
@@ -376,8 +378,8 @@ export default function SamparkApp() {
       </main>
     </div>
     <SamparkSettingsModal capabilities={capabilities} privilegedSessionActive={Boolean(auth?.privilegedSessionActive)} sessionRole={auth?.sessionRole || ''} onAccessChanged={refreshAccess} onClose={() => setSettingsOpen(false)} onSaved={async (nextSettings, nextViewer) => {
-      setSettings(nextSettings); setViewer(nextViewer); if (auth?.refresh) await auth.refresh(); if (!nextSettings.saveSearchHistory) { setSearchHistory([]); window.localStorage.removeItem(getNamespacedHistoryKey(nextViewer || viewer)); window.localStorage.removeItem(SEARCH_HISTORY_KEY); } else if (nextViewer?.principal) { // refresh namespaced history after viewer change
-        setSearchHistory(readSearchHistoryForViewer(nextViewer));
+      setSettings(nextSettings); setViewer(nextViewer); if (auth?.refresh) await auth.refresh(); if (!nextSettings.saveSearchHistory) { setSearchHistory({ owner: '', items: [] }); window.localStorage.removeItem(getNamespacedHistoryKey(nextViewer || viewer)); window.localStorage.removeItem(SEARCH_HISTORY_KEY); } else if (nextViewer?.principal) { // refresh namespaced history after viewer change
+        setSearchHistory({ owner: nextViewer.principal, items: readSearchHistoryForViewer(nextViewer) });
       }
     }} open={settingsOpen} settings={settings} viewer={viewer} />
   </div>;

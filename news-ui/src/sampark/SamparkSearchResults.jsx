@@ -9,6 +9,8 @@ import ArticleModal from '../news-scrapper/components/modals/ArticleModal.jsx';
 import { useArticleEngagement } from './shared/useArticleEngagement.js';
 import { sanitizeExternalUrl } from './shared/safeLink.js';
 import { shouldStartSearch } from './shared/searchHelper.js';
+import { searchPresentationGroups, searchDateLabel, searchHighlightParts, searchDisplayKey } from './shared/searchPresentation.js';
+import './search.css';
 
 function sourceLink(item) {
   return sanitizeExternalUrl(item?.link || item?.url || '');
@@ -32,13 +34,14 @@ export default function SamparkSearchResults({ query: initialQuery }) {
   const [draftFrom, setDraftFrom] = useState(fromParam);
   const [draftTo, setDraftTo] = useState(toParam);
   const [draftSource, setDraftSource] = useState(sourceParam);
-  const [draftSort, setDraftSort] = useState(sortParam === 'newest' ? 'newest' : 'relevance');
   const [dateError, setDateError] = useState('');
-  const [state, setState] = useState({ items: [], total: 0, loading: false, error: '', has_more: false });
-  const [rememberHistory, setRememberHistory] = useState(true);
+  const [state, setState] = useState({ items: [], total: 0, loading: false, error: '', has_more: false, displayKey: '' });
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(20);
+  const [rememberHistory, setRememberHistory] = useState(null);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
-  const hasSearchedRef = useRef(false);
   const runnerRef = useRef(null);
+  const activeRequestKey = useRef('');
   if (!runnerRef.current) {
     runnerRef.current = createSearchRunner({
       fetchPage: async ({ query, from, to, source, sort }, signal) => {
@@ -48,10 +51,12 @@ export default function SamparkSearchResults({ query: initialQuery }) {
         const batch = normalizeList((response?.results || []).map((item) => ({ ...item, date: item.archive_date || item.date })));
         const total = Number(response?.total ?? batch.length);
         const has_more = Boolean(response?.has_more) || total > batch.length;
-        hasSearchedRef.current = true;
-        return { items: batch.slice(0, 100), total, has_more };
+        return { items: batch.slice(0, 100), total, has_more, displayKey: searchDisplayKey(query, from, to, source, sort) };
       },
-      onState: (patch) => setState((c) => ({ ...c, ...patch })),
+      onState: (patch) => {
+        const requestKey = activeRequestKey.current;
+        setState((c) => ({ ...c, ...patch, displayKey: patch.displayKey ?? requestKey }));
+      },
     });
   }
   useEffect(() => {
@@ -67,7 +72,7 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     setDraftFrom(fromParam);
     setDraftTo(toParam);
     setDraftSource(sourceParam);
-    setDraftSort(sortParam === 'newest' ? 'newest' : 'relevance');
+    setVisibleLimit(20);
   }, [qParam, fromParam, toParam, sourceParam, sortParam]);
 
   useEffect(() => {
@@ -98,7 +103,8 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     const cleanQuery = normalizeQuery(qParam);
     if (!shouldStartSearch(cleanQuery, true)) {
       runnerRef.current?.cancel();
-      setState({ items: [], total: 0, loading: false, error: '', has_more: false });
+      setDateError('');
+      setState({ items: [], total: 0, loading: false, error: '', has_more: false, displayKey: '' });
       return;
     }
     const from = fromParam.trim();
@@ -108,11 +114,13 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     const validation = validateDates(from, to);
     if (validation) {
       setDateError(validation);
-      setState((c) => ({ ...c, loading: false, error: validation }));
+      runnerRef.current?.cancel();
+      setState({ items: [], total: 0, loading: false, error: validation, has_more: false, displayKey: searchDisplayKey(cleanQuery, from, to, source, sort) });
       return;
     }
     setDateError('');
     // One debounced request per navigation/filter application; cleanup via runner.
+    activeRequestKey.current = searchDisplayKey(cleanQuery, from, to, source, sort);
     runnerRef.current?.run({ query: cleanQuery, from, to, source, sort });
     return () => runnerRef.current?.cancel();
   }, [qParam, fromParam, toParam, sourceParam, sortParam]);
@@ -121,7 +129,10 @@ export default function SamparkSearchResults({ query: initialQuery }) {
   const retrySearch = () => {
     const cleanQuery = normalizeQuery(qParam);
     if (!shouldStartSearch(cleanQuery, true)) return;
+    const validation = validateDates(fromParam.trim(), toParam.trim());
+    if (validation) { setDateError(validation); return; }
     setDateError('');
+    activeRequestKey.current = searchDisplayKey(cleanQuery, fromParam.trim(), toParam.trim(), sourceParam.trim(), sortParam);
     runnerRef.current?.retry({
       query: cleanQuery,
       from: fromParam.trim(),
@@ -131,8 +142,14 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     });
   };
 
+  const cleanQuery = normalizeQuery(qParam);
+  const appliedSort = sortParam === 'newest' ? 'newest' : 'relevance';
+  const displayKey = searchDisplayKey(cleanQuery, fromParam.trim(), toParam.trim(), sourceParam.trim(), appliedSort);
+  const currentError = state.displayKey === displayKey ? state.error : '';
+  const ready = Boolean(cleanQuery) && state.displayKey === displayKey && !state.loading && !currentError;
+  const searching = Boolean(cleanQuery) && !currentError && !ready;
   const visibleItems = useMemo(()=>{
-    let list = state.items;
+    let list = ready ? state.items : [];
     // Date filtering over rendered result space without bypassing backend contract (backend already filtered, this ensures display consistency)
     const from = fromParam.trim();
     const to = toParam.trim();
@@ -146,8 +163,10 @@ export default function SamparkSearchResults({ query: initialQuery }) {
       });
     }
     return list;
-  }, [state.items, fromParam, toParam]);
-  const groups = groupedByDate(visibleItems);
+  }, [state.items, ready, fromParam, toParam]);
+  const groups = searchPresentationGroups(visibleItems.slice(0, visibleLimit), appliedSort, groupedByDate);
+  const activeFilters = Number(Boolean(fromParam || toParam)) + Number(Boolean(sourceParam));
+  const resultCount = ready ? state.total : 0;
   const [openArticle, setOpenArticle] = useState(null);
   const [dossierDetail, setDossierDetail] = useState(null);
   const dossierEngagement = useArticleEngagement(dossierDetail || openArticle || {}, { surface: 'search_results' });
@@ -175,8 +194,8 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     const clean = normalizeQuery(draftQ);
     const err = validateDates(draftFrom.trim(), draftTo.trim());
     if (err) { setDateError(err); return; }
-    if (!clean && !draftFrom && !draftTo && !draftSource) {
-      navigate('/search');
+    if (!clean) {
+      setDateError('Archive search needs a query. Enter a company, technology or keyword.');
       return;
     }
     const next = new URLSearchParams();
@@ -184,8 +203,14 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     if (draftFrom.trim()) next.set('from', draftFrom.trim());
     if (draftTo.trim()) next.set('to', draftTo.trim());
     if (draftSource.trim()) next.set('source', draftSource.trim());
-    if (draftSort) next.set('sort', draftSort);
-    navigate(`/search?${next.toString()}`);
+    if (appliedSort) next.set('sort', appliedSort);
+    const target = `/search?${next.toString()}`;
+    setDateError('');
+    if (searchDisplayKey(clean, draftFrom.trim(), draftTo.trim(), draftSource.trim(), appliedSort) === displayKey) {
+      if (currentError) retrySearch();
+      return;
+    }
+    navigate(target, { state: location.state });
   };
 
   const handleClear = () => {
@@ -193,9 +218,23 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     setDraftFrom('');
     setDraftTo('');
     setDraftSource('');
-    setDraftSort('relevance');
     setDateError('');
-    navigate('/search');
+    navigate('/search', { state: location.state });
+  };
+
+  const clearFilters = () => {
+    setDraftFrom(''); setDraftTo(''); setDraftSource(''); setDateError('');
+    const next = new URLSearchParams();
+    if (cleanQuery) next.set('q', cleanQuery);
+    if (appliedSort === 'newest') next.set('sort', 'newest');
+    navigate(next.toString() ? '/search?' + next.toString() : '/search', { state: location.state });
+  };
+
+  const setSort = (value) => {
+    if (!cleanQuery) return;
+    const next = new URLSearchParams(location.search);
+    next.set('sort', value);
+    navigate('/search?' + next.toString(), { state: location.state });
   };
 
   const handleManageSettings = () => {
@@ -205,73 +244,101 @@ export default function SamparkSearchResults({ query: initialQuery }) {
     try { window.localStorage.setItem('sampark-settings-focus', 'remember_search_history'); } catch {}
   };
 
-  return <section aria-busy={state.loading} className="search-results-page">
-    <header className="search-results-header">
-      <div>
-        <span>Search the news archive</span>
-        <h1>Results for “{normalizeQuery(qParam) || 'archived news'}”</h1>
-        <p>This is the retained TechAXis news archive — scheduler-extracted briefing stories kept for 30 days. It does not search the current tab, live Venture Lens providers, drafts, private contributions, or the public web. For technical artifacts use Research Discovery; for retained briefing evidence use Archive Search.</p>
-        {state.total > 100 && !state.loading && <p>Showing 100 of {state.total} matches — narrow filters to see more.</p>}
+  const renderMatch = (value) => searchHighlightParts(value, cleanQuery).map((part, index) =>
+    part.match ? <mark key={index}>{part.text}</mark> : <React.Fragment key={index}>{part.text}</React.Fragment>);
+
+  return <section aria-busy={searching} className="search-results-page tax-search">
+    <header className="tax-search-heading">
+      <div className="tax-search-heading-copy">
+        <span className="tax-search-eyebrow"><Icon name="archive" size={15}/> News intelligence</span>
+        <h1>Search news</h1>
+        <p>Find technology, companies and developments in the retained TechAXis news archive.</p>
       </div>
-      <strong>{state.loading ? 'Searching…' : `${state.total} stories`}</strong>
+      <span className="tax-search-scope"><Icon name="calendar" size={15}/> Last 30 days · Archive</span>
     </header>
-
-    <div className="sampark-search-privacy-panel" role="note" style={{ marginBottom: 12, padding: 12, border: '1px solid var(--line)', borderRadius: 8, background: 'var(--surface-soft)' }}>
-      <p style={{ margin: 0, fontSize: 13, color: 'var(--text)' }}>
-        {!prefsLoaded ? 'Loading search preferences…' : rememberHistory ? 'Searches help tune your For You briefing.' : 'Search history is off. This search will not affect For You.'}
-        {' '}
-        <button type="button" onClick={handleManageSettings} style={{ color: 'var(--primary)', textDecoration: 'underline', background: 'transparent', border: 0, cursor: 'pointer', fontSize: 13 }}>Manage Settings</button>
-      </p>
-    </div>
-
-    <form className="sampark-search-refinement" onSubmit={handleSubmit} role="search" aria-label="Refine archived news search">
-        <div className="sampark-search-field">
-          <label htmlFor="sampark-search-q">Query</label>
-          <input id="sampark-search-q" value={draftQ} onChange={(e) => setDraftQ(e.target.value)} placeholder="Search all archived news" aria-label="Search all archived news" />
+    <form className="tax-search-query" role="search" aria-label="Refine archived news search" onSubmit={handleSubmit}>
+      <div className="tax-search-input">
+        <Icon name="search" size={20}/>
+        <input id="sampark-search-q" aria-label="Search all archived news" placeholder="Search companies, technologies or topics"
+          value={draftQ} onChange={e=>setDraftQ(e.target.value)} maxLength={200}/>
+        {draftQ&&<button type="button" className="tax-search-icon" aria-label="Clear query" title="Clear query" onClick={()=>setDraftQ('')}><Icon name="x" size={17}/></button>}
+      </div>
+      <button className="btn-primary tax-search-go" type="submit"><Icon name="search" size={16}/> Search</button>
+    </form>
+    <div className="tax-search-layout">
+      <aside className={'tax-search-sidebar'+(filterOpen?' is-expanded':'')}>
+        <button type="button" className="tax-search-mobile-filter" aria-expanded={filterOpen} onClick={()=>setFilterOpen(v=>!v)}>
+          <Icon name="filter" size={16}/> Filters{activeFilters?' ('+activeFilters+')':''}<Icon name="chevD" size={15}/>
+        </button>
+        <div className="tax-search-sidebar-body">
+          <form className="tax-search-filter" onSubmit={handleSubmit}>
+            <div className="tax-search-filter-head"><h2><Icon name="filter" size={16}/> Filters</h2><button type="button" className="tax-search-link" onClick={clearFilters}>Reset</button></div>
+            <div className="tax-search-field"><label htmlFor="sampark-search-from">From date</label><input id="sampark-search-from" type="date" value={draftFrom} onChange={e=>setDraftFrom(e.target.value)}/></div>
+            <div className="tax-search-field"><label htmlFor="sampark-search-to">To date</label><input id="sampark-search-to" type="date" value={draftTo} onChange={e=>setDraftTo(e.target.value)}/></div>
+            <div className="tax-search-field"><label htmlFor="sampark-search-source">Source</label><input id="sampark-search-source" placeholder="e.g. Reuters" maxLength={200} value={draftSource} onChange={e=>setDraftSource(e.target.value)}/></div>
+            {dateError&&<p className="tax-search-error" role="alert">{dateError}</p>}
+            <button type="submit" className="btn-primary tax-search-apply">Apply filters</button>
+          </form>
+          <section className="tax-search-info">
+            <h2><Icon name="archive" size={16}/> What is searched?</h2>
+            <p>Retained briefing stories from the last 30 days. This does not search the current tab, live providers, drafts, private contributions or the public web.</p>
+            <button className="tax-search-link" type="button" onClick={()=>navigate('/research')}>Explore technical research <Icon name="chevR" size={13}/></button>
+          </section>
+          <section className="tax-search-info sampark-search-privacy-panel" role="note">
+            <h2><Icon name="shield" size={16}/> Search privacy</h2>
+            <p>{!prefsLoaded?'Loading search preferences…':rememberHistory===true?'Searches help tune your For You briefing.':rememberHistory===false?'Search history is off. This search will not affect For You.':'Search history preference unavailable.'}</p>
+            <button className="tax-search-link" type="button" onClick={handleManageSettings}>Manage Settings <Icon name="chevR" size={13}/></button>
+          </section>
         </div>
-        <div className="sampark-search-field">
-          <label htmlFor="sampark-search-from">From date</label>
-          <input id="sampark-search-from" type="date" value={draftFrom} onChange={(e) => setDraftFrom(e.target.value)} />
+      </aside>
+      <div className="tax-search-results" role="region" aria-label="Archived news results">
+        <div className="tax-search-result-head">
+          <div className="tax-search-result-caption" aria-live="polite">
+            <h2>{cleanQuery?'Results for “'+cleanQuery+'”':'Explore the news archive'}</h2>
+            <p>{searching?'Updating results…':currentError?'Search unavailable':!cleanQuery?'Enter a keyword to begin.':resultCount.toLocaleString()+' '+(resultCount===1?'story':'stories')+' found'}</p>
+          </div>
+          <label className="tax-search-sort"><span>Sort by</span><select id="sampark-search-sort" value={appliedSort} onChange={e=>setSort(e.target.value)} disabled={!cleanQuery}><option value="relevance">Relevance</option><option value="newest">Newest</option></select></label>
         </div>
-        <div className="sampark-search-field">
-          <label htmlFor="sampark-search-to">To date</label>
-          <input id="sampark-search-to" type="date" value={draftTo} onChange={(e) => setDraftTo(e.target.value)} />
-        </div>
-        <div className="sampark-search-field">
-          <label htmlFor="sampark-search-source">Source</label>
-          <input id="sampark-search-source" value={draftSource} onChange={(e) => setDraftSource(e.target.value)} placeholder="Source" aria-label="Source" />
-        </div>
-        <div className="sampark-search-field">
-          <label htmlFor="sampark-search-sort">Sort</label>
-          <select id="sampark-search-sort" value={draftSort} onChange={(e) => setDraftSort(e.target.value)}>
-            <option value="relevance">relevance</option>
-            <option value="newest">newest</option>
-          </select>
-        </div>
-        <button className="btn-primary" type="submit">Search</button>
-        <button className="btn-secondary" type="button" onClick={handleClear}>Clear</button>
-        {dateError && <p role="alert" style={{ color: '#b91c1c', fontSize: 12 }}>{dateError}</p>}
-      </form>
-
-    {state.error && <div className="search-state is-error" role="alert"><span>{state.error}</span><button onClick={retrySearch} type="button">Try again</button></div>}
-    {state.loading && <div className="search-state" role="status"><span className="search-spinner" />{visibleItems.length ? 'Updating results…' : 'Searching every retained briefing…'}</div>}
-    {!state.loading && !state.error && !visibleItems.length && !qParam.trim() && !fromParam.trim() && !toParam.trim() && !sourceParam.trim() && <div className="search-state"><Icon name="search" size={22} /><span>Enter a search query above, then choose Search. Filters refine a query.</span></div>}
-    {!state.loading && !state.error && !visibleItems.length && !qParam.trim() && (fromParam.trim() || toParam.trim() || sourceParam.trim()) && <div className="search-state"><Icon name="search" size={22} /><span>Archive search needs a query — add one above. Date, source, and sort refine results but cannot run alone.</span></div>}
-    {!state.loading && !state.error && !visibleItems.length && qParam.trim() && <div className="search-state"><Icon name="search" size={22} /><span>No matching stories. Try another company, technology, or keyword.</span></div>}
-
-    <div className="search-date-groups">
-      {Object.entries(groups).map(([date, items]) => <section className="search-date-group" key={date}>
-        <header><h2>{date}</h2><span>{items.length} {items.length === 1 ? 'story' : 'stories'}</span></header>
-        <div className="search-result-list">
-          {items.map((item) => {
-            const href = sourceLink(item);
-            const title = item.title || 'Untitled news item';
-            const content = <><span className="search-result-source">{item.source || item.src || 'TechAXis'}<i aria-hidden="true" />{item.category || 'News'}</span><strong>{title}</strong>{item.summary && <p>{item.summary}</p>}</>;
-            // Dossier opens on click, external link inside dossier tracks source_open via same engagement mechanism
-            return <button key={articleKey(item)} className="search-result-row" type="button" onClick={()=> setOpenArticle(item)} style={{ textAlign:'left', width:'100%', background:'transparent', border:0, cursor:'pointer' }}>{content}{href && <Icon name="external" size={16} />}</button>;
-          })}
-        </div>
-      </section>)}
+        {!!activeFilters&&<div className="tax-search-applied">
+          {(fromParam||toParam)&&<span><Icon name="calendar" size={13}/>{fromParam||'Any date'} – {toParam||'Present'}</span>}
+          {sourceParam&&<span><Icon name="filter" size={13}/>{sourceParam}</span>}
+          <button type="button" className="tax-search-link" onClick={clearFilters}>Clear filters</button>
+        </div>}
+        {ready && state.total > 100 && <p className="tax-search-limit">Showing 100 of {state.total.toLocaleString()} matches in this search. Refine filters to explore more.</p>}
+        {dateError && !filterOpen && <p className="tax-search-mobile-error tax-search-error" role="alert">{dateError}</p>}
+        {currentError?<div className="tax-search-state is-error" role="alert"><span className="tax-search-state-icon"><Icon name="warning" size={26}/></span><h3>Search could not be completed</h3><p>{currentError}</p>{validateDates(fromParam.trim(), toParam.trim())?<button type="button" className="btn-secondary" onClick={clearFilters}>Clear filters</button>:<button type="button" className="btn-secondary" onClick={retrySearch}>Try again</button>}</div>:
+          searching?<div className="tax-search-skeleton" role="status" aria-label="Searching every retained briefing">{Array.from({length:4},(_,i)=><div key={i}><span/><span/><span/></div>)}<p>Searching every retained briefing…</p></div>:
+          !cleanQuery?<div className="tax-search-state"><span className="tax-search-state-icon"><Icon name="search" size={30}/></span><h3>Find the intelligence you need</h3><p>{activeFilters?'Archive search needs a query — enter one above.':'Enter a search query above to discover relevant archived stories.'}</p><div className="tax-search-examples"><small>Try a search</small>{['AI models','Semiconductors','Display technology','Robotics'].map(topic=><button key={topic} type="button" onClick={()=>{setDraftQ(topic);setDateError('');const next=new URLSearchParams(location.search);next.set('q',topic);navigate('/search?'+next.toString(),{state:location.state});}}>{topic}<Icon name="chevR" size={12}/></button>)}</div></div>:
+          !visibleItems.length?<div className="tax-search-state"><span className="tax-search-state-icon"><Icon name="search" size={28}/></span><h3>No matching stories</h3><p>Try another company, technology or keyword, or broaden your date and source filters.</p>{!!activeFilters&&<button type="button" className="btn-secondary" onClick={clearFilters}>Clear filters</button>}<button type="button" className="tax-search-link" onClick={handleClear}>Start a new search</button></div>:
+          <div className="tax-search-groups">
+            {groups.map(group=><section className="tax-search-group" key={group.key}>
+              {group.label&&<header className="tax-search-date"><h3>{group.label}</h3><span>{group.items.length} {group.items.length===1?'story':'stories'}</span></header>}
+              <div className="tax-search-list">
+                {group.items.map((item,index)=>{
+                  const title = item.title || 'Untitled news item';
+                  const source = item.source || item.src || 'TechAXis';
+                  const date = searchDateLabel(item.date || item.archive_date);
+                  const href = sourceLink(item);
+                  return <article className="tax-search-card" key={articleKey(item)||group.key+index}>
+                    <button type="button" className="tax-search-card-button" onClick={()=>setOpenArticle(item)} aria-label={'Open article: '+title}>
+                      <span className="tax-search-card-icon"><Icon name="file" size={23}/></span>
+                      <span className="tax-search-card-body">
+                        <span className="tax-search-card-meta"><span className="tax-search-publisher">{source}</span><span className="tax-search-dot" aria-hidden="true"/><span>{item.category||'News'}</span>{date&&<><span className="tax-search-dot" aria-hidden="true"/><span>{date}</span></>}</span>
+                        <strong>{renderMatch(title)}</strong>
+                        {item.summary&&<span className="tax-search-card-summary">{renderMatch(item.summary)}</span>}
+                        <span className="tax-search-card-footer"><span>Read intelligence brief</span>{href&&<span className="tax-search-original"><Icon name="external" size={12}/> Source available</span>}</span>
+                      </span>
+                      <Icon name="chevR" size={19} className="tax-search-chevron"/>
+                    </button>
+                  </article>;
+                })}
+              </div>
+            </section>)}
+            <div className="tax-search-bottom"><span>Showing {Math.min(visibleLimit,visibleItems.length)} of {visibleItems.length} loaded stories</span>
+              {visibleLimit<visibleItems.length&&<button className="btn-secondary" type="button" onClick={()=>setVisibleLimit(v=>v+20)}>Show more results <Icon name="chevD" size={15}/></button>}
+            </div>
+          </div>}
+      </div>
     </div>
     {openArticle && <ArticleModal
       item={dossierDetail || openArticle}
