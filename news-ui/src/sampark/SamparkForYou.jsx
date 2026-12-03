@@ -65,7 +65,7 @@ function summaryOf(item) {
 }
 
 function sourceOf(item) {
-  return item?.src || item?.source || 'TechScout';
+  return item?.src || item?.source || 'TechAXis';
 }
 
 function timeOf(item) {

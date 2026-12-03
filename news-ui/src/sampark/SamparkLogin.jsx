@@ -19,7 +19,7 @@ export default function SamparkLogin() {
     setSuccess('');
     try {
       await login(role, key);
-      setSuccess('Access granted. Opening TechScout…');
+      setSuccess('Access granted. Opening TechAXis…');
       setTimeout(() => navigate('/for-you', { replace: true }), 600);
     } catch (err) {
       setError(err?.message || 'Those credentials were not accepted.');
@@ -34,13 +34,13 @@ export default function SamparkLogin() {
     <div className="sampark-login-page">
       <div className="sampark-login-card">
         <div className="sampark-login-brand">
-          <span className="sampark-login-logo"><span className="logo-samsung">Samsung</span><span className="logo-techscout">TechScout</span></span>
+          <span className="sampark-login-logo" data-no-translate><span className="logo-samsung">Samsung</span><span className="logo-techscout techaxis-wordmark" data-no-translate>Tech<span className="techaxis-ax">AX</span>is</span></span>
           <p className="sampark-login-tagline">Technology intelligence for Samsung — standalone development surface</p>
         </div>
 
         <div className="sampark-login-intro">
-          <h1>Access TechScout</h1>
-          <p>Sign in with your TechScout role key. Your browser’s private viewer profile (preferences, follows, personalization) remains separate from this privileged session.</p>
+          <h1>Access TechAXis</h1>
+          <p>Sign in with your TechAXis role key. Your browser’s private viewer profile (preferences, follows, personalization) remains separate from this privileged session.</p>
           <p className="sampark-login-sso-note"><Icon name="shield" size={14} /> Samsung Sampark SSO will be used in the integrated deployment — no second login will be needed.</p>
         </div>
 

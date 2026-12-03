@@ -53,7 +53,7 @@ test('Research internal links stay inside Sampark', ()=>{
 test('Global search scope and performance', ()=>{
   const search = read('../src/sampark/SamparkSearchResults.jsx');
   assert.match(search, /Search all archived news/);
-  assert.match(search, /retained TechScout news archive/);
+  assert.match(search, /retained TechAXis news archive/);
   assert.match(search, /Showing 100 of/);
   assert.match(search, /limit.*100/);
   assert.doesNotMatch(search, /limit.*500.*offset.*while.*offset < total/s);

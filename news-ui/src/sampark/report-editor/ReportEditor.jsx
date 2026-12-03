@@ -340,7 +340,7 @@ export default function ReportEditor({items, onClose}) {
           <div className="sr-studio-brand">
             <span className="sr-studio-brand-mark"><FileText size={22}/></span>
             <div className="sr-studio-brand-copy">
-              <span>TECHSCOUT / INTELLIGENCE</span>
+              <span>TechAXis / INTELLIGENCE</span>
               <strong>Report Studio</strong>
             </div>
             <span className="sr-studio-version">EDITOR</span>

@@ -204,7 +204,7 @@ test('Sampark header, auth and settings remain standalone and SSO-ready without 
   assert.doesNotMatch(app, />Create<\/NavLink>/);
   const login = read('../src/sampark/SamparkLogin.jsx');
   assert.match(login, /useSamparkAuth|login\(role/);
-  assert.match(login, /Access TechScout|Samsung Sampark SSO will be used/);
+  assert.match(login, /Access TechAXis|Samsung Sampark SSO will be used/);
   assert.doesNotMatch(login, /localStorage.*key|localStorage.*token/i);
   assert.doesNotMatch(login, /\?user=|X-User-ID/);
   const auth = read('../src/sampark/auth/SamparkAuthContext.jsx');
@@ -409,4 +409,19 @@ test('Sampark routing stays inside /sampark and four primary tabs remain', () =>
   assert.match(app, /navigate\(['"]\/create['"]/);
   assert.doesNotMatch(app, />Create<\/NavLink>/);
   assert.doesNotMatch(app, /SamparkForYouView|SamparkBriefingView|SamsungNewsScreen/);
+});
+
+
+test('Sampark uses the TechAXis display brand with a distinct AX wordmark', () => {
+  const header = read('../src/sampark/SamparkApp.jsx');
+  const login = read('../src/sampark/SamparkLogin.jsx');
+  const html = read('../sampark/index.html');
+  const css = read('../src/sampark/sampark.css');
+  for (const source of [header, login]) {
+    assert.ok(source.includes('Tech<span className="techaxis-ax">AX</span>is'));
+    assert.doesNotMatch(source, />TechScout</);
+  }
+  assert.match(html, /<title>Samsung TechAXis · Sampark<\/title>/);
+  assert.match(css, /\.techaxis-wordmark \.techaxis-ax\s*\{/);
+  assert.match(header, /aria-label="Samsung TechAXis home"/);
 });

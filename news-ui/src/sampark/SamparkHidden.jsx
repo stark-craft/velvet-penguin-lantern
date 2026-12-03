@@ -44,17 +44,17 @@ export default function SamparkHidden() {
   };
 
   if (state.status === 'loading') {
-    return <SamparkWorkspaceShell title="Hidden News" description="Articles you've hidden from your personal TechScout experience. Private to this browser." loading />;
+    return <SamparkWorkspaceShell title="Hidden News" description="Articles you've hidden from your personal TechAXis experience. Private to this browser." loading />;
   }
   if (state.status === 'error') {
-    return <SamparkWorkspaceShell title="Hidden News" description="Articles you've hidden from your personal TechScout experience." error={state.error} onRetry={load} />;
+    return <SamparkWorkspaceShell title="Hidden News" description="Articles you've hidden from your personal TechAXis experience." error={state.error} onRetry={load} />;
   }
   if (!items.length) {
-    return <SamparkWorkspaceShell title="Hidden News" description="Articles you've hidden from your personal TechScout experience. Private to this browser." empty={{ icon: 'eye', title: 'No hidden stories', description: 'Use Hide on a For You card to remove it only from your personal feed. The shared briefing is unchanged.' }} />;
+    return <SamparkWorkspaceShell title="Hidden News" description="Articles you've hidden from your personal TechAXis experience. Private to this browser." empty={{ icon: 'eye', title: 'No hidden stories', description: 'Use Hide on a For You card to remove it only from your personal feed. The shared briefing is unchanged.' }} />;
   }
 
   return (
-    <SamparkWorkspaceShell title="Hidden News" description="Articles you've hidden from your personal TechScout experience. Private to this browser.">
+    <SamparkWorkspaceShell title="Hidden News" description="Articles you've hidden from your personal TechAXis experience. Private to this browser.">
       <div className="sampark-hidden-list">
         {items.map((item) => (
           <article className="sampark-hidden-card" key={articleKey(item)}>

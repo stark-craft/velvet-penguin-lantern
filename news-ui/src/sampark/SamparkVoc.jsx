@@ -61,7 +61,7 @@ function SubmitForm({onMine}) {
     finally{pending.current=false;setBusy(false);}
   };
   if(receipt)return <Panel title="Feedback submitted">
-    <div className="voc2-success" role="status" data-testid="voc-receipt-parent"><Icon name="check2" size={38}/><h3>Thank you for helping improve TechScout.</h3>
+    <div className="voc2-success" role="status" data-testid="voc-receipt-parent"><Icon name="check2" size={38}/><h3>Thank you for helping improve TechAXis.</h3>
       <p>{receipt.subject}</p><span className="voc2-muted">Receipt ID</span><code>{receipt.id}</code><Status value={receipt.status}/>
       <div className="voc2-actions"><button type="button" className="btn-primary" onClick={()=>onMine(receipt.id)}>Track feedback</button>
       <button type="button" className="btn-secondary" onClick={()=>setReceipt(null)}>Submit another</button></div>
@@ -231,7 +231,7 @@ export default function SamparkVoc({capabilities=[]}) {
   const restricted=requested==='review'&&!allowed;
   const view=requested==='review'&&allowed?'review':requested==='mine'?'mine':'submit';
   const choose=(next,id='')=>setParams(next==='submit'?{}:{view:next,...(id?{ticket:id}:{})});
-  return <SamparkWorkspaceShell title="Feedback" description="Voice of Customer · Help shape a better TechScout experience.">
+  return <SamparkWorkspaceShell title="Feedback" description="Voice of Customer · Help shape a better TechAXis experience.">
     <div className="voc2">
       <aside className="voc2-sidebar">
         <div className="voc2-nav">
@@ -239,7 +239,7 @@ export default function SamparkVoc({capabilities=[]}) {
           {[{key:'submit',icon:'plus',name:'Share feedback'},{key:'mine',icon:'clock',name:'My feedback'},...(allowed?[{key:'review',icon:'inbox',name:'Review inbox'}]:[])].map(tab=>
             <button key={tab.key} className={view===tab.key?'active':''} aria-current={view===tab.key?'page':undefined} type="button" onClick={()=>choose(tab.key)}><Icon name={tab.icon} size={17}/>{tab.name}</button>)}
         </div>
-        <div className="voc2-side-card"><h3>TechScout team</h3>{TEAM_DIRECTORY.map(member=><div className="voc2-member" key={member.id}><span>{member.initials}</span><div><strong>{member.name}</strong><small>{member.role}</small></div></div>)}
+        <div className="voc2-side-card"><h3>TechAXis team</h3>{TEAM_DIRECTORY.map(member=><div className="voc2-member" key={member.id}><span>{member.initials}</span><div><strong>{member.name}</strong><small>{member.role}</small></div></div>)}
           <p>Your feedback helps prioritize product improvements.</p></div>
       </aside>
       <div className="voc2-content">

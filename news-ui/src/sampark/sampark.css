@@ -32,6 +32,12 @@ a { color: inherit; text-decoration: none; }
 .logo-samsung, .logo-techscout { font-size: 16px; }
 .logo-samsung { color: var(--primary); font-weight: 700; }
 .logo-techscout { color: var(--text); font-weight: 350; }
+.techaxis-wordmark { display: inline-block; white-space: nowrap; font-weight: 500; letter-spacing: -.025em; }
+.techaxis-wordmark .techaxis-ax { position: relative; display: inline-block; color: #1428a0; font-weight: 800; letter-spacing: -.045em; }
+.techaxis-wordmark .techaxis-ax::after { content: ''; position: absolute; left: 2px; right: 1px; bottom: 1px; height: 1.5px; border-radius: 2px; background: currentColor; transform: skewX(-32deg); opacity: .8; }
+html[data-theme="dark"] .techaxis-wordmark .techaxis-ax { color: #9baeff; }
+.sampark-login-logo .techaxis-wordmark { font-weight: 500; }
+@media (forced-colors: active) { .techaxis-wordmark .techaxis-ax { color: LinkText; } }
 .techscout-greeting { min-width: 0; padding-left: 16px; border-left: 2px solid var(--line); }
 .techscout-greeting p { margin: 0; overflow: hidden; color: var(--muted); font-size: 16px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .techscout-actions { flex: none; gap: 12px; }
@@ -456,7 +462,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .sampark-login-brand { display: grid; gap: 6px; text-align: center; }
 .sampark-login-logo { font-size: 20px; font-weight: 700; }
 .sampark-login-logo .logo-samsung { color: var(--primary); }
-.sampark-login-logo .logo-techscout { color: var(--text); font-weight: 350; margin-left: 6px; }
+.sampark-login-logo .logo-techscout { color: var(--text); font-weight: 500; margin-left: 6px; }
 .sampark-login-tagline { margin: 0; color: var(--muted); font-size: 13px; }
 .sampark-login-intro h1 { margin: 0 0 6px; font-size: 20px; }
 .sampark-login-intro p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
@@ -784,11 +790,11 @@ html[data-theme="dark"] .sampark-field-error { color: #fca5a5; }
 .sampark-samsung-empty-channel { display: flex; align-items: center; gap: 10px; padding: 14px 16px; }
 
 /* ========== FOR YOU GOLDEN-MASTER VISUAL PARITY (Sep 2026 reference) ========== */
-/* Sampark supplies the portal chrome; TechScout starts at its white utility header. */
+/* Sampark supplies the portal chrome; TechAXis starts at its white utility header. */
 /* Light values reproduce the supplied reference as exactly as dynamic data permits; */
 /* html[data-theme="dark"] overrides keep the same geometry with dark tokens. */
 
-/* ---- White TechScout utility header ---- */
+/* ---- White TechAXis utility header ---- */
 .techscout-header { background: var(--surface); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); flex-wrap: wrap; gap: 12px; min-height: 0; }
 .techscout-brand-row { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .techscout-logo { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 40px; }

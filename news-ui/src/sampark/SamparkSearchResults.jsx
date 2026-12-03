@@ -210,7 +210,7 @@ export default function SamparkSearchResults({ query: initialQuery }) {
       <div>
         <span>Search the news archive</span>
         <h1>Results for “{normalizeQuery(qParam) || 'archived news'}”</h1>
-        <p>This is the retained TechScout news archive — scheduler-extracted briefing stories kept for 30 days. It does not search the current tab, live Venture Lens providers, drafts, private contributions, or the public web. For technical artifacts use Research Discovery; for retained briefing evidence use Archive Search.</p>
+        <p>This is the retained TechAXis news archive — scheduler-extracted briefing stories kept for 30 days. It does not search the current tab, live Venture Lens providers, drafts, private contributions, or the public web. For technical artifacts use Research Discovery; for retained briefing evidence use Archive Search.</p>
         {state.total > 100 && !state.loading && <p>Showing 100 of {state.total} matches — narrow filters to see more.</p>}
       </div>
       <strong>{state.loading ? 'Searching…' : `${state.total} stories`}</strong>
@@ -266,7 +266,7 @@ export default function SamparkSearchResults({ query: initialQuery }) {
           {items.map((item) => {
             const href = sourceLink(item);
             const title = item.title || 'Untitled news item';
-            const content = <><span className="search-result-source">{item.source || item.src || 'TechScout'}<i aria-hidden="true" />{item.category || 'News'}</span><strong>{title}</strong>{item.summary && <p>{item.summary}</p>}</>;
+            const content = <><span className="search-result-source">{item.source || item.src || 'TechAXis'}<i aria-hidden="true" />{item.category || 'News'}</span><strong>{title}</strong>{item.summary && <p>{item.summary}</p>}</>;
             // Dossier opens on click, external link inside dossier tracks source_open via same engagement mechanism
             return <button key={articleKey(item)} className="search-result-row" type="button" onClick={()=> setOpenArticle(item)} style={{ textAlign:'left', width:'100%', background:'transparent', border:0, cursor:'pointer' }}>{content}{href && <Icon name="external" size={16} />}</button>;
           })}
