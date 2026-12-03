@@ -399,14 +399,25 @@ test('Samsung focus explains unresolvable items after loading', ()=>{
 });
 
 
-test('Search uses the current article details layout and Samsung impact heading', () => {
+test('Search and All News share one article reader with real viewer actions', () => {
   const search = read('../src/sampark/SamparkSearchResults.jsx');
+  const all = read('../src/sampark/all-news/AllNewsPage.jsx');
+  const shared = read('../src/sampark/shared/NewsArticleModal.jsx');
   const modal = read('../src/news-scrapper/components/modals/ArticleModal.jsx');
-  assert.match(search, /<ArticleModal\s+item=\{dossierDetail \|\| openArticle\}\s+variant="all-briefings"/);
+  for (const page of [search, all]) {
+    assert.match(page, /<NewsArticleModal/);
+    assert.doesNotMatch(page, /<ArticleModal\b/);
+  }
+  assert.match(shared, /<ArticleModal[\s\S]*variant="all-briefings"/);
+  assert.match(shared, /useArticleEngagement/);
+  assert.match(search, /normalizeArticle\(res.article\)/);
   assert.match(search, /getArchiveArticle/);
-  assert.match(search, /onSourceOpen=\{\(\) => dossierEngagement\.onSourceOpen\(\)\}/);
-  assert.match(modal, /isStreamlined = isForYou \|\| isAllBriefings \|\| isDocument/);
+  assert.match(search, /useDossierReactions\(openArticle\)/);
+  assert.match(search, /getViewerSaved/);
+  assert.match(search, /saveArticleForLater/);
+  assert.match(search, /removeSavedArticle/);
+  assert.match(search, /hideArticleForViewer/);
+  assert.match(search, /surface="search_results"/);
   assert.match(modal, /isStreamlined && !isDocument \? 'Why this matters to Samsung'/);
   assert.match(modal, /\{!hideWhyThisMatters && \(/);
-  assert.match(modal, /\{hasArticleActions && <ForYouActions/);
 });

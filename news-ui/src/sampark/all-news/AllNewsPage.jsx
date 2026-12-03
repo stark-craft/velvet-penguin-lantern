@@ -14,10 +14,9 @@ import {
   setViewerReaction,
   trackEvent,
 } from '../../news-scrapper/api.js';
-import ArticleModal from '../../news-scrapper/components/modals/ArticleModal.jsx';
+import NewsArticleModal from '../shared/NewsArticleModal.jsx';
 import DraftExportModal from '../../news-scrapper/components/modals/DraftExportModal.jsx';
 import NameModal from '../../news-scrapper/components/modals/NameModal.jsx';
-import { useArticleEngagement } from '../shared/useArticleEngagement.js';
 import { computeOptimisticVote, getCurrentVote } from '../shared/reactionHelper.js';
 import { REACTION_UPDATED, matchesReactionUpdate, reactionReadTicket, reactionReadIsCurrent, withReactionSnapshot } from '../../news-scrapper/utils/reactionSync.js';
 import useAutoDismiss from '../shared/useAutoDismiss.js';
@@ -38,28 +37,6 @@ import DayWiseNews from './DayWiseNews.jsx';
 import CreateJiraAction from '../shared/CreateJiraAction.jsx';
 import './all-news.css';
 const ReportEditor = React.lazy(() => import('../report-editor/ReportEditor.jsx'));
-
-function AllNewsDossier({ item, onClose, saved, onSave, onHide, onReact, savedHydrated, reactionsHydrated }){
-  const engagement = useArticleEngagement(item || {}, { surface: 'shared_briefing' });
-  const handleClose = () => { engagement.onDossierClose(); onClose(); };
-  const articleId = item ? articleKey(item) : '';
-  useEffect(()=>{ if(item && articleId) engagement.onDossierOpen(item); }, [articleId]);
-  // Hook owns unmount cleanup; do not depend on engagement object
-  if(!item) return null;
-  const handleHideClick = () => { engagement.onDossierClose(); onHide(item); };
-  return (
-    <ArticleModal
-      item={item}
-      variant="all-briefings"
-      onClose={handleClose}
-      isSaved={saved}
-      onSave={savedHydrated ? onSave : undefined}
-      onHide={handleHideClick}
-      onVote={reactionsHydrated ? onReact : undefined}
-      onSourceOpen={() => engagement.onSourceOpen()}
-    />
-  );
-}
 
 export default function AllNewsPage({ capabilities=[], active=true }){
   const { articles, loading, error, retry } = useBriefingFeed();
@@ -538,7 +515,7 @@ export default function AllNewsPage({ capabilities=[], active=true }){
 
       <DayWiseNews grouped={grouped} onOpen={setOpenArticle} onLike={(it)=> handleVote(it,'like')} onDislike={(it)=> handleVote(it,'dislike')} onFollow={handleSave} onHide={handleHide} onSourceOpen={handleCardSourceOpen} votes={votes} savedKeys={savedKeys} busyMap={busy} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} reviewAllowed={reviewAllowed} workflowReady={workflowStatus==='ready'} checkedMap={checked} selectedIds={selectedIds} approvedIds={approvedIds} onCheck={handleReviewCheck} onSubmitForReview={requestReviewSubmission} />
 
-      <AllNewsDossier item={active ? withReactionSnapshot(openArticle, openArticle && votes[articleKey(openArticle)]) : null} onClose={()=>setOpenArticle(null)} saved={openArticle ? savedKeys.has(articleKey(openArticle)) : false} onSave={handleSave} onHide={async it=>{ setOpenArticle(null); await handleHide(it); }} onReact={handleVote} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} />
+      <NewsArticleModal surface="shared_briefing" item={active ? withReactionSnapshot(openArticle, openArticle && votes[articleKey(openArticle)]) : null} onClose={()=>setOpenArticle(null)} saved={openArticle ? savedKeys.has(articleKey(openArticle)) : false} onSave={handleSave} onHide={async (it,closeEngagement)=>{ closeEngagement(); setOpenArticle(null); await handleHide(it); }} onReact={handleVote} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} />
       {active && reviewAllowed && <NameModal article={pendingSelect} open={Boolean(pendingSelect)} onClose={()=>setPendingSelect(null)} onConfirm={confirmReviewSubmission} />}
       {active && reviewAllowed && <NameModal article={batchSelect} confirmLabel="Send to Review Queue" description="Enter your name." open={Boolean(batchSelect)} onClose={()=>setBatchSelect(null)} onConfirm={confirmBatchSubmission} title={`Send ${selectedBatch.length} articles to Review Queue`} />}
       {active && reportItems && <React.Suspense fallback={<div role="status">Opening report editor…</div>}><ReportEditor items={reportItems} onClose={()=>setReportItems(null)} /></React.Suspense>}

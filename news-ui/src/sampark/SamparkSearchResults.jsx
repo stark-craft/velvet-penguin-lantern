@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getArchiveArticle, getViewerPreferences, searchExtractedIntelligence } from '../news-scrapper/api.js';
+import { getArchiveArticle, getViewerPreferences, searchExtractedIntelligence, getViewerSaved, saveArticleForLater, removeSavedArticle, hideArticleForViewer } from '../news-scrapper/api.js';
 import { createSearchRunner } from './searchRunner.js';
 import { articleKey, groupedByDate } from '../news-scrapper/utils/intelligence.js';
-import { normalizeList } from '../news-scrapper/utils/normalize.js';
+import { normalizeArticle, normalizeList } from '../news-scrapper/utils/normalize.js';
 import Icon from '../news-scrapper/components/Icon.jsx';
-import ArticleModal from '../news-scrapper/components/modals/ArticleModal.jsx';
-import { useArticleEngagement } from './shared/useArticleEngagement.js';
+import NewsArticleModal from './shared/NewsArticleModal.jsx';
+import useDossierReactions from './shared/useDossierReactions.js';
+import { withReactionSnapshot } from '../news-scrapper/utils/reactionSync.js';
 import { sanitizeExternalUrl } from './shared/safeLink.js';
 import { shouldStartSearch } from './shared/searchHelper.js';
 import { searchPresentationGroups, searchDateLabel, searchHighlightParts, searchDisplayKey } from './shared/searchPresentation.js';
@@ -148,8 +149,9 @@ export default function SamparkSearchResults({ query: initialQuery }) {
   const currentError = state.displayKey === displayKey ? state.error : '';
   const ready = Boolean(cleanQuery) && state.displayKey === displayKey && !state.loading && !currentError;
   const searching = Boolean(cleanQuery) && !currentError && !ready;
+  const [hiddenKeys,setHiddenKeys] = useState(() => new Set());
   const visibleItems = useMemo(()=>{
-    let list = ready ? state.items : [];
+    let list = ready ? state.items.filter(item=>!hiddenKeys.has(articleKey(item))) : [];
     // Date filtering over rendered result space without bypassing backend contract (backend already filtered, this ensures display consistency)
     const from = fromParam.trim();
     const to = toParam.trim();
@@ -163,31 +165,88 @@ export default function SamparkSearchResults({ query: initialQuery }) {
       });
     }
     return list;
-  }, [state.items, ready, fromParam, toParam]);
+  }, [state.items, ready, fromParam, toParam, hiddenKeys]);
   const groups = searchPresentationGroups(visibleItems.slice(0, visibleLimit), appliedSort, groupedByDate);
   const activeFilters = Number(Boolean(fromParam || toParam)) + Number(Boolean(sourceParam));
   const resultCount = ready ? state.total : 0;
-  const [openArticle, setOpenArticle] = useState(null);
-  const [dossierDetail, setDossierDetail] = useState(null);
-  const dossierEngagement = useArticleEngagement(dossierDetail || openArticle || {}, { surface: 'search_results' });
-  const handleCloseDossier = () => { dossierEngagement.onDossierClose(); setOpenArticle(null); setDossierDetail(null); };
-  const openArticleId = openArticle ? articleKey(openArticle) : '';
-  useEffect(()=>{ if(openArticle && openArticleId) dossierEngagement.onDossierOpen(openArticle); }, [openArticleId]);
-  // On-demand full record: the list payload stays compact; the dossier loads
-  // the complete retained article (hidden-filtered, viewer-scoped).
+  const [openArticle,setOpenArticle]=useState(null);
+  const openedResultKey=useRef('');
+  const openedReader=useRef(null);
+  const [detailRequest,setDetailRequest]=useState(null);
+  const [detailError,setDetailError]=useState('');
+  const [savedKeys,setSavedKeys]=useState(()=>new Set());
+  const [savedReady,setSavedReady]=useState(false);
+  const [actionNotice,setActionNotice]=useState('');
+  const [actionBusy,setActionBusy]=useState(false);
+  const actionLock=useRef(false);
+  const detailGeneration=useRef(0);
+  const feedback=useDossierReactions(openArticle);
+  // Only a complete, normalized archive record enters the common reader.
+  // Never substitute the compact search projection when lookup fails.
   useEffect(()=>{
-    if (!openArticle) return undefined;
-    let cancelled = false;
-    const controller = new AbortController();
-    setDossierDetail(null);
-    getArchiveArticle({ link: openArticle.link, url: openArticle.url, title: openArticle.title }, controller.signal)
-      .then((res)=>{
-        if (cancelled || controller.signal.aborted) return;
-        setDossierDetail(res?.article || null);
+    if(!detailRequest)return undefined;
+    const token=++detailGeneration.current;
+    const controller=new AbortController();
+    const item=detailRequest.item;
+    getArchiveArticle({link:item.canonical_link||item.link,url:item.url,title:item.title},controller.signal)
+      .then(res=>{
+        if(controller.signal.aborted||token!==detailGeneration.current)return;
+        if(!res?.article || typeof res.article!=='object')throw new Error('Full article details unavailable.');
+        const normalized=normalizeArticle(res.article);
+        if(!normalized)throw new Error('Full article details unavailable.');
+        openedResultKey.current=articleKey(item);
+        openedReader.current=normalized;
+        setOpenArticle(normalized);setDetailRequest(null);setDetailError('');
       })
-      .catch(()=>{});
-    return ()=>{ cancelled = true; controller.abort(); };
-  }, [openArticleId]);
+      .catch(e=>{
+        if(controller.signal.aborted||token!==detailGeneration.current)return;
+        setDetailError(e?.message||'Could not open article details.');
+      });
+    return()=>{controller.abort();};
+  },[detailRequest]);
+  useEffect(()=>{
+    openedReader.current=null;openedResultKey.current='';
+    setOpenArticle(null);setDetailRequest(null);setDetailError('');setActionNotice('');
+  },[displayKey]);
+  useEffect(()=>{
+    if(!openArticle)return undefined;
+    let cancelled=false;
+    setSavedReady(false);setActionNotice('');
+    getViewerSaved().then(res=>{
+      if(cancelled)return;
+      setSavedKeys(new Set(normalizeList(res?.items||[]).map(articleKey)));setSavedReady(true);
+    }).catch(()=>{if(!cancelled)setActionNotice('Follow status unavailable. Close and reopen the article to retry.');});
+    return()=>{cancelled=true;};
+  },[openArticle]);
+  const requestArticle=item=>{
+    if(actionLock.current)return;
+    setSavedReady(false);setDetailError('');setActionNotice('');setDetailRequest({item});
+  };
+  const closeArticle=()=>{
+    openedReader.current=null;openedResultKey.current='';
+    setSavedReady(false);setOpenArticle(null);setActionNotice('');
+  };
+  const saveArticle=async item=>{
+    if(!savedReady||actionLock.current)return;
+    const key=articleKey(item), wasSaved=savedKeys.has(key), reader=openedReader.current;
+    actionLock.current=true;setActionBusy(true);setActionNotice('');
+    try{
+      await (wasSaved?removeSavedArticle(item):saveArticleForLater(item));
+      setSavedKeys(prev=>{const next=new Set(prev);if(wasSaved)next.delete(key);else next.add(key);return next;});
+    }catch(e){if(openedReader.current===reader)setActionNotice(e?.message||'Could not update followed articles.');}
+    finally{actionLock.current=false;setActionBusy(false);}
+  };
+  const hideArticle=async (item,closeEngagement)=>{
+    if(actionLock.current)return;
+    const reader=openedReader.current,resultKey=openedResultKey.current;
+    actionLock.current=true;setActionBusy(true);setActionNotice('');
+    try{
+      await hideArticleForViewer(item);
+      setHiddenKeys(prev=>new Set([...prev,articleKey(item),resultKey].filter(Boolean)));
+      if(openedReader.current===reader){closeEngagement();closeArticle();}
+    }catch(e){if(openedReader.current===reader)setActionNotice(e?.message||'Could not hide this article.');}
+    finally{actionLock.current=false;setActionBusy(false);}
+  };
 
   const handleSubmit = (e) => {
     e?.preventDefault();
@@ -304,6 +363,10 @@ export default function SamparkSearchResults({ query: initialQuery }) {
           {sourceParam&&<span><Icon name="filter" size={13}/>{sourceParam}</span>}
           <button type="button" className="tax-search-link" onClick={clearFilters}>Clear filters</button>
         </div>}
+        {detailRequest&&<div className="tax-search-limit" role={detailError?'alert':'status'}>
+          {detailError?<>Article details unavailable: {detailError} <button className="tax-search-link" type="button" onClick={()=>requestArticle(detailRequest.item)}>Retry</button></>:<>Loading full article details…</>}
+          {' '}<button className="tax-search-link" type="button" onClick={()=>{setDetailRequest(null);setDetailError('');}}>Cancel</button>
+        </div>}
         {ready && state.total > 100 && <p className="tax-search-limit">Showing 100 of {state.total.toLocaleString()} matches in this search. Refine filters to explore more.</p>}
         {dateError && !filterOpen && <p className="tax-search-mobile-error tax-search-error" role="alert">{dateError}</p>}
         {currentError?<div className="tax-search-state is-error" role="alert"><span className="tax-search-state-icon"><Icon name="warning" size={26}/></span><h3>Search could not be completed</h3><p>{currentError}</p>{validateDates(fromParam.trim(), toParam.trim())?<button type="button" className="btn-secondary" onClick={clearFilters}>Clear filters</button>:<button type="button" className="btn-secondary" onClick={retrySearch}>Try again</button>}</div>:
@@ -320,13 +383,13 @@ export default function SamparkSearchResults({ query: initialQuery }) {
                   const date = searchDateLabel(item.date || item.archive_date);
                   const href = sourceLink(item);
                   return <article className="tax-search-card" key={articleKey(item)||group.key+index}>
-                    <button type="button" className="tax-search-card-button" onClick={()=>setOpenArticle(item)} aria-label={'Open article: '+title}>
+                    <button type="button" className="tax-search-card-button" onClick={()=>requestArticle(item)} aria-label={'Open article: '+title} disabled={actionBusy||Boolean(detailRequest && !detailError)}>
                       <span className="tax-search-card-icon"><Icon name="file" size={23}/></span>
                       <span className="tax-search-card-body">
                         <span className="tax-search-card-meta"><span className="tax-search-publisher">{source}</span><span className="tax-search-dot" aria-hidden="true"/><span>{item.category||'News'}</span>{date&&<><span className="tax-search-dot" aria-hidden="true"/><span>{date}</span></>}</span>
                         <strong>{renderMatch(title)}</strong>
                         {item.summary&&<span className="tax-search-card-summary">{renderMatch(item.summary)}</span>}
-                        <span className="tax-search-card-footer"><span>Read intelligence brief</span>{href&&<span className="tax-search-original"><Icon name="external" size={12}/> Source available</span>}</span>
+                        <span className="tax-search-card-footer"><span>{detailRequest?.item===item&&!detailError?'Opening article…':'Read intelligence brief'}</span>{href&&<span className="tax-search-original"><Icon name="external" size={12}/> Source available</span>}</span>
                       </span>
                       <Icon name="chevR" size={19} className="tax-search-chevron"/>
                     </button>
@@ -340,11 +403,19 @@ export default function SamparkSearchResults({ query: initialQuery }) {
           </div>}
       </div>
     </div>
-    {openArticle && <ArticleModal
-      item={dossierDetail || openArticle}
-      variant="all-briefings"
-      onClose={handleCloseDossier}
-      onSourceOpen={() => dossierEngagement.onSourceOpen()}
+    {openArticle && <NewsArticleModal
+      item={withReactionSnapshot(openArticle,feedback.snapshot)}
+      surface="search_results"
+      onClose={closeArticle}
+      saved={savedKeys.has(articleKey(openArticle))}
+      savedHydrated={savedReady}
+      onSave={actionBusy?undefined:saveArticle}
+      onHide={actionBusy?undefined:hideArticle}
+      reactionsHydrated={feedback.ready}
+      reactionReady={feedback.ready}
+      onReact={feedback.onVote}
+      notice={actionNotice||feedback.error}
+      onRetryReaction={feedback.error?feedback.onRetry:undefined}
     />}
   </section>;
 }
