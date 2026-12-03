@@ -64,3 +64,41 @@ legacy paths and runtime scheduling metadata. Validate exact behavior, access
 control, latency, cache invalidation, and failure recovery before enabling
 SQLite-authoritative reads and retiring permanent JSON. Search indexing and
 shared links are deliberately deferred until the read cutover.
+
+
+## Phase 7.2 — authoritative cutover
+
+Stop all backend instances when idle. Back up the complete runtime (including
+intelligence.db and any WAL/SHM files, while stopped). Do not delete archived
+JSON. Run the audit again, then explicitly activate:
+
+    python -m news_scrapper.intelligence_migrate audit --runtime news_scrapper/runtime
+    python -m news_scrapper.intelligence_migrate activate --runtime news_scrapper/runtime
+    python -m news_scrapper.intelligence_migrate health --runtime news_scrapper/runtime
+
+Set INTELLIGENCE_SQLITE_AUTHORITATIVE=true and
+INTELLIGENCE_SQLITE_SHADOW_ENABLED=false. Startup requires the activation marker
+and a healthy DB; it refuses to use stale JSON. Both All News and For You use
+the latest DB snapshot, Samsung feeds and search use retained DB snapshots,
+and history uses DB scheduler records. Existing manual history remains on disk.
+Existing article IDs, viewer stores, rules, ranking, search matching, and
+internal published content are unchanged. New scheduler runs stage the final
+JSON under intelligence_store/pending, commit it and rolling retention in one
+transaction, and remove staging only after commit. Existing JSON remains a
+frozen backup. Failed publication retains pending JSON; no automatic replay.
+Do not reimport frozen JSON after activation. The offline audit of the frozen
+source is only valid before the cutover; afterwards use health.
+
+Rollback requires stopping the backend, exporting current DB snapshots to a
+separate backup and restoring a coherent runtime; do not merely flip the flag
+or remove the marker. The offline export command preserves content, order and
+mtime without touching existing JSON:
+
+    python -m news_scrapper.intelligence_migrate export --runtime news_scrapper/runtime --destination intelligence_rollback_export
+
+Keep the database backup as well: JSON export intentionally excludes share IDs,
+which are metadata preserved only in the database. Shared content retention,
+deep links and a full-text search index are future work. Archive matching keeps
+its existing substring/ranking semantics rather than switching to FTS now. Before deployment, verify two separate viewers, hidden
+items, saved articles, reactions, ranking and archive results, Samsung counts,
+Gatekeeper mutations, fresh scheduler publication, and cache refresh.

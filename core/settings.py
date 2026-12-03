@@ -86,7 +86,7 @@ def ensure_runtime_directories() -> None:
         path.mkdir(parents=True, exist_ok=True)
 
 
-def migrate_legacy_news_runtime() -> None:
+def migrate_legacy_news_runtime(*, migrate_history=True) -> None:
     """Copy legacy root-level state into the product-owned runtime once.
 
     The legacy files remain untouched as a rollback copy. Existing destination
@@ -124,11 +124,13 @@ def migrate_legacy_news_runtime() -> None:
         if source.is_file() and not destination.exists():
             shutil.copy2(source, destination)
 
-    for name in ("history_archive", "intelligence_store"):
+    for name in ("history_archive", "intelligence_store") if migrate_history else ():
         source = PROJECT_ROOT / name
         destination = NEWS_RUNTIME_DIR / name
         if source.is_dir():
-            shutil.copytree(source, destination, dirs_exist_ok=True)
+            # Never copy a SQLite database or sidecar over a live runtime.
+            shutil.copytree(source, destination, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("*.db", "*.db-wal", "*.db-shm", "pending"))
 
 
 def _state_identity(value: Any) -> str:
@@ -161,7 +163,7 @@ def _merged_rows(primary: Any, rollback: Any) -> list[dict[str, Any]]:
     return result
 
 
-def migrate_unified_news_state(runtime_dir: Path = NEWS_RUNTIME_DIR) -> dict[str, Any]:
+def migrate_unified_news_state(runtime_dir: Path = NEWS_RUNTIME_DIR, *, migrate_history=True) -> dict[str, Any]:
     """Idempotently consolidate old profile state into one serving system.
 
     The broadcast files remain untouched as rollback inputs.  The authoritative
@@ -223,6 +225,12 @@ def migrate_unified_news_state(runtime_dir: Path = NEWS_RUNTIME_DIR) -> dict[str
     if merged_workflow != workflow:
         primary_workflow.write(merged_workflow)
         report["workflow_changed"] = True
+
+    if not migrate_history:
+        report["history_files_migrated"] = 0
+        report["history_storage"] = "sqlite"
+        JsonStore(root / "unified_migration_report.json", dict).write(report)
+        return report
 
     unified_history = root / "intelligence_store" / "unified" / "history"
     unified_history.mkdir(parents=True, exist_ok=True)

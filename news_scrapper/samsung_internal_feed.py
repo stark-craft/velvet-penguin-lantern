@@ -166,15 +166,18 @@ def _rank_key(article: dict) -> tuple:
     )
 
 
-def _read_archives(paths: Iterable[str | os.PathLike[str]]) -> tuple[list[dict], dict]:
+def _read_archives(paths: Iterable[str | os.PathLike[str]], read_payload=None) -> tuple[list[dict], dict]:
     records: list[dict] = []
     dates: list[dt.date] = []
     files_scanned = 0
     for path in sorted(paths, key=lambda value: (archive_date(value) or dt.date.min), reverse=True):
         fallback = archive_date(path)
         try:
-            with open(path, "r", encoding="utf-8") as handle:
-                payload = json.load(handle)
+            if read_payload is not None:
+                payload = read_payload(path)
+            else:
+                with open(path, "r", encoding="utf-8") as handle:
+                    payload = json.load(handle)
         except (OSError, ValueError, TypeError):
             continue
         if not isinstance(payload, list):
@@ -227,6 +230,8 @@ def build_samsung_internal_feed(
     archive_files: Iterable[str | os.PathLike[str]],
     *,
     limit: int | None = 100,
+    read_payload=None,
+    signatures=None,
 ) -> dict:
     """Project all retained archives into explicit Samsung Internal channels.
 
@@ -238,7 +243,9 @@ def build_samsung_internal_feed(
 
     safe_limit = None if limit is None else max(1, min(int(limit), 100))
     archive_paths = list(archive_files)
-    signature = _projection_signature(archive_paths, -1 if safe_limit is None else safe_limit)
+    signature = ((PROJECTION_CLASSIFIER_VERSION, safe_limit, "sqlite", tuple(sorted(signatures.items())))
+                 if signatures is not None else
+                 _projection_signature(archive_paths, -1 if safe_limit is None else safe_limit))
     with _PROJECTION_CACHE_LOCK:
         cached = _PROJECTION_CACHE.get(signature)
         if cached is not None:
@@ -249,7 +256,7 @@ def build_samsung_internal_feed(
             }
             return result
 
-    records, metadata = _read_archives(archive_paths)
+    records, metadata = _read_archives(archive_paths, read_payload)
     global_records: list[dict] = []
     local_records: list[dict] = []
     sampark_records: list[dict] = []

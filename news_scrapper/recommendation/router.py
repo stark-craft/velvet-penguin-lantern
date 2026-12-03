@@ -86,6 +86,19 @@ def _legacy():
     return legacy
 
 
+def _briefing_snapshot(fn):
+    from functools import wraps
+    from contextlib import nullcontext
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        legacy = _legacy()
+        scope = getattr(legacy, "briefing_read_scope", nullcontext)
+        with scope():
+            return fn(*args, **kwargs)
+    return wrapped
+
+
+@_briefing_snapshot
 def _profile_and_articles(request: Request) -> tuple[str, list[dict]]:
     legacy = _legacy()
     profile = legacy.get_profile_for_request(request)
@@ -98,8 +111,11 @@ def _profile_and_articles(request: Request) -> tuple[str, list[dict]]:
     if not latest:
         return profile, []
     try:
-        with open(latest, "r", encoding="utf-8") as handle:
-            payload = json.load(handle)
+        if hasattr(legacy, "read_briefing_payload"):
+            payload = legacy.read_briefing_payload(latest)
+        else:
+            with open(latest, "r", encoding="utf-8") as handle:
+                payload = json.load(handle)
     except (OSError, json.JSONDecodeError):
         return profile, []
     articles = general_news_items(payload) if isinstance(payload, list) else []
@@ -133,15 +149,19 @@ def _engagement_pool_signature() -> tuple:
         else:
             # legacy profile routing: collect for current? Use unified as fallback for engagement
             history_files = legacy.get_profile_history_files(legacy.DEFAULT_PROFILE)
-        history_sig = []
-        for path in sorted(history_files):
-            try:
-                p = Path(path)
-                stat = p.stat()
-                history_sig.append((str(p.resolve()), stat.st_mtime_ns, stat.st_size))
-            except OSError:
-                history_sig.append((str(path), 0, 0))
-        history_sig = tuple(history_sig)
+        if getattr(legacy, "INTELLIGENCE_SQLITE_AUTHORITATIVE", False):
+            history_files = [p for p in history_files if Path(p).name.startswith("briefing_")]
+            history_sig = tuple(sorted(legacy.briefing_signatures(history_files).items()))
+        else:
+            history_sig = []
+            for path in sorted(history_files):
+                try:
+                    p = Path(path)
+                    stat = p.stat()
+                    history_sig.append((str(p.resolve()), stat.st_mtime_ns, stat.st_size))
+                except OSError:
+                    history_sig.append((str(path), 0, 0))
+            history_sig = tuple(history_sig)
     except Exception:
         history_sig = ()
     # Published internal contributions signature – use file metadata only, avoid parsing store for cache hit
@@ -158,6 +178,7 @@ def _engagement_pool_signature() -> tuple:
     return (history_sig, pub_sig)
 
 
+@_briefing_snapshot
 def _load_raw_engagement_pool() -> list[dict]:
     global _ENGAGEMENT_RAW_CACHE, _ENGAGEMENT_RAW_SIGNATURE
     sig = _engagement_pool_signature()
@@ -179,11 +200,19 @@ def _load_raw_engagement_pool() -> list[dict]:
                 return Path(p).stat().st_mtime_ns
             except OSError:
                 return 0
-        history_files = sorted(history_files, key=_file_sort_key, reverse=True)
+        if getattr(legacy, "INTELLIGENCE_SQLITE_AUTHORITATIVE", False):
+            history_files = [p for p in history_files if Path(p).name.startswith("briefing_")]
+            signatures = legacy.briefing_signatures(history_files)
+            history_files = sorted(history_files, key=lambda p: signatures[p][0], reverse=True)
+        else:
+            history_files = sorted(history_files, key=_file_sort_key, reverse=True)
         for path in history_files:
             try:
-                with open(path, "r", encoding="utf-8") as handle:
-                    payload = json.load(handle)
+                if hasattr(legacy, "read_briefing_payload"):
+                    payload = legacy.read_briefing_payload(path)
+                else:
+                    with open(path, "r", encoding="utf-8") as handle:
+                        payload = json.load(handle)
                 if not isinstance(payload, list):
                     continue
                 for raw in payload:
@@ -249,6 +278,7 @@ def _load_raw_engagement_pool() -> list[dict]:
     return result
 
 
+@_briefing_snapshot
 def _engagement_candidates_for_request(request: Request) -> list[dict]:
     raw_pool = _load_raw_engagement_pool()
     legacy = _legacy()

@@ -6,7 +6,7 @@ _FIELDS = (
     "title", "headline", "summary", "master_summary", "snippet", "summary_lead",
     "summary_points", "key_points", "ppt_summary", "description", "summary_format",
     "summarized_by", "article_intent", "link", "url", "canonical_link", "id",
-    "article_id", "article_key", "source", "src", "date", "published",
+    "article_id", "article_key", "share_id", "source", "src", "date", "published",
     "date_published", "time", "archive_date", "category", "topic", "region",
     "source_count", "importance_score", "score", "signal_score", "importance",
     "conf", "keywords", "keywords_found", "search_score", "matched_terms",

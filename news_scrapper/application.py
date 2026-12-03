@@ -66,6 +66,7 @@ from news_scrapper.runtime_safety import (
 from news_scrapper.personalization import PersonalizationService
 from news_scrapper.activity_store import ActivityStore, CLIENT_ACTIVITY
 from news_scrapper.intelligence_store import IntelligenceStore
+from news_scrapper.briefing_repository import BriefingRepository
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.recommendation.identity import bind_viewer_request, set_viewer_cookie
 from news_scrapper.access_control import service as capability_service
@@ -99,8 +100,9 @@ from core.settings import (
 BASE_DIR = PROJECT_ROOT
 load_dotenv(PROJECT_ROOT / ".env", override=False)
 ensure_runtime_directories()
-migrate_legacy_news_runtime()
-UNIFIED_MIGRATION_REPORT = migrate_unified_news_state()
+_sqlite_authoritative_requested = os.environ.get("INTELLIGENCE_SQLITE_AUTHORITATIVE", "").strip().lower() in {"1","true","yes","on"}
+migrate_legacy_news_runtime(migrate_history=not _sqlite_authoritative_requested)
+UNIFIED_MIGRATION_REPORT = migrate_unified_news_state(migrate_history=not _sqlite_authoritative_requested)
 enforce_single_worker_configuration()
 
 
@@ -451,6 +453,33 @@ INTELLIGENCE_STORE_DIR = os.path.join(ROOT_DIR, "intelligence_store")
 UNIFIED_HISTORY_DIR = os.path.join(INTELLIGENCE_STORE_DIR, "unified", "history")
 INTELLIGENCE_SQLITE_SHADOW_ENABLED = env_bool("INTELLIGENCE_SQLITE_SHADOW_ENABLED", False)
 INTELLIGENCE_DB = IntelligenceStore(Path(INTELLIGENCE_STORE_DIR) / "intelligence.db")
+INTELLIGENCE_SQLITE_AUTHORITATIVE = env_bool("INTELLIGENCE_SQLITE_AUTHORITATIVE", False)
+if INTELLIGENCE_SQLITE_AUTHORITATIVE and not UNIFIED_CORPUS_ENABLED:
+    raise RuntimeError("SQLite authoritative mode requires unified corpus")
+BRIEFING_REPOSITORY = BriefingRepository(
+    INTELLIGENCE_DB, UNIFIED_HISTORY_DIR, authoritative=INTELLIGENCE_SQLITE_AUTHORITATIVE,
+)
+
+def read_briefing_payload(path):
+    return BRIEFING_REPOSITORY.read(path)
+
+def briefing_signatures(paths):
+    return BRIEFING_REPOSITORY.signatures(paths)
+
+def briefing_mtime(path):
+    return BRIEFING_REPOSITORY.mtime(path)
+
+def briefing_read_scope():
+    return BRIEFING_REPOSITORY.read_scope()
+
+def _briefing_snapshot(fn):
+    from functools import wraps
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        with briefing_read_scope():
+            return fn(*args, **kwargs)
+    return wrapped
+
 
 
 def merge_keyword_packs(*packs):
@@ -581,6 +610,9 @@ def get_profile_history_files(profile: str, include_legacy_default: bool = True)
     if UNIFIED_CORPUS_ENABLED:
         profile = UNIFIED_PROFILE
     files = glob.glob(os.path.join(get_profile_history_dir(profile), "*.json"))
+    if INTELLIGENCE_SQLITE_AUTHORITATIVE:
+        files = [p for p in files if not os.path.basename(p).startswith("briefing_")]
+        return BRIEFING_REPOSITORY.files() + files
     if include_legacy_default and profile == DEFAULT_PROFILE and not UNIFIED_CORPUS_ENABLED:
         files.extend(glob.glob(os.path.join(HISTORY_DIR, "*.json")))
     return list(dict.fromkeys(os.path.abspath(file_path) for file_path in files))
@@ -591,6 +623,8 @@ def resolve_profile_history_file(filename: str, profile: str):
         profile = UNIFIED_PROFILE
     safe_name = Path(filename).name
     profile_path = os.path.join(get_profile_history_dir(profile), safe_name)
+    if INTELLIGENCE_SQLITE_AUTHORITATIVE and safe_name.startswith("briefing_"):
+        return profile_path if BRIEFING_REPOSITORY.owns(profile_path) and BRIEFING_REPOSITORY.exists(profile_path) else None
     if os.path.exists(profile_path):
         return profile_path
     legacy_path = os.path.join(HISTORY_DIR, safe_name)
@@ -602,6 +636,8 @@ def resolve_profile_history_file(filename: str, profile: str):
 def get_latest_briefing_file_for_profile(profile: str):
     if UNIFIED_CORPUS_ENABLED:
         profile = UNIFIED_PROFILE
+    if INTELLIGENCE_SQLITE_AUTHORITATIVE:
+        return BRIEFING_REPOSITORY.latest()
     files = glob.glob(os.path.join(get_profile_history_dir(profile), "briefing_*.json"))
     if not UNIFIED_CORPUS_ENABLED and profile == DEFAULT_PROFILE and not files:
         files = glob.glob(os.path.join(HISTORY_DIR, "briefing_*.json"))
@@ -619,7 +655,7 @@ def get_latest_briefing_file_for_profile(profile: str):
 def _mirror_intelligence_file(path):
     # Shadow mode cannot invalidate successful JSON publication or a paired
     # administrative transaction. Reconciliation retries failed imports.
-    if not INTELLIGENCE_SQLITE_SHADOW_ENABLED or not UNIFIED_CORPUS_ENABLED:
+    if INTELLIGENCE_SQLITE_AUTHORITATIVE or not INTELLIGENCE_SQLITE_SHADOW_ENABLED or not UNIFIED_CORPUS_ENABLED:
         return
     if Path(path).resolve().parent != Path(UNIFIED_HISTORY_DIR).resolve():
         return
@@ -631,7 +667,7 @@ def _mirror_intelligence_file(path):
 
 
 def _reconcile_intelligence_shadow(*, prune=False):
-    if not INTELLIGENCE_SQLITE_SHADOW_ENABLED or not UNIFIED_CORPUS_ENABLED:
+    if INTELLIGENCE_SQLITE_AUTHORITATIVE or not INTELLIGENCE_SQLITE_SHADOW_ENABLED or not UNIFIED_CORPUS_ENABLED:
         return
     try:
         with briefing_lock:
@@ -658,6 +694,10 @@ def purge_expired_history(profile: str, keep_days: int = HISTORY_RETENTION_DAYS)
     cutoff = datetime.datetime.now().timestamp() - (keep_days * 86400)
     removed = 0
     for file_path in get_profile_history_files(profile, include_legacy_default=False):
+        # Scheduler retention is committed with DB publication. Frozen JSON
+        # archives are rollback backups and must not be deleted by this loop.
+        if INTELLIGENCE_SQLITE_AUTHORITATIVE and BRIEFING_REPOSITORY.owns(file_path):
+            continue
         try:
             if os.path.getmtime(file_path) < cutoff:
                 os.remove(file_path)
@@ -798,8 +838,7 @@ def _load_briefing_articles(path):
     if not path:
         return []
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            payload = json.load(handle)
+        payload = read_briefing_payload(path)
         return payload if isinstance(payload, list) else []
     except (OSError, json.JSONDecodeError):
         return []
@@ -879,11 +918,11 @@ _archive_search_cache_lock = threading.RLock()
 _archive_search_cache_hits = 0
 _archive_search_cache_misses = 0
 
-def _archive_cache_get(file_path: str):
+def _archive_cache_get(file_path: str, signature=None):
     """Return cached (articles, searchable) if mtime matches, else None."""
     global _archive_search_cache_hits, _archive_search_cache_misses
     try:
-        mtime = os.path.getmtime(file_path)
+        mtime = signature if signature is not None else os.path.getmtime(file_path)
     except OSError:
         with _archive_search_cache_lock:
             _archive_search_cache.pop(file_path, None)
@@ -896,9 +935,9 @@ def _archive_cache_get(file_path: str):
         _archive_search_cache_misses += 1
     return None
 
-def _archive_cache_set(file_path: str, articles: list[dict], searchable: list[dict]):
+def _archive_cache_set(file_path: str, articles: list[dict], searchable: list[dict], signature=None):
     try:
-        mtime = os.path.getmtime(file_path)
+        mtime = signature if signature is not None else os.path.getmtime(file_path)
     except OSError:
         return
     with _archive_search_cache_lock:
@@ -3662,8 +3701,21 @@ def run_scheduler_for_profile(profile: str, capabilities=None, stage_metrics=Non
         edition = today.strftime("%Y-%m-%d_%H-%M-%S")
         history_path = os.path.join(history_dir, f"briefing_{edition}.json")
         with briefing_lock:
-            step("atomic_publication", atomic_publish, history_path, results)
-            _mirror_intelligence_file(history_path)
+            if INTELLIGENCE_SQLITE_AUTHORITATIVE:
+                # Unique pending directory avoids overwriting an earlier failed
+                # publication. Only committed staging files are deleted.
+                pending = Path(INTELLIGENCE_STORE_DIR) / "pending" / secrets.token_hex(8) / Path(history_path).name
+                step("atomic_publication", atomic_publish, pending, results)
+                cutoff_ns = int((time.time() - HISTORY_RETENTION_DAYS * 86400) * 10**9)
+                step("sqlite_publication", INTELLIGENCE_DB.publish_file, pending, cutoff_ns=cutoff_ns)
+                try:
+                    pending.unlink()
+                    pending.parent.rmdir()
+                except OSError as cleanup_error:
+                    print(f"[INTELLIGENCE DB] Committed; pending cleanup failed: {cleanup_error}", flush=True)
+            else:
+                step("atomic_publication", atomic_publish, history_path, results)
+                _mirror_intelligence_file(history_path)
         purge_expired_history(profile)
         _reconcile_intelligence_shadow(prune=True)
         print(
@@ -3862,6 +3914,21 @@ async def lifespan(app: FastAPI):
     scheduler_owner = SchedulerOwnership(NEWS_RUNTIME_DIR / "scheduler_owner.lock")
     owns_runtime = scheduler_owner.acquire()
     profiles = [UNIFIED_PROFILE] if UNIFIED_CORPUS_ENABLED else [DEFAULT_PROFILE, BROADCAST_PROFILE]
+    if INTELLIGENCE_SQLITE_AUTHORITATIVE:
+        try:
+            health = INTELLIGENCE_DB.health()
+            if not health["ok"]:
+                raise RuntimeError(f"Intelligence database health check failed: {health}")
+            print(f"[INTELLIGENCE DB] AUTHORITATIVE SQLite: {health['briefings']} briefings, "
+                  f"{health['occurrences']} article occurrences, latest={health['latest']}", flush=True)
+        except Exception:
+            if owns_runtime:
+                scheduler_owner.release()
+            raise
+    elif INTELLIGENCE_DB.is_authoritative():
+        if owns_runtime:
+            scheduler_owner.release()
+        raise RuntimeError("Activated intelligence DB requires INTELLIGENCE_SQLITE_AUTHORITATIVE=true; refusing stale JSON rollback")
     if owns_runtime:
         _reconcile_intelligence_shadow()
         saved_state = SCHEDULER_STATE_STORE.read()
@@ -3871,7 +3938,7 @@ async def lifespan(app: FastAPI):
             latest = get_latest_briefing_file_for_profile(profile)
             if latest:
                 try:
-                    mtimes.append(os.path.getmtime(latest))
+                    mtimes.append(briefing_mtime(latest))
                 except OSError:
                     pass
         with scheduler_lock:
@@ -4924,16 +4991,16 @@ def get_dossier_insight(request: Request, item: dict = Body(...)):
 # --- BRIEFING META ENDPOINT ---
 # ==========================================
 @app.get("/briefing/meta")
+@_briefing_snapshot
 def get_briefing_meta(request: Request):
     profile = get_profile_for_request(request)
     latest = get_latest_briefing_file_for_profile(profile)
     if not latest:
         return {"last_updated": None, "count": 0, "filename": None, "profile": public_profile_name(profile)}
     try:
-        with open(latest, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = read_briefing_payload(latest)
         return {
-            "last_updated": datetime.datetime.fromtimestamp(os.path.getmtime(latest)).isoformat(),
+            "last_updated": datetime.datetime.fromtimestamp(briefing_mtime(latest)).isoformat(),
             "filename": os.path.basename(latest),
             "count": len(general_news_items(data)),
             "profile": public_profile_name(profile),
@@ -4946,6 +5013,7 @@ def get_briefing_meta(request: Request):
 # --- LATEST BRIEFING ENDPOINT ---
 # ==========================================
 @app.get("/latest-briefing")
+@_briefing_snapshot
 def get_latest_briefing(request: Request):
     profile = get_profile_for_request(request)
     client_ip = get_client_ip(request)
@@ -4953,35 +5021,34 @@ def get_latest_briefing(request: Request):
     latest = get_latest_briefing_file_for_profile(profile)
     if latest:
         try:
-            with open(latest, "r", encoding="utf-8") as file_obj:
-                data = general_news_items(json.load(file_obj))
-                if data and len(data) > 0:
-                    visible_data = apply_learned_regions(
-                        filter_viewer_hidden(data, request, profile),
-                        profile,
-                    )
-                    ranked_data, personalization = PERSONALIZATION_SERVICE.rank_articles(
-                        visible_data,
-                        viewer_key,
-                        profile,
-                        get_viewer_saved_items(request, profile),
-                    )
-                    signed_name = get_signed_viewer_display_name(request)
-                    personalization["viewer_name"] = (
-                        signed_name
-                        or get_team_owner_for_ip(client_ip)
-                        or ""
-                    )
-                    return {
-                        "status": "success",
-                        "result": ranked_data,
-                        "type": "scheduler",
-                        "source": "shared",
-                        "profile": public_profile_name(profile),
-                        "filename": os.path.basename(latest),
-                        "generated_at": datetime.datetime.fromtimestamp(os.path.getmtime(latest)).strftime("%d %b %Y, %I:%M %p"),
-                        "personalization": personalization,
-                    }
+            data = general_news_items(read_briefing_payload(latest))
+            if data and len(data) > 0:
+                visible_data = apply_learned_regions(
+                    filter_viewer_hidden(data, request, profile),
+                    profile,
+                )
+                ranked_data, personalization = PERSONALIZATION_SERVICE.rank_articles(
+                    visible_data,
+                    viewer_key,
+                    profile,
+                    get_viewer_saved_items(request, profile),
+                )
+                signed_name = get_signed_viewer_display_name(request)
+                personalization["viewer_name"] = (
+                    signed_name
+                    or get_team_owner_for_ip(client_ip)
+                    or ""
+                )
+                return {
+                    "status": "success",
+                    "result": ranked_data,
+                    "type": "scheduler",
+                    "source": "shared",
+                    "profile": public_profile_name(profile),
+                    "filename": os.path.basename(latest),
+                    "generated_at": datetime.datetime.fromtimestamp(briefing_mtime(latest)).strftime("%d %b %Y, %I:%M %p"),
+                    "personalization": personalization,
+                }
         except Exception as e:
             return {"status": "error", "result": [], "profile": public_profile_name(profile), "message": str(e)}
     return {"status": "empty", "result": [], "profile": public_profile_name(profile)}
@@ -4994,8 +5061,7 @@ def _load_briefing_items(file_path: str) -> list:
     """Read one briefing as a list or fail before any paired state mutates."""
 
     try:
-        with open(file_path, "r", encoding="utf-8") as file_obj:
-            items = json.load(file_obj)
+        items = read_briefing_payload(file_path)
     except (OSError, ValueError, TypeError) as error:
         raise RuntimeError(f"Could not read the shared briefing: {error}") from error
     if not isinstance(items, list):
@@ -5007,6 +5073,11 @@ def _save_briefing_items(file_path: str, items: list):
     """Replace a briefing atomically so a failed write preserves the old file."""
 
     destination = os.path.abspath(file_path)
+    if INTELLIGENCE_SQLITE_AUTHORITATIVE:
+        if not BRIEFING_REPOSITORY.owns(destination):
+            raise RuntimeError("Invalid SQLite briefing destination")
+        INTELLIGENCE_DB.replace_briefing(Path(destination).name, items)
+        return
     os.makedirs(os.path.dirname(destination), exist_ok=True)
     temp_file = f"{destination}.{secrets.token_hex(6)}.tmp"
     try:
@@ -5068,11 +5139,11 @@ def remove_from_briefing(request: Request, payload: dict = Body(...)):
     if not title:
         raise HTTPException(status_code=400, detail="No title provided")
 
-    latest = get_latest_briefing_file_for_profile(profile)
-    if not latest:
-        raise HTTPException(status_code=404, detail="No briefing file found")
     try:
         with briefing_lock:
+            latest = get_latest_briefing_file_for_profile(profile)
+            if not latest:
+                raise HTTPException(status_code=404, detail="No briefing file found")
             data = _load_briefing_items(latest)
             original_count = len(data)
             normalized_title = title.casefold()
@@ -5099,11 +5170,11 @@ def restore_to_briefing(request: Request, payload: dict = Body(...)):
     if not isinstance(article, dict) or not str(article.get("title", "")).strip():
         raise HTTPException(status_code=400, detail="A titled article is required")
 
-    latest = get_latest_briefing_file_for_profile(profile)
-    if not latest:
-        raise HTTPException(status_code=404, detail="No briefing file found")
     try:
         with briefing_lock:
+            latest = get_latest_briefing_file_for_profile(profile)
+            if not latest:
+                raise HTTPException(status_code=404, detail="No briefing file found")
             data = _load_briefing_items(latest)
             normalized_title = str(article.get("title", "")).strip().casefold()
             restored = not any(
@@ -5167,6 +5238,7 @@ def _article_source_names(article: dict):
 
 
 @app.get("/internal-content/samsung-feed")
+@_briefing_snapshot
 def get_samsung_internal_feed(
     request: Request,
     limit: int = Query(100, ge=1, le=100),
@@ -5194,7 +5266,8 @@ def get_samsung_internal_feed(
     # Preserve the original fast, capped response for existing callers.
     # Only Samsung News's opt-in paging/order/focus queries scan uncapped.
     if offset == 0 and channel is None and order == "ranked" and not focus:
-        legacy = build_samsung_internal_feed(archive_files, limit=limit)
+        legacy = build_samsung_internal_feed(archive_files, limit=limit, read_payload=read_briefing_payload,
+                                             signatures=briefing_signatures(archive_files) if INTELLIGENCE_SQLITE_AUTHORITATIVE else None)
         for channel_id in ("global", "local", "sampark"):
             visible = filter_viewer_hidden(legacy[channel_id], request, profile)
             legacy[channel_id] = apply_learned_regions(visible, profile)
@@ -5202,7 +5275,8 @@ def get_samsung_internal_feed(
         legacy["profile"] = public_profile_name(profile)
         return legacy
 
-    payload = build_samsung_internal_feed(archive_files, limit=None)
+    payload = build_samsung_internal_feed(archive_files, limit=None, read_payload=read_briefing_payload,
+                                          signatures=briefing_signatures(archive_files) if INTELLIGENCE_SQLITE_AUTHORITATIVE else None)
     totals = {}
     focus_match = None
     focus_channel = None
@@ -5259,6 +5333,7 @@ def _archive_search_terms(query: str):
     return list(dict.fromkeys(phrases + words))
 
 
+@_briefing_snapshot
 def search_extracted_intelligence(
     profile: str,
     query: str,
@@ -5313,7 +5388,8 @@ def search_extracted_intelligence(
         for file_path in get_profile_history_files(profile)
         if os.path.basename(file_path).startswith("briefing_")
     ]
-    archive_files.sort(key=os.path.getmtime, reverse=True)
+    signatures = briefing_signatures(archive_files) if INTELLIGENCE_SQLITE_AUTHORITATIVE else {}
+    archive_files.sort(key=lambda p: signatures[p][0] if p in signatures else os.path.getmtime(p), reverse=True)
     _archive_cache_invalidate_removed(set(archive_files))
 
     matches = {}
@@ -5321,7 +5397,7 @@ def search_extracted_intelligence(
     searchable_files = 0
     for file_path in archive_files:
         file_date = _archive_file_date(file_path)
-        cached = _archive_cache_get(file_path)
+        cached = _archive_cache_get(file_path, signatures.get(file_path))
         if cached is not None:
             payload, searchable_entries = cached
             searchable_files += 1
@@ -5370,8 +5446,7 @@ def search_extracted_intelligence(
                     matches[stable_key] = article
             continue
         try:
-            with open(file_path, "r", encoding="utf-8") as file_obj:
-                payload = json.load(file_obj)
+            payload = read_briefing_payload(file_path)
         except (OSError, ValueError, TypeError):
             continue
         if not isinstance(payload, list):
@@ -5421,7 +5496,7 @@ def search_extracted_intelligence(
                 "full_text": full_text,
             })
         # Store cache but preserve authoritative payload
-        _archive_cache_set(file_path, payload, searchable_entries)
+        _archive_cache_set(file_path, payload, searchable_entries, signatures.get(file_path))
         # Now process this file's articles with filters (need to recount scanned_articles already incremented, so adjust logic)
         # Reset scanned_articles for this file to avoid double count? For first load we already counted, but we double counted above in cached path?
         # For non-cached path we counted inside searchable building; now we need to process matching again without double counting.
@@ -5622,10 +5697,12 @@ def archive_article(
 # --- HISTORY ENDPOINTS ---
 # ==========================================
 @app.get("/history/list")
+@_briefing_snapshot
 def get_history_list(request: Request, session_id: str = Query(None)):
     profile = get_active_profile_name(request)
     files = get_profile_history_files(profile)
-    files.sort(key=os.path.getmtime, reverse=True)
+    signatures = briefing_signatures(files) if INTELLIGENCE_SQLITE_AUTHORITATIVE else {}
+    files.sort(key=lambda p: signatures[p][0] if p in signatures else os.path.getmtime(p), reverse=True)
     file_list = []
     for f in files:
         filename = os.path.basename(f)
@@ -5647,6 +5724,7 @@ def get_history_list(request: Request, session_id: str = Query(None)):
 
 
 @app.get("/history/range")
+@_briefing_snapshot
 def get_history_by_range(request: Request, from_date: str, to_date: str, session_id: str = Query(None)):
     profile = get_active_profile_name(request)
     try:
@@ -5675,14 +5753,13 @@ def get_history_by_range(request: Request, from_date: str, to_date: str, session
 
             file_date = datetime.datetime.strptime(date_part, "%Y-%m-%d").date()
             if start_date <= file_date <= end_date:
-                with open(f, "r", encoding="utf-8") as file_obj:
-                    data = json.load(file_obj)
-                    for item in general_news_items(data):
-                        item = apply_learned_region(item, profile)
-                        title = item.get("title", "")
-                        if title not in seen_titles:
-                            seen_titles.add(title)
-                            merged_results.append(item)
+                data = read_briefing_payload(f)
+                for item in general_news_items(data):
+                    item = apply_learned_region(item, profile)
+                    title = item.get("title", "")
+                    if title not in seen_titles:
+                        seen_titles.add(title)
+                        merged_results.append(item)
         except:
             continue
 
@@ -5691,14 +5768,14 @@ def get_history_by_range(request: Request, from_date: str, to_date: str, session
 
 
 @app.get("/history/{filename}")
+@_briefing_snapshot
 def get_history_file(request: Request, filename: str):
     profile = get_active_profile_name(request)
     file_path = resolve_profile_history_file(filename, profile)
     if not file_path:
         raise HTTPException(status_code=404, detail="File not found")
     try:
-        with open(file_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = read_briefing_payload(file_path)
         return {"status": "success", "results": apply_learned_regions(general_news_items(data), profile), "profile": profile}
     except Exception as e:
         return {"status": "error", "message": str(e)}
@@ -5917,21 +5994,15 @@ def restore_gatekeeper_article(article_id: str, job_id: str):
         restored = enrich_final_articles([restored], profile)[0]
         restored["profile"] = profile
         restored.pop("status", None)
-        latest_file = get_latest_briefing_file_for_profile(profile)
-        briefing = []
-        if latest_file:
-            try:
-                with open(latest_file, "r", encoding="utf-8") as file_obj:
-                    briefing = json.load(file_obj)
-            except (OSError, ValueError):
-                briefing = []
-        identity = restored.get("link") or restored.get("title", "").casefold()
-        if not any((entry.get("link") or entry.get("title", "").casefold()) == identity for entry in briefing):
-            briefing.insert(0, restored)
-        if not latest_file:
-            timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-            latest_file = os.path.join(get_profile_history_dir(profile), f"briefing_{timestamp}.json")
         with briefing_lock:
+            latest_file = get_latest_briefing_file_for_profile(profile)
+            briefing = _load_briefing_items(latest_file) if latest_file else []
+            identity = restored.get("link") or restored.get("title", "").casefold()
+            if not any((entry.get("link") or entry.get("title", "").casefold()) == identity for entry in briefing):
+                briefing.insert(0, restored)
+            if not latest_file:
+                timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+                latest_file = os.path.join(get_profile_history_dir(profile), f"briefing_{timestamp}.json")
             _save_briefing_items(latest_file, briefing)
         with dropped_lock:
             items = load_dropped_articles()
