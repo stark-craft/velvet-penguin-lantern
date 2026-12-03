@@ -65,6 +65,7 @@ from news_scrapper.runtime_safety import (
 )
 from news_scrapper.personalization import PersonalizationService
 from news_scrapper.activity_store import ActivityStore, CLIENT_ACTIVITY
+from news_scrapper.intelligence_store import IntelligenceStore
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.recommendation.identity import bind_viewer_request, set_viewer_cookie
 from news_scrapper.access_control import service as capability_service
@@ -448,6 +449,8 @@ DEFAULT_SITES_FILE = str(NEWS_CONFIG_DIR / "sites.json")
 BROADCAST_SITES_FILE = str(NEWS_CONFIG_DIR / "sites_broadcast.json")
 INTELLIGENCE_STORE_DIR = os.path.join(ROOT_DIR, "intelligence_store")
 UNIFIED_HISTORY_DIR = os.path.join(INTELLIGENCE_STORE_DIR, "unified", "history")
+INTELLIGENCE_SQLITE_SHADOW_ENABLED = env_bool("INTELLIGENCE_SQLITE_SHADOW_ENABLED", False)
+INTELLIGENCE_DB = IntelligenceStore(Path(INTELLIGENCE_STORE_DIR) / "intelligence.db")
 
 
 def merge_keyword_packs(*packs):
@@ -611,6 +614,38 @@ def get_latest_briefing_file_for_profile(profile: str):
         except Exception:
             continue
     return max(valid_files, key=os.path.getmtime) if valid_files else None
+
+
+def _mirror_intelligence_file(path):
+    # Shadow mode cannot invalidate successful JSON publication or a paired
+    # administrative transaction. Reconciliation retries failed imports.
+    if not INTELLIGENCE_SQLITE_SHADOW_ENABLED or not UNIFIED_CORPUS_ENABLED:
+        return
+    if Path(path).resolve().parent != Path(UNIFIED_HISTORY_DIR).resolve():
+        return
+    try:
+        report = INTELLIGENCE_DB.import_file(path)
+        print(f"[INTELLIGENCE DB] Mirrored {report['filename']}: {report['count']} articles.", flush=True)
+    except Exception as error:
+        print(f"[INTELLIGENCE DB] Shadow write FAILED; JSON retained: {type(error).__name__}", flush=True)
+
+
+def _reconcile_intelligence_shadow(*, prune=False):
+    if not INTELLIGENCE_SQLITE_SHADOW_ENABLED or not UNIFIED_CORPUS_ENABLED:
+        return
+    try:
+        with briefing_lock:
+            report = INTELLIGENCE_DB.sync_directory(UNIFIED_HISTORY_DIR, verify_all=not prune)
+            if prune and report["files"] and not report["errors"]:
+                cutoff = int((time.time() - HISTORY_RETENTION_DAYS * 86400) * 10**9)
+                INTELLIGENCE_DB.prune_expired(cutoff)
+        print(f"[INTELLIGENCE DB] Reconcile: {report['files']} files, "
+              f"{report['changed']} changed, {report['occurrences']} article occurrences, "
+              f"{len(report['errors'])} errors.", flush=True)
+        if report["errors"]:
+            print(f"[INTELLIGENCE DB] Import errors: {report['errors']}", flush=True)
+    except Exception as error:
+        print(f"[INTELLIGENCE DB] Reconciliation FAILED; JSON retained: {type(error).__name__}", flush=True)
 
 
 def purge_expired_history(profile: str, keep_days: int = HISTORY_RETENTION_DAYS):
@@ -3628,7 +3663,9 @@ def run_scheduler_for_profile(profile: str, capabilities=None, stage_metrics=Non
         history_path = os.path.join(history_dir, f"briefing_{edition}.json")
         with briefing_lock:
             step("atomic_publication", atomic_publish, history_path, results)
+            _mirror_intelligence_file(history_path)
         purge_expired_history(profile)
+        _reconcile_intelligence_shadow(prune=True)
         print(
             f"[SCHEDULER:{run_label}] Unified briefing complete: {history_path}",
             flush=True,
@@ -3826,6 +3863,7 @@ async def lifespan(app: FastAPI):
     owns_runtime = scheduler_owner.acquire()
     profiles = [UNIFIED_PROFILE] if UNIFIED_CORPUS_ENABLED else [DEFAULT_PROFILE, BROADCAST_PROFILE]
     if owns_runtime:
+        _reconcile_intelligence_shadow()
         saved_state = SCHEDULER_STATE_STORE.read()
         saved_state = saved_state if isinstance(saved_state, dict) else {}
         mtimes = []
@@ -4977,6 +5015,7 @@ def _save_briefing_items(file_path: str, items: list):
             file_obj.flush()
             os.fsync(file_obj.fileno())
         os.replace(temp_file, destination)
+        _mirror_intelligence_file(destination)
     finally:
         if os.path.exists(temp_file):
             try:
@@ -5892,8 +5931,8 @@ def restore_gatekeeper_article(article_id: str, job_id: str):
         if not latest_file:
             timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
             latest_file = os.path.join(get_profile_history_dir(profile), f"briefing_{timestamp}.json")
-        with open(latest_file, "w", encoding="utf-8") as file_obj:
-            json.dump(briefing, file_obj, indent=2, ensure_ascii=False)
+        with briefing_lock:
+            _save_briefing_items(latest_file, briefing)
         with dropped_lock:
             items = load_dropped_articles()
             item = next(entry for entry in items if entry.get("id") == article_id)
