@@ -65,8 +65,8 @@ function ForYouStructure({ active = true }) {
   return <SamparkForYou active={active} />;
 }
 
-function AllNewsStructure({ capabilities = [], active = true }) {
-  return <SamparkAllNews active={active} capabilities={capabilities} />;
+function AllNewsStructure({ capabilities = [], active = true, viewerName = '' }) {
+  return <SamparkAllNews active={active} capabilities={capabilities} viewerName={viewerName} />;
 }
 
 function ResearchStructure({ active = true }) {
@@ -79,7 +79,7 @@ function SamsungStructure({ active = true }) {
 
 // Lazy retained routes keep data, filters and loaded pages. The location
 // override isolates each inactive workspace from another tab's deep links.
-function RetainedMainWorkspaces({ location, capabilities }) {
+function RetainedMainWorkspaces({ location, capabilities, viewerName = '' }) {
   const [state, setState] = useState(() => visitWorkspace({ active: null, entries: {} }, location));
   const current = state.location === location ? state : visitWorkspace(state, location);
   if (current !== state) setState(current);
@@ -130,7 +130,7 @@ function RetainedMainWorkspaces({ location, capabilities }) {
       <WorkspaceActivity.Provider value={active}>
         <Routes location={entry.location} key={entry.revision}>
           <Route path="/for-you" element={<ForYouStructure active={active} />} />
-          <Route path="/all-news" element={<AllNewsStructure active={active} capabilities={capabilities} />} />
+          <Route path="/all-news" element={<AllNewsStructure active={active} capabilities={capabilities} viewerName={viewerName} />} />
           <Route path="/research" element={<ResearchStructure active={active} />} />
           <Route path="/research/*" element={<ResearchStructure active={active} />} />
           <Route path="/samsung-news" element={<SamsungStructure active={active} />} />
@@ -374,7 +374,7 @@ export default function SamparkApp() {
       {/* White product-tab row inside the rounded workspace — exactly four pills */}
       <nav aria-label="TechAXis sections" className="main-tabs"><NavLink className={tabClass('/for-you')} to="/for-you"><Icon name="sparkle" size={16} />For You</NavLink><NavLink className={tabClass('/all-news')} to="/all-news"><Icon name="globe" size={16} />All News</NavLink><NavLink className={tabClass('/research')} to="/research"><Icon name="file" size={16} />Research</NavLink><NavLink className={tabClass('/samsung-news')} to="/samsung-news"><Icon name="layers" size={16} />Samsung News</NavLink></nav>
       <main className="content-area" id="news-main-content" tabIndex={-1}>
-        {!waitingForIdentity && <RetainedMainWorkspaces key={cacheScope} location={workspaceLocation} capabilities={workspaceCapabilities} />}
+        {!waitingForIdentity && <RetainedMainWorkspaces key={cacheScope} location={workspaceLocation} capabilities={workspaceCapabilities} viewerName={displayName} />}
         {waitingForIdentity && workspaceKey(workspaceLocation.pathname) && <div className="tsan-loading" role="status"><span className="sampark-spinner" /> Preparing your workspace…</div>}
         {!workspaceKey(workspaceLocation.pathname) && <Routes location={workspaceLocation}>
           <Route path="/" element={<Navigate replace to="/for-you" />} /><Route path="/index.html" element={<Navigate replace to="/for-you" />} /><Route path="/home" element={<Navigate replace to="/all-news" />} /><Route path="/samsung-internal" element={<Navigate replace to="/samsung-news" />} /><Route path="/create" element={<SamparkCreate />} /><Route path="/login" element={<SamparkLogin />} /><Route path="/following" element={<SamparkFollowing />} /><Route path="/hidden" element={<SamparkHidden />} /><Route path="/history" element={<SamparkHistory capabilities={capabilities} />} /><Route path="/voc" element={<SamparkVoc key={cacheScope} capabilities={capabilities} />} /><Route path="/review" element={<SamparkReview capabilities={capabilities} />} /><Route path="/approved" element={<SamparkApproved capabilities={capabilities} />} /><Route path="/gatekeeper" element={<SamparkGatekeeper capabilities={capabilities} />} /><Route path="/sources" element={<SamparkSources capabilities={capabilities} />} /><Route path="/scheduler" element={<SamparkScheduler capabilities={capabilities} />} /><Route path="/analytics" element={<SamparkAnalytics capabilities={capabilities} />} /><Route path="/access" element={<SamparkAccess capabilities={capabilities} onAccessChanged={refreshAccess} />} /><Route path="/search" element={<SamparkSearchResults key={viewer?.principal || 'pending'} query={query} />} /><Route path="*" element={<Navigate replace to="/for-you" />} />

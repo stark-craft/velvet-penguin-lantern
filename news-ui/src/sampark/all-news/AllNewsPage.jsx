@@ -38,7 +38,7 @@ import CreateJiraAction from '../shared/CreateJiraAction.jsx';
 import './all-news.css';
 const ReportEditor = React.lazy(() => import('../report-editor/ReportEditor.jsx'));
 
-export default function AllNewsPage({ capabilities=[], active=true }){
+export default function AllNewsPage({ capabilities=[], active=true, viewerName='' }){
   const { articles, heroExtra, loading, error, retry } = useBriefingFeed();
   const reviewAllowed = capabilities.includes('review.news.submit');
   const [activeLens, setActiveLens] = useState('all');
@@ -527,8 +527,8 @@ export default function AllNewsPage({ capabilities=[], active=true }){
       <DayWiseNews grouped={grouped} onOpen={setOpenArticle} onLike={(it)=> handleVote(it,'like')} onDislike={(it)=> handleVote(it,'dislike')} onFollow={handleSave} onHide={handleHide} onSourceOpen={handleCardSourceOpen} votes={votes} savedKeys={savedKeys} busyMap={busy} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} reviewAllowed={reviewAllowed} workflowReady={workflowStatus==='ready'} checkedMap={checked} selectedIds={selectedIds} approvedIds={approvedIds} onCheck={handleReviewCheck} onSubmitForReview={requestReviewSubmission} />
 
       <NewsArticleModal surface="shared_briefing" item={active ? withReactionSnapshot(openArticle, openArticle && votes[articleKey(openArticle)]) : null} onClose={()=>setOpenArticle(null)} saved={openArticle ? savedKeys.has(articleKey(openArticle)) : false} onSave={handleSave} onHide={async (it,closeEngagement)=>{ closeEngagement(); setOpenArticle(null); await handleHide(it); }} onReact={handleVote} savedHydrated={savedHydrated} reactionsHydrated={reactionsHydrated} />
-      {active && reviewAllowed && <NameModal article={pendingSelect} open={Boolean(pendingSelect)} onClose={()=>setPendingSelect(null)} onConfirm={confirmReviewSubmission} />}
-      {active && reviewAllowed && <NameModal article={batchSelect} confirmLabel="Send to Review Queue" description="Enter your name." open={Boolean(batchSelect)} onClose={()=>setBatchSelect(null)} onConfirm={confirmBatchSubmission} title={`Send ${selectedBatch.length} articles to Review Queue`} />}
+      {active && reviewAllowed && <NameModal viewerName={viewerName} article={pendingSelect} open={Boolean(pendingSelect)} onClose={()=>setPendingSelect(null)} onConfirm={confirmReviewSubmission} />}
+      {active && reviewAllowed && <NameModal viewerName={viewerName} article={batchSelect} confirmLabel="Send to Review Queue" description="Enter your name." open={Boolean(batchSelect)} onClose={()=>setBatchSelect(null)} onConfirm={confirmBatchSubmission} title={`Send ${selectedBatch.length} articles to Review Queue`} />}
       {active && reportItems && <React.Suspense fallback={<div role="status">Opening report editor…</div>}><ReportEditor items={reportItems} onClose={()=>setReportItems(null)} /></React.Suspense>}
       <DraftExportModal items={selectedBatch} open={active && draftExportOpen} source="sampark-all-news" onClose={()=>setDraftExportOpen(false)} />
       {reviewAllowed && selectedBatch.length > 0 && <div className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">

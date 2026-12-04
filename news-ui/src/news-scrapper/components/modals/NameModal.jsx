@@ -7,41 +7,40 @@ export default function NameModal({
   onClose,
   onConfirm,
   article,
+  viewerName,
   title = 'Select for Review',
   description = 'Enter your name to continue.',
   confirmLabel = 'Confirm Selection',
 }) {
-  const [name, setName] = useState(
-    localStorage.getItem('news-viewer-name')
-    || localStorage.getItem('initiator-name')
-    || ''
-  );
+  // Sampark passes the current server profile (including an explicit empty
+  // name). Only older callers use the legacy browser-local identity cache.
+  const knownName = String(viewerName === undefined
+    ? (localStorage.getItem('news-viewer-name') || localStorage.getItem('initiator-name') || '')
+    : (viewerName || '')).trim();
+  const hasKnownName = knownName.length >= 2;
+  const [name, setName] = useState(hasKnownName ? knownName : '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const dialogRef = useModalFocus(open, onClose);
 
   useEffect(() => {
     if (open) {
-      setName(
-        localStorage.getItem('news-viewer-name')
-        || localStorage.getItem('initiator-name')
-        || ''
-      );
+      setName(hasKnownName ? knownName : '');
       setErr('');
       setBusy(false);
     }
-  }, [open]);
+  }, [open, knownName, hasKnownName]);
 
   if (!open) return null;
 
   const submit = async () => {
     if (busy) return;
-    const v = name.trim();
-    if (!v) {
-      setErr('Name is required to send articles to Review Queue.');
+    const v = (hasKnownName ? knownName : name).trim();
+    if (v.length < 2) {
+      setErr('Enter a name containing at least two characters.');
       return;
     }
-    localStorage.setItem('initiator-name', v);
+    if (viewerName === undefined) localStorage.setItem('initiator-name', v);
     setBusy(true);
     setErr('');
     try {
@@ -64,7 +63,7 @@ export default function NameModal({
         </div>
         <div className="body">
           <div className="text-sm text-slate-400">
-            {name ? `This action will be attributed to ${name}.` : description}
+            {hasKnownName ? `This action will be attributed to ${knownName}.` : description}
           </div>
           {article?.title && (
             <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
@@ -72,12 +71,12 @@ export default function NameModal({
               <div className="mt-2 text-sm font-semibold leading-snug text-slate-100">{article.title}</div>
             </div>
           )}
-          {name ? (
+          {hasKnownName ? (
             <div className="selection-identity mt-5">
-              <span>{name.slice(0, 2).toUpperCase()}</span>
+              <span>{knownName.slice(0, 2).toUpperCase()}</span>
               <div>
                 <small>Submitting as</small>
-                <strong>{name}</strong>
+                <strong>{knownName}</strong>
               </div>
               <Icon name="shield" size={16} />
             </div>

@@ -4597,16 +4597,18 @@ def get_workflow(request: Request):
 def select_news(request: Request, item: dict = Body(...)):
     capability_service.require_capability(request, "review.news.submit")
     profile = get_profile_for_request(request)
-    viewer_ip = get_client_ip(request)
-    viewer_key = get_viewer_key(viewer_ip)
-    viewer_name = get_viewer_profile(viewer_ip).get("display_name") or get_team_owner_for_ip(viewer_ip)
+    viewer_key = get_private_viewer_key(request)
+    viewer_name = get_signed_viewer_display_name(request).strip()
+    submitted_name = str(item.get("selected_by") or "").strip()
+    if not viewer_name and len(submitted_name) >= 2:
+        viewer_name = submitted_name
     with workflow_lock:
         store = load_workflow_store(request)
         if any(i.get("title") == item.get("title") for i in store["selected"]):
             return {"status": "exists", "message": "Already selected", "profile": profile}
         item["profile"] = profile
         item["selected_by_id"] = viewer_key
-        item["selected_by"] = viewer_name or str(item.get("selected_by", "")).strip() or "Unknown"
+        item["selected_by"] = viewer_name or "Unknown"
         store["selected"].append(item)
         save_workflow_store(store, request)
     record_browser_activity_best_effort(request, "workflow_select", {"title": item.get("title"), "article_key": _article_identity(item)})
@@ -4620,12 +4622,8 @@ def import_archived_news(request: Request, payload: dict = Body(...)):
     capability_service.require_capability(request, "review.news.submit")
     profile = get_profile_for_request(request)
     client_ip = get_client_ip(request)
-    viewer_key = get_viewer_key(client_ip)
-    viewer_name = (
-        get_viewer_profile(client_ip).get("display_name")
-        or get_team_owner_for_ip(client_ip)
-        or "Unknown"
-    )
+    viewer_key = get_private_viewer_key(request)
+    viewer_name = get_signed_viewer_display_name(request).strip() or "Unknown"
     fingerprint = str(payload.get("_tracking_fingerprint") or "unknown")
     items = payload.get("items", [])
     if not isinstance(items, list) or not items:
@@ -4696,7 +4694,8 @@ def approve_news(request: Request, payload: dict = Body(...)):
     capability_service.require_capability(request, "review.news.approve")
     profile = get_profile_for_request(request)
     item_title = payload.get("title")
-    approver_ip = get_client_ip(request)
+    approver_key = get_private_viewer_key(request)
+    approver_name = get_signed_viewer_display_name(request).strip() or "Authorized user"
     with workflow_lock:
         store = load_workflow_store(request)
         item_to_approve = next((i for i in store["selected"] if i["title"] == item_title), None)
@@ -4704,12 +4703,8 @@ def approve_news(request: Request, payload: dict = Body(...)):
             return {"status": "error", "message": "Item not found", "profile": profile}
         store["selected"] = [i for i in store["selected"] if i["title"] != item_title]
         item_to_approve["profile"] = profile
-        item_to_approve["approved_by_id"] = get_viewer_key(approver_ip)
-        item_to_approve["approved_by"] = (
-            get_viewer_profile(approver_ip).get("display_name")
-            or get_team_owner_for_ip(approver_ip)
-            or "Authorized user"
-        )
+        item_to_approve["approved_by_id"] = approver_key
+        item_to_approve["approved_by"] = approver_name
         item_to_approve["approved_at"] = datetime.datetime.now().isoformat(timespec="minutes")
         store["approved"].append(item_to_approve)
         save_workflow_store(store, request)
