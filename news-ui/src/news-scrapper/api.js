@@ -207,15 +207,15 @@ function normalizeKeywordsForApi(keywords) {
 }
 
 // ---------- Briefing / feed ----------
-export const getLatestBriefing = () => cachedJsonFetch('/latest-briefing', { staleMs: 30_000 });
-export const getSharedBriefing = () => cachedJsonFetch('/briefing/shared/latest', { staleMs: 30_000 });
-export const getSamsungInternalFeed = (limit = 100) =>
-  cachedJsonFetch(`/internal-content/samsung-feed?limit=${Math.max(1, Math.min(Number(limit) || 100, 100))}`, { staleMs: 60_000 });
+export const getLatestBriefing = ({ includeHero = false } = {}) => cachedJsonFetch('/latest-briefing' + (includeHero ? '?include_hero=true' : ''), { staleMs: 30_000 });
+export const getSharedBriefing = ({ includeHero = false } = {}) => cachedJsonFetch('/briefing/shared/latest' + (includeHero ? '?include_hero=true' : ''), { staleMs: 30_000 });
+export const getSamsungInternalFeed = (limit = 100, { englishOnly = false } = {}) =>
+  cachedJsonFetch(`/internal-content/samsung-feed?limit=${Math.max(1, Math.min(Number(limit) || 100, 100))}${englishOnly ? '&english_only=true' : ''}`, { staleMs: 60_000 });
 
 // Samsung News only: each request is bounded, but offset can reach all
 // eligible records retained in the Samsung briefing archive.
 export const getSamsungInternalFeedPage = ({
-  limit = 100, offset = 0, channel = '', order = 'newest', focus = '',
+  limit = 100, offset = 0, channel = '', order = 'newest', focus = '', englishOnly = true,
 } = {}) => {
   const params = new URLSearchParams({
     limit: String(Math.max(1, Math.min(100, Math.trunc(Number(limit) || 100)))),
@@ -224,6 +224,7 @@ export const getSamsungInternalFeedPage = ({
   });
   if (['global', 'local', 'sampark'].includes(channel)) params.set('channel', channel);
   if (focus) params.set('focus', String(focus));
+  if (englishOnly) params.set('english_only', 'true');
   return cachedJsonFetch('/internal-content/samsung-feed?' + params.toString(), { staleMs: 60_000 });
 };
 export const getBriefingMeta   = () => cachedJsonFetch('/briefing/meta', { staleMs: 30_000 });

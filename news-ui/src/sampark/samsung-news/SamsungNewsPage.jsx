@@ -8,15 +8,13 @@ import SriDStoryModal from './SriDStoryModal.jsx';
 import SriDInternalModal from './SriDInternalModal.jsx';
 import SriDDocumentModal from './SriDDocumentModal.jsx';
 import {
-  getLatestBriefing, getPublishedInternalContent, getSamsungInternalFeed, getSamsungInternalFeedPage, getSharedBriefing,
+  getPublishedInternalContent, getSamsungInternalFeed, getSamsungInternalFeedPage,
 } from '../../news-scrapper/api.js';
-import { isSamsungSignal, splitByScope } from '../../news-scrapper/internal/samsungInternalModel.js';
-import { normalizeList } from '../../news-scrapper/utils/normalize.js';
+import { splitByScope } from '../../news-scrapper/internal/samsungInternalModel.js';
 import { useArticleEngagement } from '../shared/useArticleEngagement.js';
 import useDossierReactions from '../shared/useDossierReactions.js';
 import { withReactionSnapshot } from '../../news-scrapper/utils/reactionSync.js';
 import SamparkWorldExplorer from '../world-explorer/SamparkWorldExplorer.jsx';
-import { worldArticleLocation } from '../world-explorer/worldExplorerModel.js';
 import SamsungChannelTabs from './SamsungChannelTabs.jsx';
 import SamsungChannelContent from './SamsungChannelContent.jsx';
 import { buildSamparkSamsungModel, publishedRecordToSignal, samsungItemKey } from './samsungNewsModel.js';
@@ -114,25 +112,7 @@ export default function SamsungNewsPage({ active = true } = {}) {
     setPagingSupported(false);
     Promise.all([
       getSamsungInternalFeedPage({ limit: SAMSUNG_NEWS_FETCH_BATCH, order: 'newest' })
-        .catch(() => getSamsungInternalFeed(100)).catch(async () => {
-        // Preserve existing fallback from shared/latest briefing.
-        const briefing = await getSharedBriefing().catch(() => getLatestBriefing());
-        const all = normalizeList(
-          briefing?.result || briefing?.results || briefing?.articles || briefing || [],
-        ).filter((item) => isSamsungSignal(item) || worldArticleLocation(item).kind !== 'worldwide');
-        const split = splitByScope(all);
-        // Keep newly added official country and business sources in the fallback
-        // when the legacy source matcher doesn't recognize their labels.
-        const classified = new Set([...split.global, ...split.local, ...split.inside]);
-        const additionalGlobal = all.filter((item) =>
-          !classified.has(item) && worldArticleLocation(item).kind !== 'worldwide');
-        return {
-          global: [...split.global, ...additionalGlobal],
-          local: split.local,
-          inside: split.inside,
-          sampark: split.inside,
-        };
-      }),
+        .catch(() => getSamsungInternalFeed(100, { englishOnly: true })),
       getPublishedInternalContent().then((response) => ({
         records: publishedRecordsFromResponse(response), error: '',
       })).catch((loadError) => ({

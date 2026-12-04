@@ -390,6 +390,7 @@ export const WORLD_REGIONAL_DESKS = Object.freeze(OFFICIAL_WORLD_SOURCES.filter(
 function sourceNames(article) {
   const nested = article?.sources || article?.source_list || [];
   return [
+    article?.samsung_original_source,
     article?.source,
     article?.src,
     article?.source_name,

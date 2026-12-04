@@ -5072,15 +5072,24 @@ def get_briefing_meta(request: Request):
 # ==========================================
 @app.get("/latest-briefing")
 @_briefing_snapshot
-def get_latest_briefing(request: Request):
+def get_latest_briefing(request: Request, include_hero: bool = False):
     profile = get_profile_for_request(request)
     client_ip = get_client_ip(request)
     viewer_key = get_private_viewer_key(request)
     latest = get_latest_briefing_file_for_profile(profile)
     if latest:
         try:
-            data = general_news_items(read_briefing_payload(latest))
-            if data and len(data) > 0:
+            payload = read_briefing_payload(latest)
+            data = general_news_items(payload)
+            hero_extra = []
+            if include_hero:
+                from news_scrapper.samsung_internal_feed import all_news_hero_eligible
+                hero_extra = [item for item in payload if is_regional_newsroom_only(item)
+                              and all_news_hero_eligible(item)]
+                hero_extra = filter_viewer_hidden(hero_extra, request, "default")
+                hero_extra = filter_viewer_hidden(hero_extra, request, "broadcast")
+                hero_extra = apply_learned_regions(hero_extra, profile)
+            if data or hero_extra:
                 visible_data = apply_learned_regions(
                     filter_viewer_hidden(data, request, profile),
                     profile,
@@ -5091,6 +5100,8 @@ def get_latest_briefing(request: Request):
                     profile,
                     get_viewer_saved_items(request, profile),
                 )
+                if include_hero:
+                    ranked_data = [dict(item, all_news_hero_eligible=all_news_hero_eligible(item)) for item in ranked_data]
                 signed_name = get_signed_viewer_display_name(request)
                 personalization["viewer_name"] = (
                     signed_name
@@ -5100,6 +5111,7 @@ def get_latest_briefing(request: Request):
                 return {
                     "status": "success",
                     "result": ranked_data,
+                    **({"hero_extra": hero_extra} if include_hero else {}),
                     "type": "scheduler",
                     "source": "shared",
                     "profile": public_profile_name(profile),
@@ -5304,6 +5316,7 @@ def get_samsung_internal_feed(
     channel: str | None = Query(None, pattern="^(global|local|sampark)$"),
     order: str = Query("ranked", pattern="^(ranked|newest)$"),
     focus: str | None = Query(None, max_length=2048),
+    english_only: bool = False,
 ):
     """Page the complete retained Samsung archive; do not start a crawl.
 
@@ -5325,7 +5338,7 @@ def get_samsung_internal_feed(
     # Only Samsung News's opt-in paging/order/focus queries scan uncapped.
     if offset == 0 and channel is None and order == "ranked" and not focus:
         legacy = build_samsung_internal_feed(archive_files, limit=limit, read_payload=read_briefing_payload,
-                                             signatures=briefing_signatures(archive_files) if INTELLIGENCE_SQLITE_AUTHORITATIVE else None)
+                                             english_only=english_only, signatures=briefing_signatures(archive_files) if INTELLIGENCE_SQLITE_AUTHORITATIVE else None)
         for channel_id in ("global", "local", "sampark"):
             visible = filter_viewer_hidden(legacy[channel_id], request, profile)
             legacy[channel_id] = apply_learned_regions(visible, profile)
@@ -5334,7 +5347,7 @@ def get_samsung_internal_feed(
         return legacy
 
     payload = build_samsung_internal_feed(archive_files, limit=None, read_payload=read_briefing_payload,
-                                          signatures=briefing_signatures(archive_files) if INTELLIGENCE_SQLITE_AUTHORITATIVE else None)
+                                          english_only=english_only, signatures=briefing_signatures(archive_files) if INTELLIGENCE_SQLITE_AUTHORITATIVE else None)
     totals = {}
     focus_match = None
     focus_channel = None
@@ -5361,7 +5374,7 @@ def get_samsung_internal_feed(
             for item in visible:
                 if requested_focus in {
                     str(item.get(key) or "") for key in (
-                        "id", "canonical_link", "link", "url", "title"
+                        "id", "canonical_link", "link", "url", "title", "samsung_original_title"
                     )
                 }:
                     focus_match = item

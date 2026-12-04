@@ -12,7 +12,8 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 
 from core.settings import NEWS_RUNTIME_DIR
-from news_scrapper.newsroom_visibility import general_news_items
+from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
+from news_scrapper.samsung_internal_feed import all_news_hero_eligible
 from .identity import clear_viewer_cookie, resolve_viewer
 from .candidates import article_id, collect_candidates
 from .events import aggregate_quality_metrics
@@ -99,7 +100,7 @@ def _briefing_snapshot(fn):
 
 
 @_briefing_snapshot
-def _profile_and_articles(request: Request) -> tuple[str, list[dict]]:
+def _profile_and_articles(request: Request, hero_extra: list | None = None) -> tuple[str, list[dict]]:
     legacy = _legacy()
     profile = legacy.get_profile_for_request(request)
     serving_profile = legacy.DEFAULT_PROFILE if UNIFIED_CORPUS_ENABLED else profile
@@ -118,13 +119,24 @@ def _profile_and_articles(request: Request) -> tuple[str, list[dict]]:
                 payload = json.load(handle)
     except (OSError, json.JSONDecodeError):
         return profile, []
-    articles = general_news_items(payload) if isinstance(payload, list) else []
-    if UNIFIED_CORPUS_ENABLED:
-        visible = legacy.filter_viewer_hidden(articles, request, "default")
-        visible = legacy.filter_viewer_hidden(visible, request, "broadcast")
-        return "unified", legacy.apply_learned_regions(visible, legacy.DEFAULT_PROFILE)
-    visible = legacy.filter_viewer_hidden(articles, request, profile)
-    return profile, legacy.apply_learned_regions(visible, profile)
+    payload = payload if isinstance(payload, list) else []
+    articles = general_news_items(payload)
+    def visible_records(records):
+        if UNIFIED_CORPUS_ENABLED:
+            visible = legacy.filter_viewer_hidden(records, request, "default")
+            visible = legacy.filter_viewer_hidden(visible, request, "broadcast")
+            return legacy.apply_learned_regions(visible, legacy.DEFAULT_PROFILE)
+        visible = legacy.filter_viewer_hidden(records, request, profile)
+        return legacy.apply_learned_regions(visible, profile)
+    visible = visible_records(articles)
+    if hero_extra is not None:
+        visible = [dict(item, all_news_hero_eligible=all_news_hero_eligible(item)) for item in visible]
+        # Regional clusters remain absent from ordinary All News.
+        hero_extra.extend(visible_records([
+            item for item in payload if is_regional_newsroom_only(item)
+            and all_news_hero_eligible(item)
+        ]))
+    return ("unified" if UNIFIED_CORPUS_ENABLED else profile), visible
 
 
 def _resolve(request: Request, response: Response) -> tuple[str, bool, str]:
@@ -1028,8 +1040,9 @@ def recommendation_analytics(request: Request, key: str = Query(default=None)):
 
 
 @router.get("/briefing/shared/latest")
-def shared_briefing(request: Request):
-    profile, articles = _profile_and_articles(request)
+def shared_briefing(request: Request, include_hero: bool = False):
+    hero_extra = [] if include_hero else None
+    profile, articles = _profile_and_articles(request, hero_extra)
     return {
         "status": "success" if articles else "empty",
         "result": articles,
@@ -1037,6 +1050,7 @@ def shared_briefing(request: Request):
         "type": "scheduler",
         "source": "shared",
         "personalization": {"applied": False},
+        **({"hero_extra": hero_extra} if include_hero else {}),
     }
 
 

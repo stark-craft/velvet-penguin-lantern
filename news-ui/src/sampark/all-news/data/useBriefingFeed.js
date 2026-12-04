@@ -8,6 +8,7 @@ import { imageOf } from '../allNewsModel.js';
 // Do NOT merge Samsung Internal/SRI-D data; that belongs to Samsung News.
 export default function useBriefingFeed(){
   const [articles, setArticles] = useState([]);
+  const [heroExtra, setHeroExtra] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
@@ -15,10 +16,11 @@ export default function useBriefingFeed(){
   const load = useCallback(async()=>{
     setLoading(true); setError('');
     try{
-      const data = await getSharedBriefing().catch(()=> getLatestBriefing());
+      const data = await getSharedBriefing({ includeHero: true }).catch(()=> getLatestBriefing({ includeHero: true }));
       const raw = data?.result || data?.results || data?.articles || data || [];
       const normalized = normalizeList(raw).map(it=> ({...it, image_url: imageOf(it)}));
       setArticles(normalized);
+      setHeroExtra(normalizeList(data?.hero_extra || []).map(it=> ({...it, image_url: imageOf(it)})));
     }catch(e){
       setError(e?.message || 'Could not load briefing.');
     }finally{ setLoading(false); }
@@ -28,5 +30,5 @@ export default function useBriefingFeed(){
 
   const retry = ()=> setRetryKey(k=>k+1);
 
-  return { articles, loading, error, retry };
+  return { articles, heroExtra, loading, error, retry };
 }

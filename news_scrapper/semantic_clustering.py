@@ -574,6 +574,11 @@ class MinimalSemanticEngine:
             "name": article.get("source", "Unknown"),
             "link": article.get("link", "#"),
             "date": article.get("date", ""),
+            "title": article.get("title", ""),
+            "newsroom_language": article.get("newsroom_language", ""),
+            "language": article.get("language", ""),
+            "source_id": article.get("source_id", ""),
+            "snippet": str(article.get("snippet") or "")[:500],
         }]
         return {
             "title": article.get("title", "Untitled"),
@@ -728,6 +733,11 @@ class MinimalSemanticEngine:
                     "name": art.get("source", "Unknown"),
                     "link": art.get("link", "#"),
                     "date": art.get("date", ""),
+                    "title": art.get("title", ""),
+                    "newsroom_language": art.get("newsroom_language", ""),
+                    "language": art.get("language", ""),
+                    "source_id": art.get("source_id", ""),
+                    "snippet": str(art.get("snippet") or "")[:500],
                 })
 
             final_output.append({
@@ -871,6 +881,11 @@ class MinimalSemanticEngine:
                     "name": art.get("source", "Unknown"),
                     "link": art.get("link", "#"),
                     "date": art.get("date", ""),
+                    "title": art.get("title", ""),
+                    "newsroom_language": art.get("newsroom_language", ""),
+                    "language": art.get("language", ""),
+                    "source_id": art.get("source_id", ""),
+                    "snippet": str(art.get("snippet") or "")[:500],
                 })
 
             final_output.append({

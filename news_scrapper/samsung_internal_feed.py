@@ -16,10 +16,12 @@ import threading
 from copy import deepcopy
 from pathlib import Path
 from typing import Iterable
+from functools import lru_cache
+from urllib.parse import urlsplit, unquote
 from news_scrapper.newsroom_visibility import is_regional_newsroom_only
 
 
-PROJECTION_CLASSIFIER_VERSION = "samsung-channels-v5-regional-exclusive"
+PROJECTION_CLASSIFIER_VERSION = "samsung-channels-v6-english-representative"
 _PROJECTION_CACHE: dict[tuple, dict] = {}
 _PROJECTION_CACHE_LOCK = threading.Lock()
 
@@ -117,6 +119,193 @@ def is_samsung_related(article: dict) -> bool:
     return bool(SAMSUNG_TOPIC.search(haystack))
 
 
+def samsung_channel(article: dict) -> str | None:
+    if is_sampark_source(article):
+        return "sampark"
+    if is_samsung_local_source(article):
+        return "local"
+    if ((is_samsung_global_source(article) and is_samsung_related(article))
+            or (is_regional_newsroom_only(article) and _text(article.get("title"))
+                and not NON_ARTICLE_TITLE.fullmatch(_text(article.get("title"))))):
+        return "global"
+    return None
+
+
+def _source_records(article):
+    primary = dict(article)
+    primary["name"] = article.get("source") or article.get("src") or article.get("publisher")
+    result = [primary]
+    for field in ("sources", "source_list"):
+        values = article.get(field) or []
+        if isinstance(values, (str, dict)):
+            values = [values]
+        result.extend(dict(value) if isinstance(value, dict) else {"name": value}
+                      for value in values)
+    return result
+
+
+def _source_name(source):
+    return _text(source.get("name") or source.get("source") or source.get("publisher")
+                 or source.get("src") or source.get("site_name") or source.get("source_name"))
+
+
+def _source_link(source):
+    return _text(source.get("link") or source.get("url"))
+
+
+@lru_cache(maxsize=1)
+def _newsroom_registry():
+    sites = json.loads((Path(__file__).parent / "config" / "sites.json").read_text(encoding="utf-8"))
+    names, ids, editions = {}, {}, {}
+    for site in sites:
+        if not site.get("samsung_official_newsroom"):
+            continue
+        names[_text(site.get("name")).casefold()] = site
+        ids[_text(site.get("id")).casefold()] = site
+        parsed = urlsplit(_text(site.get("url")))
+        if parsed.hostname == "news.samsung.com":
+            editions[parsed.path.strip("/").split("/", 1)[0].casefold()] = site
+    return names, ids, editions
+
+
+def _registered_source(source):
+    names, ids, editions = _newsroom_registry()
+    try:
+        parsed = urlsplit(_source_link(source))
+        if parsed.hostname == "news.samsung.com":
+            edition = parsed.path.strip("/").split("/", 1)[0].casefold()
+            if edition in editions:
+                return editions[edition]
+    except ValueError:
+        pass
+    return (names.get(_source_name(source).casefold())
+            or ids.get(_text(source.get("source_id")).casefold()) or {})
+
+
+def distinct_source_count(article):
+    """Actual publisher/edition identities, not duplicate pages or claimed counts."""
+    identities = set()
+    for source in _source_records(article):
+        registered = _registered_source(source)
+        name = " ".join(_source_name(source).casefold().split())
+        if registered:
+            identities.add("newsroom:" + str(registered["id"]))
+        elif name and name not in {"unknown", "unknown source"}:
+            identities.add("name:" + name)
+        else:
+            try:
+                hostname = urlsplit(_source_link(source)).hostname
+            except ValueError:
+                hostname = None
+            if hostname:
+                identities.add("host:" + hostname.casefold().removeprefix("www."))
+    return len(identities)
+
+
+def all_news_hero_eligible(article):
+    channel = samsung_channel(article)
+    if channel == "sampark":
+        return False
+    if channel in {"local", "global"}:
+        return distinct_source_count(article) > 10
+    return not is_regional_newsroom_only(article)
+
+
+def _english_source(source):
+    registered = _registered_source(source)
+    lang = _text(registered.get("newsroom_language") or source.get("newsroom_language")
+                 or source.get("language") or source.get("lang")).casefold().replace("_", "-")
+    if lang:
+        return lang == "english" or lang.split("-", 1)[0] == "en"
+    return _source_name(source).casefold() == "sammobile"
+
+
+_ENGLISH_WORD = re.compile(
+    r"\b(?:the|a|an|and|of|for|to|with|in|on|at|by|from|is|are|has|have|will|"
+    r"new|launches|launch|announces|introduces|unveils|brings|expands|reveals|"
+    r"introducing|technology|devices|experience|users|customers|available|"
+    r"features|smartphone|series|update|innovation|news)\b", re.I)
+
+
+def _likely_english(value):
+    # Conservative legacy fallback, not a language detector or translation.
+    text = _text(value)
+    return bool(text and not re.search(r"[\u0400-\u052f\u0590-\u0fff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", text)
+                and _ENGLISH_WORD.search(text))
+
+
+def _slug_headline(link):
+    # Older records lack individual source headlines. A readable English
+    # edition URL can provide a display label, not an exact quoted headline.
+    try:
+        slug = unquote(urlsplit(link).path.rstrip("/").rsplit("/", 1)[-1])
+    except ValueError:
+        return ""
+    slug = re.sub(r"\.(?:html?|aspx?)$", "", slug, flags=re.I)
+    words = re.sub(r"[-_]+", " ", slug).strip()
+    if len(re.findall(r"[A-Za-z]{2,}", words)) < 3 or not _likely_english(words):
+        return ""
+    return words[0].upper() + words[1:]
+
+
+def project_english_card(article, channel):
+    """Prefer India English for Local, otherwise verified English coverage.
+
+    Keep the original canonical link, stable share ID, original geographic
+    source and all clustered sources. Never modify the archived payload.
+    """
+    sources = _source_records(article)
+    primary = sources[0]
+    candidates = [(index, source) for index, source in enumerate(sources)
+                  if _english_source(source) and _source_link(source).startswith(("https://", "http://"))]
+    def priority(pair):
+        index, source = pair
+        registered = _registered_source(source)
+        india = (_text(registered.get("newsroom_country")).casefold() == "in"
+                 or _source_name(source).casefold() == "samsung india newsroom")
+        return (0 if channel == "local" and india else 1, index)
+
+    for index, chosen in sorted(candidates, key=priority):
+        selected_link = _source_link(chosen)
+        selected_name = _source_name(chosen) or _text(_registered_source(chosen).get("name"))
+        canonical = _text(article.get("canonical_link") or article.get("link") or article.get("url"))
+        out = dict(article)
+        out["samsung_original_source"] = _source_name(primary)
+        out["samsung_original_title"] = article.get("title") or ""
+        out["canonical_link"] = canonical
+        out["source"] = out["src"] = selected_name
+        out["link"] = out["url"] = selected_link
+        out["samsung_display_language"] = "en"
+        if index != 0:
+            headline = _text(chosen.get("title") or chosen.get("headline"))
+            if not headline and _likely_english(article.get("title")):
+                headline = _text(article.get("title"))
+            if not headline:
+                headline = _slug_headline(selected_link)
+            if not headline:
+                continue
+            out["title"] = headline
+            if not out.get("id"):
+                out["id"] = article.get("title") or canonical
+            excerpt = _text(chosen.get("summary") or chosen.get("snippet"))
+            lead = _text(article.get("summary_lead") or article.get("summary"))
+            if not _likely_english(lead):
+                lead = excerpt
+            out["summary"] = out["summary_lead"] = lead
+            points = article.get("summary_points") or article.get("key_points") or []
+            points = [p for p in points if _likely_english(p)] if isinstance(points, list) else []
+            out["summary_points"] = out["key_points"] = points
+            out["master_summary"] = " ".join([lead, *points]).strip()
+            out["ppt_summary"] = out["master_summary"]
+            for field in ("full_contents", "full_content", "summary_input", "description", "snippet", "headline"):
+                out.pop(field, None)
+            for field in ("why_it_matters", "why_matters", "insight", "ai_opinion"):
+                if not _likely_english(out.get(field)):
+                    out.pop(field, None)
+        return out
+    return None
+
+
 def article_date(article: dict, fallback: dt.date | None = None) -> dt.date | None:
     for key in ("date", "published_at", "publishedAt", "first_seen", "generated_at"):
         value = _text(article.get(key))
@@ -140,7 +329,7 @@ def archive_date(path: str | os.PathLike[str]) -> dt.date | None:
 
 
 def _article_identity(article: dict) -> str:
-    link = _text(article.get("link") or article.get("url")).casefold().rstrip("/")
+    link = _text(article.get("canonical_link") or article.get("link") or article.get("url")).casefold().rstrip("/")
     if link:
         return f"url:{link}"
     title = re.sub(r"\s+", " ", _text(article.get("title")).casefold())
@@ -232,6 +421,7 @@ def build_samsung_internal_feed(
     limit: int | None = 100,
     read_payload=None,
     signatures=None,
+    english_only: bool = False,
 ) -> dict:
     """Project all retained archives into explicit Samsung Internal channels.
 
@@ -246,6 +436,7 @@ def build_samsung_internal_feed(
     signature = ((PROJECTION_CLASSIFIER_VERSION, safe_limit, "sqlite", tuple(sorted(signatures.items())))
                  if signatures is not None else
                  _projection_signature(archive_paths, -1 if safe_limit is None else safe_limit))
+    signature = (*signature, bool(english_only))
     with _PROJECTION_CACHE_LOCK:
         cached = _PROJECTION_CACHE.get(signature)
         if cached is not None:
@@ -262,22 +453,19 @@ def build_samsung_internal_feed(
     sampark_records: list[dict] = []
 
     for record in records:
-        if is_sampark_source(record):
-            record["samsung_internal_channel"] = "sampark"
+        channel = samsung_channel(record)
+        if not channel:
+            continue
+        record["samsung_internal_channel"] = channel
+        if english_only and channel in {"local", "global"}:
+            record = project_english_card(record, channel)
+            if record is None:
+                continue
+        if channel == "sampark":
             sampark_records.append(record)
-        elif is_samsung_local_source(record):
-            # Preserve the existing India-only channel, including Bharat.
-            record["samsung_internal_channel"] = "local"
+        elif channel == "local":
             local_records.append(record)
-        elif (
-            (is_samsung_global_source(record) and is_samsung_related(record))
-            or (
-                is_regional_newsroom_only(record)
-                and _text(record.get("title"))
-                and not NON_ARTICLE_TITLE.fullmatch(_text(record.get("title")))
-            )
-        ):
-            record["samsung_internal_channel"] = "global"
+        else:
             global_records.append(record)
 
     global_ranked = _rank_deduplicate(global_records, safe_limit)

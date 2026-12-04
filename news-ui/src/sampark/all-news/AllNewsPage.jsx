@@ -39,7 +39,7 @@ import './all-news.css';
 const ReportEditor = React.lazy(() => import('../report-editor/ReportEditor.jsx'));
 
 export default function AllNewsPage({ capabilities=[], active=true }){
-  const { articles, loading, error, retry } = useBriefingFeed();
+  const { articles, heroExtra, loading, error, retry } = useBriefingFeed();
   const reviewAllowed = capabilities.includes('review.news.submit');
   const [activeLens, setActiveLens] = useState('all');
   const [draftFilters, setDraftFilters] = useState({ region:'all', category:'all', source:'all', date:'all' });
@@ -112,8 +112,8 @@ export default function AllNewsPage({ capabilities=[], active=true }){
   const options = useMemo(()=> deriveFilterOptions(articles), [articles]);
 
   // single briefing dataset -> filtered by lens + applied filters + hidden (no Samsung Internal merge)
-  const filtered = useMemo(()=>{
-    return articles.filter(it=> {
+  const filterArticles = useCallback((items)=>{
+    return items.filter(it=> {
       if(!it) return false;
       if(hiddenKeys.has(articleKey(it))) return false;
       if(!matchesBriefingLens(it, activeLens)) return false;
@@ -123,9 +123,20 @@ export default function AllNewsPage({ capabilities=[], active=true }){
       if(appliedFilters.date!=='all' && it.date!==appliedFilters.date) return false;
       return true;
     });
-  },[articles, activeLens, appliedFilters, hiddenKeys]);
+  },[activeLens, appliedFilters, hiddenKeys]);
 
-  const featured = useMemo(()=> selectFeatured(filtered, 5), [filtered]);
+  const filtered = useMemo(()=> filterArticles(articles), [articles, filterArticles]);
+  const featured = useMemo(()=> {
+    const eligible = filtered.filter(item => item.all_news_hero_eligible !== false);
+    const seen = new Set(eligible.map(articleKey));
+    const extras = filterArticles(heroExtra).filter(item => {
+      const key = articleKey(item);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return selectFeatured([...eligible, ...extras], 5);
+  }, [filtered, heroExtra, filterArticles]);
   const railItems = useMemo(()=> selectAllNewsRail(filtered, 10), [filtered]);
   const importantNews = useMemo(
     () => selectImportantNews(filtered, {
