@@ -277,6 +277,12 @@ function SamparkMoreForYouCard({ item, saved, savedReady, isPending, onOpen, onS
   );
 }
 
+function mapDailyItems(feed, mapper) {
+  if (!feed?.daily_intelligence?.sections) return feed;
+  const sections = Object.fromEntries(Object.entries(feed.daily_intelligence.sections).map(([id, values]) => [id, mapper(values)]));
+  return { ...feed, daily_intelligence: { ...feed.daily_intelligence, sections, count: Object.values(sections).flat().length } };
+}
+
 function AdaptiveFeaturedCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} large={props.large} /> : <SamparkForYouCard {...props} />; }
 function AdaptiveMoreCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} /> : <SamparkMoreForYouCard {...props} />; }
 
@@ -371,7 +377,7 @@ export default function SamparkForYou({ active = true } = {}) {
     const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) loadMore(); }, { rootMargin: "160px" });
     observer.observe(moreRef.current);
     return () => observer.disconnect();
-  }, [active, status?.adaptive_enabled, feed?.cursor, loadingMore, loadMore]);
+  }, [active, status?.adaptive_enabled, feed?.cursor, loading, loadingMore, loadMore]);
 
   const loadSavedState = useCallback(async () => {
     const requestId = savedRequest.current + 1;
@@ -452,7 +458,7 @@ export default function SamparkForYou({ active = true } = {}) {
     wasActiveRef.current = active;
   }, [active, loadSavedState, loadActivity]);
 
-  const reactionSignature = useMemo(() => items.filter(item => !isResearch(item)).map(reactionIdentity).filter(Boolean).join('|'), [items]);
+  const reactionSignature = useMemo(() => [...new Set([...items, ...Object.values(feed?.daily_intelligence?.sections || {}).flat()].filter(item => !isResearch(item)).map(reactionIdentity).filter(Boolean))].join("|"), [items, feed?.daily_intelligence]);
   useEffect(() => {
     if (!active || !reactionSignature) return undefined;
     let cancelled = false;
@@ -472,6 +478,7 @@ export default function SamparkForYou({ active = true } = {}) {
           return snapshots[identity] ? { ...candidate, reactions: snapshots[identity] } : candidate;
         };
         setItems((current) => current.map(apply));
+        setFeed(current => mapDailyItems(current, section => section.map(apply)));
         setOpenArticle((current) => current ? apply(current) : current);
       } catch {} finally { running = false; }
     };
@@ -492,6 +499,7 @@ export default function SamparkForYou({ active = true } = {}) {
       const apply = item => matchesReactionUpdate(item, update)
         ? withReactionSnapshot(item, update.snapshot) : item;
       setItems(current => current.map(apply));
+      setFeed(current => mapDailyItems(current, section => section.map(apply)));
       setOpenArticle(current => current ? apply(current) : current);
       // Refresh the actual weekly counter when any surface confirms a vote.
       if (active) loadActivity();
@@ -626,10 +634,11 @@ export default function SamparkForYou({ active = true } = {}) {
     return runItemAction('hide', item, async () => {
       try {
         await hideArticleForViewer(item);
+        setFeed(current => mapDailyItems(current, section => section.filter(value => articleKey(value) !== key)));
         record('hide', item);
         setTimeout(() => loadActivity(), 700);
       } catch (e) {
-        setItems((current) => hideRollback(current, captured, prevKey, nextKey, capturedIndex));
+        if (capturedIndex >= 0) setItems((current) => hideRollback(current, captured, prevKey, nextKey, capturedIndex));
         setActionNotice({ message: e?.message || 'Hide failed' });
         throw e;
       }

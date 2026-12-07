@@ -9,7 +9,8 @@ const LABELS = { repository: 'Open source', paper: 'Research paper', model: 'AI 
 export const isResearch = item => Boolean(item?.artifact_id && LANES[item?.content_type]);
 const researchPath = item => '/research/' + LANES[item.content_type] + '?focus=' + encodeURIComponent(item.artifact_id);
 const safeImage = value => {
-  try { const url = new URL(String(value || ''), window.location.origin); return ['http:', 'https:'].includes(url.protocol) && value ? url.href : ''; } catch { return ''; }
+  if (typeof value !== 'string' || !/^(https?:\/\/|\/)/i.test(value.trim())) return '';
+  try { const url = new URL(value, window.location.origin); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
 };
 function Image({ value }) {
   const [failed, setFailed] = useState(false);
@@ -17,8 +18,10 @@ function Image({ value }) {
   const src = safeImage(value);
   return src && !failed ? <img alt="" loading="lazy" onError={() => setFailed(true)} src={src} /> : <span className="tax-adaptive-art" aria-hidden="true" />;
 }
-function Story({ item, onClick }) {
-  return <><span className="tax-adaptive-type">{item.emerging_signal ? 'Emerging signal · ' : ''}{LABELS[item.content_type] || 'News'} · {item.source || item.src || 'TechAXis'}</span><strong>{item.title}</strong>{item.summary && <p>{item.summary}</p>}</>;
+function Story({ item }) {
+  const summary = typeof item.summary_lead === 'string' ? item.summary_lead : typeof item.summary === 'string' ? item.summary : '';
+  const source = typeof item.source === 'string' ? item.source : typeof item.src === 'string' ? item.src : 'TechAXis';
+  return <><span className="tax-adaptive-type">{item.emerging_signal ? 'Emerging signal · ' : ''}{LABELS[item.content_type] || 'News'} · {source}</span><strong>{item.title}</strong>{summary && <p>{summary}</p>}{item.briefing_read_state && <small>{item.briefing_read_state === 'recorded' ? 'Previously explored' : 'No recorded read'}</small>}</>;
 }
 export function ResearchFeedCard({ item, large }) {
   return <Link className={'tax-adaptive-research-card' + (large ? ' is-large' : '')} to={researchPath(item)}>
@@ -60,17 +63,17 @@ export function AdaptiveOnboarding({ open, options, initial, onClose, onSaved })
     <section ref={dialogRef} className="sampark-prefs-modal tax-adaptive-onboarding" role="dialog" aria-modal="true" aria-labelledby="tax-adaptive-title" tabIndex={-1}>
       <header className="sampark-prefs-header"><div><span className="sampark-prefs-eyebrow">Samsung TechAXis · {step + 1} / 2</span><h2 id="tax-adaptive-title">{step === 0 ? 'Discover your world.' : 'What catches your attention?'}</h2><p className="sampark-prefs-subtitle">{step === 0 ? 'Choose the areas closest to what you do.' : 'Pick intelligence you would actually want to explore.'}</p></div><button aria-label="Close" disabled={saving} onClick={onClose} type="button">×</button></header>
       <div className="tax-adaptive-selection">
-        {step === 0 ? (options?.worlds || []).map(w => <button aria-pressed={worlds.includes(w.id)} className={'tax-adaptive-choice' + (worlds.includes(w.id) ? ' is-selected' : '')} disabled={saving} key={w.id} onClick={() => toggleWorld(w.id)} type="button"><Image value={w.image}/><span><strong>{w.label}</strong>{w.headline && <small>{w.headline}</small>}</span><span className="tax-adaptive-check" aria-hidden="true">{worlds.includes(w.id) ? '✓' : '+'}</span></button>) : stories.map(item => <button aria-pressed={ids.includes(item.article_id)} className={'tax-adaptive-choice' + (ids.includes(item.article_id) ? ' is-selected' : '')} disabled={saving} key={item.article_id} onClick={() => toggleStory(item.article_id)} type="button"><Image value={item.image_url || item.image || item.top_image}/><span><small>{LABELS[item.content_type] || 'News'}</small><strong>{item.title}</strong></span><span className="tax-adaptive-check" aria-hidden="true">{ids.includes(item.article_id) ? '✓' : '+'}</span></button>)}
+        {step === 0 ? (options?.worlds || []).map(w => <button aria-pressed={worlds.includes(w.id)} className={'tax-adaptive-choice' + (worlds.includes(w.id) ? ' is-selected' : '')} disabled={saving} key={w.id} onClick={() => toggleWorld(w.id)} type="button"><Image value={w.image}/><span><strong>{w.label}</strong></span><span className="tax-adaptive-check" aria-hidden="true">{worlds.includes(w.id) ? '✓' : '+'}</span></button>) : stories.map(item => <button aria-pressed={ids.includes(item.article_id)} className={'tax-adaptive-choice' + (ids.includes(item.article_id) ? ' is-selected' : '')} disabled={saving} key={item.article_id} onClick={() => toggleStory(item.article_id)} type="button"><Image value={item.image_url || item.image || item.top_image}/><span><small>{LABELS[item.content_type] || 'News'}</small><strong>{item.title}</strong></span><span className="tax-adaptive-check" aria-hidden="true">{ids.includes(item.article_id) ? '✓' : '+'}</span></button>)}
         {!options && <p role="status">Your latest intelligence is not available. You can continue with a balanced feed.</p>}
         {step === 1 && options && !stories.length && <p>No recent story examples are available.</p>}
       </div>
       {error && <p className="sampark-prefs-error" role="alert">{error}</p>}
-      <footer className="sampark-prefs-footer"><button className="sampark-skip-btn" disabled={saving} onClick={() => save(true)} type="button">Skip — balanced feed</button><div className="sampark-prefs-actions">{step === 1 && <button className="btn-secondary" disabled={saving} onClick={() => setStep(0)} type="button">Back</button>}{step === 0 ? <button className="btn-primary" disabled={saving} onClick={() => setStep(1)} type="button">Continue</button> : <button className="btn-primary" disabled={saving} onClick={() => save()} type="button">{saving ? 'Saving…' : 'Explore my For You'}</button>}</div></footer>
+      <footer className="sampark-prefs-footer"><button className="sampark-skip-btn" disabled={saving} onClick={() => initial?.completed_at ? onClose() : save(true)} type="button">{initial?.completed_at ? 'Keep current preferences' : 'Skip — balanced feed'}</button><div className="sampark-prefs-actions">{step === 1 && <button className="btn-secondary" disabled={saving} onClick={() => setStep(0)} type="button">Back</button>}{step === 0 ? <button className="btn-primary" disabled={saving} onClick={() => setStep(1)} type="button">Continue</button> : <button className="btn-primary" disabled={saving} onClick={() => save()} type="button">{saving ? 'Saving…' : 'Explore my For You'}</button>}</div></footer>
     </section>
   </div>;
 }
 const SECTIONS = [
-  ['trending', 'What the world is watching', 'Recent importance and coverage, regardless of your interests.'],
+  ['trending', 'Top trending developments', 'Recent editorial importance and breadth of coverage, regardless of your interests.'],
   ['personal', 'What matters to you', 'Selected from your interests and activity.'],
   ['emerging', 'Ahead of the headlines', 'Unusual activity in research and open technology.'],
   ['missed', 'What you might have missed', 'Developments since your last visit without a recorded read.'],

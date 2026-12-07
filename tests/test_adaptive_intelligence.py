@@ -55,3 +55,10 @@ class AdaptiveIntelligenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             onboarding_profile([], ["not-server-visible"], [article])
         self.assertEqual(onboarding_profile([], [], [article])["onboarding_topics"], [])
+
+    def test_daily_missed_is_not_displaced_by_personal_selection(self):
+        articles = [self.news("Article " + str(i), 95-i, 4) for i in range(10)]
+        result = daily_intelligence(articles, {}, "2026-12-07T08:00:00+00:00", NOW)
+        self.assertEqual(len(result["sections"]["missed"]), 3)
+        self.assertEqual(len(result["sections"]["personal"]), 4)
+        self.assertTrue(all(x.get("briefing_read_state") == "not_recorded" for x in result["sections"]["missed"]))

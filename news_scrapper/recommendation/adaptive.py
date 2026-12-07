@@ -8,7 +8,9 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import math
+import os
 import re
+from functools import lru_cache
 import threading
 import time
 from urllib.parse import urlsplit
@@ -55,14 +57,28 @@ def stamp(value):
         return None
 
 
+def published_stamp(item):
+    raw = item.get("date") or item.get("published") or item.get("published_at")
+    if isinstance(raw, str) and len(raw) == 10 and item.get("time"):
+        combined = stamp(raw + "T" + str(item["time"]))
+        if combined:
+            return combined
+    return stamp(raw)
+
+
 def age_days(item, now):
-    date = stamp(item.get("date") or item.get("published") or item.get("published_at"))
+    date = published_stamp(item)
     return max(0.0, (now - date).total_seconds() / 86400) if date else None
+
+
+@lru_cache(maxsize=8192)
+def _world_matches(text):
+    return frozenset(k for k, pattern in PATTERNS.items() if pattern.search(text))
 
 
 def world_matches(item):
     text = " ".join(str(item.get(k) or "")[:1800] for k in ("title", "summary", "summary_lead", "category", "vertical"))
-    return {k for k, pattern in PATTERNS.items() if pattern.search(text)}
+    return _world_matches(text)
 
 
 def public_importance(item, now):
@@ -154,6 +170,32 @@ def research_candidates():
         return list(_CACHE)
 
 
+def research_refresh_loop(stop):
+    """One shared worker, independent of news scheduler runs and UI traffic."""
+    global _CACHE_AT
+    try:
+        interval = max(60, min(3600, int(os.getenv("FOR_YOU_RESEARCH_REFRESH_CHECK_SECONDS", "300"))))
+    except ValueError:
+        interval = 300
+    while not stop.is_set():
+        try:
+            from venture_lens.discovery import venture_discovery_service
+            for name in venture_discovery_service.stale_providers():
+                if stop.is_set():
+                    break
+                if name not in {"github", "arxiv", "openalex", "huggingface", "epo"}:
+                    continue
+                try:
+                    venture_discovery_service.refresh_provider(name)
+                    with _CACHE_LOCK:
+                        _CACHE_AT = 0.0
+                except Exception:
+                    LOG.exception("Research provider refresh failed: %s", name)
+        except Exception:
+            LOG.exception("Research refresh check failed")
+        stop.wait(interval)
+
+
 def unified_candidates(news, research):
     # Preserve the existing news entitlement filtering and order. An identical
     # provider URL already represented by a news entry is not repeated.
@@ -186,7 +228,8 @@ def onboarding_options(candidates, now=None):
             selected[article_id(item)] = item
     for item in ordered[:12]:
         selected.setdefault(article_id(item), item)
-    return {"worlds": worlds, "stories": [{**compact(item), "article_id": aid, "worlds": sorted(world_matches(item))}
+    story_fields = ("title", "image_url", "image", "top_image", "content_type", "artifact_id", "source", "category")
+    return {"worlds": worlds, "stories": [{**{key: item.get(key) for key in story_fields if item.get(key)}, "article_id": aid, "worlds": sorted(world_matches(item))}
                                           for aid, item in selected.items()][:48]}
 
 
@@ -240,14 +283,20 @@ def daily_intelligence(ranked, state, previous_visit, now=None):
         return picked
     news = [x for x in ranked if not x.get("content_type") or x.get("content_type") == "news"]
     recent = [x for x in news if age_days(x, now) is not None and age_days(x, now) <= 3]
-    trending = take(sorted(recent, key=lambda x: public_importance(x, now), reverse=True), 3)
+    trending = take(sorted(recent or news, key=lambda x: public_importance(x, now), reverse=True), 3)
     eligible = [x for x in ranked if not (x.get("recommendation") or {}).get("direct_dislike")]
     follow = take((x for x in eligible if "saved_follow_up" in (x.get("recommendation") or {}).get("reason_codes", [])), 2) if not paused else []
     emerging = take((x for x in eligible if x.get("emerging_signal")), 3)
-    personal = take(eligible, 4) if not paused else []
     missed = take((x for x in eligible if prior and article_id(x) not in read and
-                   stamp(x.get("date") or x.get("published")) and stamp(x.get("date") or x.get("published")) > prior), 3) if not paused else []
+                   published_stamp(x) and published_stamp(x) > prior), 3) if not paused else []
+    personalized_codes = {"explicit_topic", "explicit_outcome", "learned_interest", "semantic_affinity", "professional_world", "onboarding_interest", "saved_follow_up"}
+    relevant = [x for x in eligible if personalized_codes & set((x.get("recommendation") or {}).get("reason_codes", []))]
+    personal = take([*relevant, *eligible], 4) if not paused else []
     sections = {"trending": trending, "personal": personal, "emerging": emerging, "missed": missed, "following": follow}
+    if not paused:
+        for items in sections.values():
+            for item in items:
+                item["briefing_read_state"] = "recorded" if article_id(item) in read else "not_recorded"
     return {"date": now.astimezone(IST).date().isoformat(), "sections": sections,
             "trending_basis": "Recent editorial importance and breadth of source coverage, independent of personal interests",
             "last_visit_at": previous_visit, "count": sum(map(len, sections.values())),

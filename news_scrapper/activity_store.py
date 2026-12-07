@@ -108,6 +108,8 @@ def projected_detail(action, detail):
             if 0 < len(location) <= 80 and all(c.isalnum() or c in " -_&" for c in location):
                 result.update(kind=kind, location=location)
         return result
+    if action in {"daily_briefing_open", "adaptive_onboarding_complete"}:
+        return {"surface": "for_you"}
     if action == "workspace_visit":
         return result
     if action == "export_generated":

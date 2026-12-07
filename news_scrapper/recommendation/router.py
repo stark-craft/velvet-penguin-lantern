@@ -76,7 +76,7 @@ router = APIRouter(tags=["For You"])
 print(
     "[FOR YOU] "
     f"enabled={FOR_YOU_ENABLED} default_landing={FOR_YOU_DEFAULT_LANDING} "
-    f"hooks={HOOKS_ENABLED} semantic_affinity={SEMANTIC_AFFINITY_ENABLED} ranking_v2={RANKING_V2_ENABLED} "
+    f"hooks={HOOKS_ENABLED} semantic_affinity={SEMANTIC_AFFINITY_ENABLED} ranking_v2={RANKING_V2_ENABLED} adaptive={ADAPTIVE_ENABLED} "
     f"profile_mode={'unified' if UNIFIED_CORPUS_ENABLED else 'legacy'} "
     f"broadcast_visibility={BROADCAST_VISIBILITY_MODE}",
     flush=True,
@@ -1142,8 +1142,11 @@ def for_you(
         **({"hidden_items": hidden} if RANKING_V2_ENABLED else {}),
         **({"adaptive": True} if ADAPTIVE_ENABLED else {}),
     )
-    reaction_map = REACTIONS.snapshots(key, [article_id(item) for item in result.get("items") or [] if not item.get("content_type") or item.get("content_type") == "news"])
-    for item in result.get("items") or []:
+    card_items = list(result.get("items") or [])
+    if ADAPTIVE_ENABLED:
+        card_items.extend(item for section in (result.get("daily_intelligence") or {}).get("sections", {}).values() for item in section)
+    reaction_map = REACTIONS.snapshots(key, list(dict.fromkeys(article_id(item) for item in card_items if not item.get("content_type") or item.get("content_type") == "news")))
+    for item in card_items:
         item["reactions"] = reaction_map.get(article_id(item), {
             "like_count": 0, "dislike_count": 0, "viewer_reaction": "neutral",
         })

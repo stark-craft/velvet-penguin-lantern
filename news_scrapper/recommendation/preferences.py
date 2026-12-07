@@ -94,6 +94,7 @@ def empty_state() -> dict[str, Any]:
         "served": {},
         "feed_snapshots": {},
         "last_visit_at": "",
+        "daily_edition_anchor": {},
         "personalization_paused": False,
         "reaction_events": {},
         "migration": {},
@@ -459,6 +460,18 @@ class ViewerRepository:
             return state
 
         self._store(viewer_key).update(updater)
+
+    def daily_visit_cutoff(self, viewer_key: str, day: str) -> str:
+        """Keep a stable prior-visit cutoff throughout the current IST edition."""
+        now = utcnow().isoformat(timespec="seconds")
+        def updater(state):
+            state = {**empty_state(), **(state if isinstance(state, dict) else {})}
+            current = state.get("daily_edition_anchor") or {}
+            if current.get("day") != day:
+                state["daily_edition_anchor"] = {"day": day, "prior_visit": state.get("last_visit_at") or "", "created_at": now}
+            return state
+        updated = self._store(viewer_key).update(updater)
+        return str((updated.get("daily_edition_anchor") or {}).get("prior_visit") or "")
 
     def mark_served(self, viewer_key: str, article_ids: list[str], feed_request_id: str) -> None:
         now = utcnow().isoformat(timespec="seconds")

@@ -3987,6 +3987,8 @@ async def lifespan(app: FastAPI):
         if owns_runtime:
             scheduler_owner.release()
         raise RuntimeError("Activated intelligence DB requires INTELLIGENCE_SQLITE_AUTHORITATIVE=true; refusing stale JSON rollback")
+    adaptive_research_worker = None
+    adaptive_research_stop = threading.Event()
     if owns_runtime:
         _reconcile_intelligence_shadow()
         saved_state = SCHEDULER_STATE_STORE.read()
@@ -4022,6 +4024,11 @@ async def lifespan(app: FastAPI):
         scheduler_worker = threading.Thread(target=_scheduler_loop, name="completion-scheduler", daemon=True)
         scheduler_worker.start()
         print(f"[SCHEDULER] Completion-based scheduler online; next run: {format_scheduler_ist(scheduler_due_at)}", flush=True)
+        if env_bool("FOR_YOU_ENABLED", True) and env_bool("FOR_YOU_RANKING_V2_ENABLED", True) and env_bool("FOR_YOU_ADAPTIVE_ENABLED", False):
+            from news_scrapper.recommendation.adaptive import research_refresh_loop
+            adaptive_research_worker = threading.Thread(target=research_refresh_loop, args=(adaptive_research_stop,), name="adaptive-research-refresh", daemon=True)
+            adaptive_research_worker.start()
+            print("[FOR YOU] Independent research discovery refresh online.", flush=True)
     else:
         with scheduler_lock:
             _set_scheduler_due_locked(None)
@@ -4030,6 +4037,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        adaptive_research_stop.set()
         scheduler_shutdown_event.set()
         training_worker_stop.set()
         scheduler_wakeup.set()
@@ -4048,9 +4056,11 @@ async def lifespan(app: FastAPI):
             scheduler_worker.join(timeout=5)
         if training_worker is not None:
             training_worker.join(timeout=5)
+        if adaptive_research_worker is not None:
+            adaptive_research_worker.join(timeout=5)
         if owns_runtime and not pipeline_gate.locked() and not (
             scheduler_worker and scheduler_worker.is_alive()
-        ) and not (training_worker and training_worker.is_alive()):
+        ) and not (training_worker and training_worker.is_alive()) and not (adaptive_research_worker and adaptive_research_worker.is_alive()):
             with scheduler_process_lock:
                 children_alive = any(p.poll() is None for p in scheduler_processes.values())
             if not children_alive:

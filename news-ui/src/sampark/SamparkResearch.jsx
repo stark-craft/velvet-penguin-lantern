@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../news-scrapper/components/Icon.jsx';
-import { trackEvent } from '../news-scrapper/api.js';
+import { getRecommendationStatus, trackEvent } from '../news-scrapper/api.js';
 import ResearchNavigation from './research/ResearchNavigation.jsx';
 import ResearchOverview from './research/ResearchOverview.jsx';
 import ResearchArtifactCard from './research/ResearchArtifactCard.jsx';
@@ -386,7 +386,7 @@ export default function SamparkResearch({ active = true } = {}) {
       if (dossierRef.current.token !== token) return;
       setDossierDetail(result);
       trackEvent(undefined, 'research_open', { surface: 'research', kind, id: String(id), title: String(base.title || id) }).catch(() => {});
-      if (kind !== "technology") apiRequest("/viewer/research-interest", { method: "POST", body: JSON.stringify({ kind, id: String(id), event_id: globalThis.crypto?.randomUUID?.() || String(Date.now()) + "-" + Math.random() }) }).catch(() => {});
+      if (kind !== "technology") getRecommendationStatus().then(status => status?.adaptive_enabled && apiRequest("/viewer/research-interest", { method: "POST", body: JSON.stringify({ kind, id: String(id), event_id: globalThis.crypto?.randomUUID?.() || String(Date.now()) + "-" + Math.random() }) })).catch(() => {});
     } catch (e) {
       if (e?.name === 'AbortError' || dossierRef.current.token !== token) return;
       setDossierError(e?.message || 'This dossier could not be loaded.');

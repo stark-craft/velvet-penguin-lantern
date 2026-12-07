@@ -228,9 +228,11 @@ class RecommendationService:
         onboarding = None
         served = [article_id(item) for item in page]
         if adaptive and offset == 0:
-            from .adaptive import daily_intelligence, onboarding_options
+            from .adaptive import daily_intelligence, onboarding_options, IST
             edition = [ranked_by_id[aid] for aid in snapshot_ids if aid in ranked_by_id]
-            daily = daily_intelligence(edition, state, previous_visit)
+            now = dt.datetime.now(dt.timezone.utc)
+            daily_cutoff = self.repository.daily_visit_cutoff(viewer_key, now.astimezone(IST).date().isoformat())
+            daily = daily_intelligence(edition, state, daily_cutoff, now)
             onboarding = onboarding_options(candidates)
             served.extend(article_id(item) for section in daily["sections"].values() for item in section)
         self.repository.mark_served(viewer_key, list(dict.fromkeys(served)), feed_request_id)
