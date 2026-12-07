@@ -19,7 +19,7 @@ from .semantic import semantic_scores
 
 UTC = dt.timezone.utc
 WINDOW_DAYS = 30
-POSITIVE = {"dossier_open": .12, "why_this_story_open": .25, "source_open": 1.2}
+POSITIVE = {"research_open": .65, "dossier_open": .12, "why_this_story_open": .25, "source_open": 1.2}
 NEGATIVE = {"hide": 3.0, "less_like_this": 3.5, "not_interested": 4.0}
 SEARCH_ACTIONS = {"search", "search_intent"}
 WORDS = re.compile(r"[a-z0-9]+")
@@ -258,7 +258,7 @@ def build_profile(state, candidates, saved_items, timing_rows, now, hidden_items
     return positive,negative,chosen,active_saved,len(per_article),len(days),search_topics
 
 
-def score_v2(articles, state, saved_items, *, now=None, semantic_enabled=False, timing_rows=None, hidden_items=None):
+def score_v2(articles, state, saved_items, *, now=None, semantic_enabled=False, timing_rows=None, hidden_items=None, adaptive=False):
     now = now or dt.datetime.now(UTC)
     prefs = state.get("preferences") or {}
     paused = bool(state.get("personalization_paused"))
@@ -308,6 +308,20 @@ def score_v2(articles, state, saved_items, *, now=None, semantic_enabled=False, 
                  .04*float(family in chosen_families)+.04*region_match(item,chosen_regions)+.12*follow-
                  .20*aversion-.08*seen-.30*direct_dislike)
         codes,reasons = [],[]
+        if adaptive and not paused:
+            from .adaptive import adaptive_affinity
+            lift, role_match, sample_match = adaptive_affinity(item, prefs, topics, outcomes, family, confidence)
+            score += lift
+            if role_match:
+                codes.append("professional_world")
+                reasons.append("Relevant to your professional interests")
+            if sample_match:
+                codes.append("onboarding_interest")
+                reasons.append("Related to intelligence you selected")
+        if adaptive and item.get("emerging_signal"):
+            score += .075
+            codes.append("emerging_signal")
+            reasons.append("Unusual recent provider activity; claims not independently verified")
         if explicit_topics:
             codes.append("explicit_topic")
             reasons.append("Matches your "+explicit_topics[0].replace("_"," ")+" preference")

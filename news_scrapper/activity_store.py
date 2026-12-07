@@ -231,7 +231,7 @@ class ActivityStore:
                 action = event.get("action")
                 event_id = event.get("event_id")
                 if action not in {"qualified_impression", "dossier_open", "dossier_dwell",
-                                  "source_open", "why_this_story_open"} or not event_id:
+                                  "source_open", "why_this_story_open", "daily_briefing_open"} or not event_id:
                     continue
                 detail = event.get("detail")
                 detail = dict(detail) if isinstance(detail, dict) else {}

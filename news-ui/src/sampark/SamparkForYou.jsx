@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../news-scrapper/components/Icon.jsx';
 import {
-  completeViewerPreferences,
   getFollowingThreads,
   getForYou,
   getRecommendationStatus,
@@ -27,6 +26,8 @@ import { hideOptimistic, hideRollback, findNeighbors } from './shared/hideHelper
 import useAutoDismiss from './shared/useAutoDismiss.js';
 // per-article per-action optimistic with ref-based deduplication (no stale closure)
 import { readSamparkSettings } from './SamparkSettingsModal.jsx';
+import SamparkPreferencesModal from './AdvancedPersonalization.jsx';
+import { AdaptiveOnboarding, DailyIntelligence, ResearchFeedCard, isResearch } from './AdaptiveIntelligence.jsx';
 
 function imageOf(item) {
   return item?.image_url || item?.imageUrl || item?.thumbnail_url || item?.og_image || item?.top_image || '';
@@ -74,164 +75,6 @@ function timeOf(item) {
 }
 
 // ========== 3-Step Preferences Wizard — Sampark-native, behavior matches original InterestSetup ==========
-function SamparkPreferencesModal({ open, onClose, taxonomy, initial, onSaved }) {
-  const dialogRef = useModalFocus(open, onClose);
-  const [step, setStep] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [value, setValue] = useState(() => ({
-    topics: initial?.topics || [],
-    outcomes: initial?.outcomes || [],
-    source_families: initial?.source_families || [],
-    regions: initial?.regions || ['balanced'],
-    surprise_me: initial?.surprise_me !== false,
-  }));
-
-  const pages = useMemo(() => [
-    { key: 'topics', eyebrow: '01 — Intelligence beats', title: 'What deserves your attention?', note: 'Pick 3 to 5 beats. You can tune this anytime.' },
-    { key: 'outcomes', eyebrow: '02 — Work outcomes', title: 'What makes a signal useful?', note: 'Choose the developments that influence your work.' },
-    { key: 'source_families', eyebrow: '03 — Evidence mix', title: 'Where should your signal come from?', note: 'This changes order — not facts, access, or the shared Briefing.' },
-  ], []);
-
-  useEffect(() => {
-    if (!open) return;
-    setStep(0);
-    setSaving(false);
-    setError('');
-    setValue({
-      topics: initial?.topics || [],
-      outcomes: initial?.outcomes || [],
-      source_families: initial?.source_families || [],
-      regions: initial?.regions || ['balanced'],
-      surprise_me: initial?.surprise_me !== false,
-    });
-  }, [open, initial]);
-
-  const page = pages[step];
-  const selectedCount = value[page.key].length;
-  const minimum = page.key === 'topics' ? 3 : 1;
-  const maximum = page.key === 'topics' ? 5 : Number.POSITIVE_INFINITY;
-  const pageIsValid = selectedCount >= minimum && selectedCount <= maximum;
-  const options = taxonomy?.[page.key] || [];
-
-  if (!open) return null;
-
-  const toggle = (key, id) => {
-    setValue((cur) => ({
-      ...cur,
-      [key]: cur[key].includes(id) ? cur[key].filter((v) => v !== id) : [...cur[key], id],
-    }));
-  };
-
-  const complete = async (payload) => {
-    if (saving) return;
-    setSaving(true);
-    setError('');
-    try {
-      const result = await completeViewerPreferences(payload);
-      onSaved(result?.preferences || payload);
-      onClose();
-    } catch (e) {
-      setError(e?.message || 'Your mix could not be saved.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Skip = starter mix behavior: balanced topics/outcomes/source_families,
-  // preserving automatic personalization via behavior rather than explicit choices.
-  const handleSkip = async () => {
-    const taxonomyTopics = (taxonomy?.topics || []).slice(0, 3).map((o) => o.id);
-    const taxonomyOutcomes = (taxonomy?.outcomes || []).slice(0, 3).map((o) => o.id);
-    const families = (taxonomy?.source_families || []).map((o) => o.id);
-    await complete({
-      topics: taxonomyTopics.length >= 3 ? taxonomyTopics : ['ai_models', 'devices_displays', 'policy_markets'],
-      outcomes: taxonomyOutcomes.length ? taxonomyOutcomes : ['product_launches', 'competitive_moves', 'risks_incidents'],
-      source_families: families.length ? families : ['primary', 'research', 'tech_press', 'business_press', 'industry_trade', 'public_sector', 'india_regional'],
-      regions: ['balanced'],
-      surprise_me: true,
-    });
-  };
-
-  const handleSave = () => complete(value);
-
-  return (
-    <div className="sampark-modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section aria-labelledby="sampark-prefs-title" aria-modal="true" className="sampark-prefs-modal sampark-prefs-wizard" ref={dialogRef} role="dialog" tabIndex={-1}>
-        <header className="sampark-prefs-header">
-          <div>
-            <span className="sampark-prefs-eyebrow">{page.eyebrow}</span>
-            <h2 id="sampark-prefs-title">{page.title}</h2>
-            <p className="sampark-prefs-subtitle">{page.note}</p>
-          </div>
-          <button aria-label="Close preferences" disabled={saving} onClick={onClose} type="button"><Icon name="x" size={18} /></button>
-        </header>
-
-        <div className="sampark-prefs-progress" role="progressbar" aria-valuemin={1} aria-valuemax={pages.length} aria-valuenow={step + 1} aria-label={`Step ${step + 1} of ${pages.length}`}>
-          {pages.map((_, i) => <span key={i} className={i === step ? 'is-active' : i < step ? 'is-done' : ''} />)}
-        </div>
-
-        <div className="sampark-prefs-body">
-          <div className="sampark-prefs-counter" id="sampark-choice-guidance" role="status">
-            {page.key === 'topics' ? `${selectedCount} of 3–5 selected` : `${selectedCount} selected · at least ${minimum}`}
-          </div>
-
-          <div className="sampark-prefs-grid">
-            {options.map((opt) => {
-              const active = value[page.key].includes(opt.id);
-              const disabled = !active && value[page.key].length >= maximum;
-              return (
-                <button
-                  key={opt.id}
-                  aria-pressed={active}
-                  className={`sampark-prefs-chip${active ? ' is-active' : ''}`}
-                  disabled={disabled}
-                  onClick={() => toggle(page.key, opt.id)}
-                  type="button"
-                >
-                  <span className="sampark-chip-mark">{active ? '✓' : '+'}</span> {opt.label}
-                </button>
-              );
-            })}
-            {!options.length && <span className="sampark-prefs-empty">No options available</span>}
-          </div>
-
-          {step === 2 && (
-            <div className="sampark-prefs-extras">
-              <div className="sampark-prefs-region">
-                <strong>Region balance</strong>
-                <div className="sampark-region-choices">
-                  {(taxonomy?.regions || []).map((r) => (
-                    <button key={r.id} className={value.regions.includes(r.id) ? 'is-active' : ''} onClick={() => setValue((c) => ({ ...c, regions: [r.id] }))} type="button">{r.label}</button>
-                  ))}
-                </div>
-              </div>
-              <label className="sampark-surprise">
-                <input checked={value.surprise_me} onChange={(e) => setValue((c) => ({ ...c, surprise_me: e.target.checked }))} type="checkbox" />
-                <span><strong>Surprise me</strong><small>Keep a small window open to signals outside your usual lane.</small></span>
-              </label>
-            </div>
-          )}
-
-          {error && <div className="sampark-prefs-error" role="alert">{error}</div>}
-        </div>
-
-        <footer className="sampark-prefs-footer">
-          <button className="sampark-skip-btn" disabled={saving} onClick={handleSkip} type="button">{saving ? 'Saving…' : 'Skip — use starter mix'}</button>
-          <div className="sampark-prefs-actions">
-            {step > 0 && <button className="btn-secondary" disabled={saving} onClick={() => setStep((s) => s - 1)} type="button">Back</button>}
-            {step < 2 ? (
-              <button aria-describedby="sampark-choice-guidance" className="btn-primary" disabled={!pageIsValid || saving} onClick={() => setStep((s) => s + 1)} type="button">Continue <Icon name="chevR" size={14} /></button>
-            ) : (
-              <button aria-describedby="sampark-choice-guidance" className="btn-primary" disabled={!pageIsValid || saving} onClick={handleSave} type="button">{saving ? 'Saving…' : 'Save my mix'} {!saving && <Icon name="sparkle" size={14} />}</button>
-            )}
-          </div>
-        </footer>
-      </section>
-    </div>
-  );
-}
-
 // ========== Following — Sampark-native access within For You ==========
 function SamparkFollowingModal({ open, onClose, threads, loading, error, onRetry, onOpenArticle, onUnfollow, busy }) {
   const dialogRef = useModalFocus(open, onClose);
@@ -434,6 +277,9 @@ function SamparkMoreForYouCard({ item, saved, savedReady, isPending, onOpen, onS
   );
 }
 
+function AdaptiveFeaturedCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} large={props.large} /> : <SamparkForYouCard {...props} />; }
+function AdaptiveMoreCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} /> : <SamparkMoreForYouCard {...props} />; }
+
 export default function SamparkForYou({ active = true } = {}) {
   const [status, setStatus] = useState(null);
   const [preferences, setPreferences] = useState(null);
@@ -454,6 +300,12 @@ export default function SamparkForYou({ active = true } = {}) {
   const [followingThreads, setFollowingThreads] = useState([]);
   const [followingState, setFollowingState] = useState({ status: 'idle', error: '' });
   const [followingBusy, setFollowingBusy] = useState('');
+  const moreRef = useRef(null);
+  useEffect(() => {
+    const refresh = () => setLoadAttempt(c => c + 1);
+    window.addEventListener("techaxis:advanced-personalization", refresh);
+    return () => window.removeEventListener("techaxis:advanced-personalization", refresh);
+  }, []);
   const actionLocks = useRef(new Set());
   const savedRequest = useRef(0);
 
@@ -514,6 +366,13 @@ export default function SamparkForYou({ active = true } = {}) {
     }
   }, [feed?.cursor, loadingMore]);
 
+  useEffect(() => {
+    if (!status?.adaptive_enabled || !active || !feed?.cursor || loadingMore || !moreRef.current || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) loadMore(); }, { rootMargin: "160px" });
+    observer.observe(moreRef.current);
+    return () => observer.disconnect();
+  }, [active, status?.adaptive_enabled, feed?.cursor, loadingMore, loadMore]);
+
   const loadSavedState = useCallback(async () => {
     const requestId = savedRequest.current + 1;
     savedRequest.current = requestId;
@@ -565,7 +424,7 @@ export default function SamparkForYou({ active = true } = {}) {
         const prefData = pref?.preferences || {};
         setPreferences(prefData);
         // Fresh viewer onboarding: auto-open 3-step wizard if enabled and not completed
-        if (nextStatus?.enabled && !prefData?.completed_at) {
+        if (nextStatus?.enabled && nextStatus?.mode !== "paused" && !prefData?.completed_at) {
           setPrefsOpen(true);
         }
         if (nextStatus?.enabled) await loadFeed();
@@ -593,7 +452,7 @@ export default function SamparkForYou({ active = true } = {}) {
     wasActiveRef.current = active;
   }, [active, loadSavedState, loadActivity]);
 
-  const reactionSignature = useMemo(() => items.map(reactionIdentity).filter(Boolean).join('|'), [items]);
+  const reactionSignature = useMemo(() => items.filter(item => !isResearch(item)).map(reactionIdentity).filter(Boolean).join('|'), [items]);
   useEffect(() => {
     if (!active || !reactionSignature) return undefined;
     let cancelled = false;
@@ -932,6 +791,8 @@ export default function SamparkForYou({ active = true } = {}) {
         <button className="sampark-view-prefs-link view-prefs-link" onClick={() => setPrefsOpen(true)} type="button">View Preferences</button>
       </section>
 
+      {status?.adaptive_enabled && feed?.daily_intelligence && <DailyIntelligence edition={feed.daily_intelligence} onOpen={item => openDossier(normalizeList([item])[0] || item)} onExpand={() => { record("daily_briefing_open", null, { section: "daily_intelligence" }); flush(); }} />}
+
       {/* 2. Activity metrics — one unified four-column panel */}
       <section className="sampark-activity-section activity-section" aria-labelledby="sampark-activity-title">
         <div className="sampark-metrics-grid metrics-grid">
@@ -972,11 +833,11 @@ export default function SamparkForYou({ active = true } = {}) {
 
       {/* 3. News Selected For You — one lead + four overlay cards */}
       <section className="sampark-news-for-you news-for-you" aria-labelledby="sampark-selected-title">
-        <h3 className="sampark-section-title section-title" id="sampark-selected-title">News Selected For You</h3>
+        <h3 className="sampark-section-title section-title" id="sampark-selected-title">{status?.adaptive_enabled ? "Intelligence Selected For You" : "News Selected For You"}</h3>
         {featured.length ? (
           <>
             <div className="sampark-foryou-grid foryou-grid">
-              <SamparkForYouCard
+              <AdaptiveFeaturedCard
                 isPending={isPending}
                 item={featured[0]}
                 large
@@ -989,7 +850,7 @@ export default function SamparkForYou({ active = true } = {}) {
               />
               <div className="sampark-news-card-small-grid news-card-small-grid">
                 {featured.slice(1).map((item) => (
-                  <SamparkForYouCard
+                  <AdaptiveFeaturedCard
                     isPending={isPending}
                     item={item}
                     key={articleKey(item)}
@@ -1010,7 +871,7 @@ export default function SamparkForYou({ active = true } = {}) {
                 <h3 className="sampark-section-title section-title">More For You</h3>
                 <div className="sampark-for-you-more-grid more-foryou-grid">
                   {remaining.map((item) => (
-                    <SamparkMoreForYouCard
+                    <AdaptiveMoreCard
                       isPending={isPending}
                       item={item}
                       key={articleKey(item)}
@@ -1027,7 +888,7 @@ export default function SamparkForYou({ active = true } = {}) {
             ) : null}
 
             {feed?.cursor && (
-              <div className="sampark-load-more">
+              <div className="sampark-load-more" ref={moreRef}>
                 <button className="btn-primary" disabled={loadingMore} onClick={loadMore} type="button">
                   {loadingMore ? 'Loading…' : `Load more · ${feed?.total ? `${Math.max(0, feed.total - items.length)} remaining` : 'more recommendations'}`}
                 </button>
@@ -1040,13 +901,13 @@ export default function SamparkForYou({ active = true } = {}) {
         )}
       </section>
 
-      <SamparkPreferencesModal
+      {status?.adaptive_enabled ? <AdaptiveOnboarding open={active && prefsOpen} options={feed?.onboarding} initial={preferences} onClose={() => setPrefsOpen(false)} onSaved={next => { setPreferences(next); setLoadAttempt(c => c + 1); }} /> : <SamparkPreferencesModal
         initial={preferences}
         onClose={() => setPrefsOpen(false)}
         onSaved={(next) => { setPreferences(next); setLoadAttempt((c) => c + 1); }}
         open={active && prefsOpen}
         taxonomy={status?.taxonomy}
-      />
+      />}
       <SamparkFollowingModal
         busy={followingBusy}
         error={followingState.status === 'error' ? followingState.error : ''}

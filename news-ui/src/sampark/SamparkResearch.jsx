@@ -386,6 +386,7 @@ export default function SamparkResearch({ active = true } = {}) {
       if (dossierRef.current.token !== token) return;
       setDossierDetail(result);
       trackEvent(undefined, 'research_open', { surface: 'research', kind, id: String(id), title: String(base.title || id) }).catch(() => {});
+      if (kind !== "technology") apiRequest("/viewer/research-interest", { method: "POST", body: JSON.stringify({ kind, id: String(id), event_id: globalThis.crypto?.randomUUID?.() || String(Date.now()) + "-" + Math.random() }) }).catch(() => {});
     } catch (e) {
       if (e?.name === 'AbortError' || dossierRef.current.token !== token) return;
       setDossierError(e?.message || 'This dossier could not be loaded.');

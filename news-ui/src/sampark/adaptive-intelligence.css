@@ -1,0 +1,36 @@
+/* Scoped additive Sampark adaptive surfaces; no global navigation changes. */
+.tax-adaptive-onboarding { width: min(920px, 94vw); max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.tax-adaptive-selection { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:16px; overflow:auto; min-height:0; }
+.tax-adaptive-choice { position:relative; display:flex; flex-direction:column; text-align:left; min-width:0; background:transparent; color:inherit; border:1px solid color-mix(in srgb,currentColor 20%, transparent); border-radius:10px; overflow:hidden; padding:0; cursor:pointer; }
+.tax-adaptive-choice.is-selected { outline:2px solid #5477dd; outline-offset:1px; }
+.tax-adaptive-choice > img,.tax-adaptive-choice > .tax-adaptive-art { width:100%; aspect-ratio:16/8; object-fit:cover; display:block; }
+.tax-adaptive-art { display:block; width:100%; height:100%; background:linear-gradient(135deg,#15284a,#3464a2 55%,#a5c6da); }
+.tax-adaptive-choice:nth-child(3n+2) .tax-adaptive-art { background:linear-gradient(135deg,#17374b,#3c828b,#a8cad2); }
+.tax-adaptive-choice:nth-child(3n) .tax-adaptive-art { background:linear-gradient(135deg,#273359,#685b90,#b3b1d0); }
+.tax-adaptive-choice > span:not(.tax-adaptive-art):not(.tax-adaptive-check) { display:flex; flex-direction:column; gap:5px; padding:10px 12px; }
+.tax-adaptive-choice strong { font-size:14px; line-height:1.3; }
+.tax-adaptive-choice small { font-size:11px; opacity:.75; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.tax-adaptive-check { position:absolute; top:8px; right:8px; border-radius:50%; background:#1428a0; color:white; width:24px; height:24px; display:grid; place-items:center; }
+.tax-adaptive-daily { border:1px solid color-mix(in srgb,currentColor 15%,transparent); border-radius:12px; padding:18px 22px; margin:12px 0 20px; background:color-mix(in srgb,#6489ce 6%,transparent); }
+.tax-adaptive-daily > header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.tax-adaptive-eyebrow,.tax-adaptive-type { font-size:10px; font-weight:700; letter-spacing:.065em; opacity:.8; display:block; text-transform:uppercase; }
+.tax-adaptive-daily h3 { font-size:22px; margin:5px 0; color:inherit; }
+.tax-adaptive-daily header p,.tax-adaptive-section-description { font-size:13px; opacity:.75; margin:5px 0; }
+.tax-adaptive-briefing-sections { display:grid; gap:18px; margin-top:20px; }
+.tax-adaptive-briefing-sections h4 { font-size:16px; margin:0; }
+.tax-adaptive-briefing-row { border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent); padding:10px 0; }
+.tax-adaptive-briefing-row button,.tax-adaptive-briefing-row a { text-align:left; display:block; background:none; border:0; color:inherit; cursor:pointer; padding:0; text-decoration:none; width:100%; }
+.tax-adaptive-briefing-row strong { display:block; font-size:14px; margin-top:4px; }
+.tax-adaptive-briefing-row p { font-size:13px; line-height:1.5; margin:4px 0; }
+.tax-adaptive-research-card { display:flex; flex-direction:column; min-width:0; height:100%; min-height:180px; text-decoration:none; color:inherit; border-radius:10px; overflow:hidden; border:1px solid color-mix(in srgb,currentColor 15%,transparent); }
+.tax-adaptive-research-media { position:relative; min-height:70px; max-height:150px; aspect-ratio:16/5; overflow:hidden; }
+.tax-adaptive-research-media img { width:100%; height:100%; object-fit:cover; }
+.tax-adaptive-research-media > span:not(.tax-adaptive-art) { position:absolute; bottom:10px; left:12px; color:white; font-weight:600; font-size:13px; }
+.tax-adaptive-research-body { padding:12px; display:flex; flex-direction:column; gap:5px; }
+.tax-adaptive-research-body strong { line-height:1.35; font-size:15px; }
+.tax-adaptive-research-body p { font-size:12px; line-height:1.4; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; margin:0; }
+.tax-adaptive-research-body small { font-size:10px; opacity:.75; }
+.tax-adaptive-open { font-size:12px; font-weight:600; margin-top:6px; }
+.tax-adaptive-research-card.is-large .tax-adaptive-research-media { max-height:250px; aspect-ratio:16/9; }
+.tax-adaptive-research-card.is-large .tax-adaptive-research-body strong { font-size:20px; }
+@media(max-width:720px){ .tax-adaptive-selection {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;} .tax-adaptive-daily{padding:14px;} }

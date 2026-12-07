@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Icon from '../news-scrapper/components/Icon.jsx';
 import { applySamparkTheme, readSamparkTheme, saveSamparkTheme } from './theme.js';
 import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
+import AdvancedPersonalization from './AdvancedPersonalization.jsx';
 import {
   getViewerPreferences,
   logoutCapabilitySession,
@@ -44,6 +45,8 @@ function ToggleRow({ checked, children, onChange, focusKey }) {
 
 export default function SamparkSettingsModal({ capabilities, privilegedSessionActive, sessionRole, onAccessChanged, onClose, onSaved, open, settings, viewer }) {
   const [draft, setDraft] = useState(settings);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedConfig, setAdvancedConfig] = useState(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('director');
@@ -65,10 +68,10 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
     }
     onClose();
   };
-  const dialogRef = useModalFocus(open, cancelWithoutSave);
+  const dialogRef = useModalFocus(open && !advancedOpen, cancelWithoutSave);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setAdvancedOpen(false); return; }
     setDraft(settings);
     setTheme(readSamparkTheme());
     setOpeningTheme(readSamparkTheme());
@@ -80,6 +83,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
     setFieldError('');
     // sync from server authority on open
     getViewerPreferences().then((r) => {
+      setAdvancedConfig(r);
       const pref = r?.preferences || {};
       const serverRemember = typeof pref.remember_search_history === 'boolean' ? pref.remember_search_history : typeof pref.rememberSearchHistory === 'boolean' ? pref.rememberSearchHistory : null;
       if (serverRemember !== null && serverRemember !== settings.saveSearchHistory) {
@@ -245,6 +249,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
         ? 'Personalized ranking paused — search history still remembered.'
         : 'Personalization active — search history remembered.';
 
+  if (advancedOpen) return <AdvancedPersonalization open initial={advancedConfig?.preferences} taxonomy={advancedConfig?.taxonomy} onClose={() => setAdvancedOpen(false)} onSaved={next => { setAdvancedConfig(c => ({ ...c, preferences: next })); window.dispatchEvent(new Event("techaxis:advanced-personalization")); }} />;
   return <div className="modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) cancelWithoutSave(); }}>
     <section aria-labelledby="settings-title" aria-modal="true" className="settings-modal" ref={dialogRef} role="dialog" tabIndex={-1}>
       <header className="modal-header"><h2 id="settings-title">Settings</h2><button aria-label="Close settings" onClick={cancelWithoutSave} type="button"><Icon name="x" size={18} /></button></header>
@@ -261,6 +266,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
           <p className="settings-note">Allow TechAXis to adapt For You from your preferences and activity. Turn off to pause ranking.</p>
           <div className="sampark-privacy-status" role="status"><strong>Privacy status</strong><span>{privacyStatus}</span></div>
         </section>
+        <section className="settings-section"><h3><Icon name="layers" size={16} />Advanced Personalization</h3><p className="settings-note">Fine-tune intelligence topics, outcomes, sources and regions.</p><button className="btn-secondary" disabled={!advancedConfig?.taxonomy || Boolean(busy)} onClick={() => setAdvancedOpen(true)} type="button">Configure advanced preferences</button></section>
         <section className="settings-section" data-no-translate><h3><Icon name="key" size={16} />Login & access</h3><p className="settings-note">Network permissions apply automatically. A role key adds protected tools. {accessStatusLabel}.</p><label className="settings-field"><span>Role to unlock</span><select onChange={(event) => setRole(event.target.value)} value={role}><option value="director">Director</option><option value="gatekeeper">Gatekeeper</option><option value="analytics">Analytics</option><option value="editor">Editor</option><option value="executive">Executive Control</option></select></label><label className="settings-field"><span>Access key</span><input autoComplete="current-password" onChange={(event) => setKey(event.target.value)} type="password" value={key} /></label><div className="settings-inline-actions"><button disabled={busy === 'access' || !key.trim()} onClick={() => changeAccess(false)} type="button">Log in</button><button disabled={busy === 'access'} onClick={() => changeAccess(true)} type="button">Log out role session</button></div><p className="settings-note">{capabilities?.length || 0} permissions active · {hasPrivilegedSession ? 'Privileged session' : 'Standard/network'}</p></section>
         <section className="settings-section"><h3><Icon name="layers" size={16} />Appearance</h3>
           <label className="settings-field"><span>Theme (preview now, keep with Save Settings)</span><select aria-label="Color theme" onChange={(event) => { const next = event.target.value; setTheme(next); applySamparkTheme(next); }} value={theme}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>

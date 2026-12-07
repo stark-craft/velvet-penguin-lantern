@@ -46,6 +46,7 @@ LEGACY_PROFILE_ROUTING_ENABLED = env_bool("LEGACY_PROFILE_ROUTING_ENABLED", Fals
 HOOKS_ENABLED = env_bool("FOR_YOU_HOOKS_ENABLED", True)
 SEMANTIC_AFFINITY_ENABLED = env_bool("FOR_YOU_SEMANTIC_AFFINITY_ENABLED", False)
 RANKING_V2_ENABLED = env_bool("FOR_YOU_RANKING_V2_ENABLED", True)
+ADAPTIVE_ENABLED = RANKING_V2_ENABLED and env_bool("FOR_YOU_ADAPTIVE_ENABLED", False)
 EXPLORATION_PERCENT = env_int("FOR_YOU_EXPLORATION_PERCENT", 15, 0, 50)
 EVENT_BATCH_SIZE = env_int("FOR_YOU_EVENT_BATCH_SIZE", 10, 1, 100)
 EVENT_FLUSH_SECONDS = env_int("FOR_YOU_EVENT_FLUSH_SECONDS", 15, 2, 120)
@@ -537,6 +538,7 @@ def recommendation_status(request: Request, response: Response):
         "status": "success",
         "enabled": FOR_YOU_ENABLED,
         "default_landing": FOR_YOU_DEFAULT_LANDING,
+        "adaptive_enabled": ADAPTIVE_ENABLED,
         "hooks_enabled": HOOKS_ENABLED,
         "semantic_affinity_enabled": SEMANTIC_AFFINITY_ENABLED,
         "event_batch_size": EVENT_BATCH_SIZE,
@@ -595,6 +597,52 @@ def complete_preferences(payload: ViewerPreferences, request: Request, response:
         data = payload.dict(exclude_unset=True)
     state = REPOSITORY.update_preferences(key, data, complete=True)
     return {"status": "success", "preferences": state.get("preferences"), "mode": "configured"}
+
+
+@router.post("/viewer/preferences/onboarding")
+def complete_adaptive_onboarding(request: Request, response: Response, payload: dict = Body(default={})):
+    if not ADAPTIVE_ENABLED or not FOR_YOU_ENABLED:
+        raise HTTPException(status_code=404, detail="Adaptive personalization is not enabled.")
+    key, _, profile = _resolve(request, response)
+    from .adaptive import onboarding_profile, research_candidates, unified_candidates
+    worlds, ids = payload.get("worlds", []), payload.get("story_ids", [])
+    if not isinstance(worlds, list) or not isinstance(ids, list) or len(worlds) > 9 or len(ids) > 12:
+        raise HTTPException(status_code=422, detail="Invalid onboarding selection.")
+    _, news = _profile_and_articles(request)
+    candidates = collect_candidates(unified_candidates(news, research_candidates()), entitled_audiences={"all", "technology", "default", "broadcast"})
+    try:
+        data = onboarding_profile(worlds, ids, candidates)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    state = REPOSITORY.update_preferences(key, data, complete=True)
+    try:
+        _legacy().ACTIVITY_STORE.record(browser_key=key, device_id="", action="adaptive_onboarding_complete", profile=profile, detail={"surface": "for_you"})
+    except Exception:
+        pass
+    return {"status": "success", "preferences": state.get("preferences")}
+
+
+@router.post("/viewer/research-interest")
+def record_research_interest(request: Request, response: Response, payload: dict = Body(default={})):
+    if not ADAPTIVE_ENABLED or not FOR_YOU_ENABLED:
+        raise HTTPException(status_code=404, detail="Adaptive personalization is not enabled.")
+    key, _, _ = _resolve(request, response)
+    from .adaptive import research_candidates
+    kind = str(payload.get("kind") or "")
+    ident = str(payload.get("id") or "")
+    event_id = str(payload.get("event_id") or "")[:160]
+    if not event_id or len(ident) > 300:
+        raise HTTPException(status_code=422, detail="Invalid research interaction.")
+    candidate = next((x for x in research_candidates() if x["content_type"] == kind and x["artifact_id"] == ident), None)
+    if not candidate:
+        return {"status": "ignored"}
+    aid = article_id(candidate)
+    event = {"event_id": event_id, "article_id": aid, "action": "research_open",
+             "occurred_at": dt.datetime.now(dt.timezone.utc).isoformat(), "surface": "research",
+             "detail": {"title": candidate["title"], "topics": article_topics(candidate),
+                        "outcomes": article_outcomes(candidate), "source_family": "research"}}
+    accepted, _, _ = REPOSITORY.append_events(key, [event], authorized_article_ids={aid})
+    return {"status": "success", "accepted": accepted}
 
 
 @router.post("/viewer/preferences/migrate")
@@ -668,7 +716,7 @@ def recommendation_events(payload: RecommendationEventBatch, request: Request, r
             if action in {"search","search_intent"}:
                 # Search intent originates only from the authoritative search API.
                 value["action"] = ""
-            elif action not in {"interest_edit","feed_refresh"}:
+            elif action not in {"interest_edit","feed_refresh","daily_briefing_open"}:
                 if v2_articles is None:
                     v2_articles = {article_id(a):a for a in _engagement_candidates_for_request(request)}
                 identifier = str(value.get("article_id") or "")
@@ -1080,6 +1128,9 @@ def for_you(
         if UNIFIED_CORPUS_ENABLED:
             hidden = [*legacy.get_viewer_hidden_items(request,"default"),
                       *legacy.get_viewer_hidden_items(request,"broadcast")]
+    if ADAPTIVE_ENABLED:
+        from .adaptive import research_candidates, unified_candidates
+        articles = unified_candidates(articles, research_candidates())
     result = SERVICE.build_feed(
         key,
         articles,
@@ -1089,8 +1140,9 @@ def for_you(
         viewer_name=str(legacy.get_signed_viewer_display_name(request) or ""),
         entitled_audiences={"all", "technology", "default", "broadcast"},
         **({"hidden_items": hidden} if RANKING_V2_ENABLED else {}),
+        **({"adaptive": True} if ADAPTIVE_ENABLED else {}),
     )
-    reaction_map = REACTIONS.snapshots(key, [article_id(item) for item in result.get("items") or []])
+    reaction_map = REACTIONS.snapshots(key, [article_id(item) for item in result.get("items") or [] if not item.get("content_type") or item.get("content_type") == "news"])
     for item in result.get("items") or []:
         item["reactions"] = reaction_map.get(article_id(item), {
             "like_count": 0, "dislike_count": 0, "viewer_reaction": "neutral",

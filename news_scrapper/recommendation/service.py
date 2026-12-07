@@ -116,6 +116,7 @@ class RecommendationService:
         viewer_name: str = "",
         entitled_audiences: set[str] | None = None,
         hidden_items=None,
+        adaptive=False,
     ) -> dict[str, Any]:
         state = self.repository.read(viewer_key)
         candidates = collect_candidates(
@@ -132,7 +133,7 @@ class RecommendationService:
         cursor_reset = bool(cursor and not legacy_cursor and snapshot is None)
         preference_signature = hashlib.sha256(json.dumps(
             [state.get("preferences") or {},bool(state.get("personalization_paused")),
-             state.get("timing_resume_at") or "",state.get("search_history_updated_at") or ""],
+             state.get("timing_resume_at") or "",state.get("search_history_updated_at") or "", bool(adaptive)],
             sort_keys=True, default=str).encode()).hexdigest()
         if self.ranking_v2 and snapshot and snapshot.get("ranking_context") != preference_signature:
             snapshot = None
@@ -165,7 +166,7 @@ class RecommendationService:
                     pass  # Analytics is additive; legacy signals remain usable.
             scored, diagnostics = score_v2(candidates, state, saved_items,
                 semantic_enabled=self.semantic_affinity_enabled, timing_rows=timing,
-                hidden_items=hidden_items)
+                hidden_items=hidden_items, adaptive=adaptive)
             ranked = diversify_v2(scored, self.exploration_percent,
                 allow_exploration=not state.get("personalization_paused") and
                     bool((state.get("preferences") or {}).get("surprise_me", True)))
@@ -222,12 +223,17 @@ class RecommendationService:
         else:
             mode = "starter"
         feed_request_id = secrets.token_urlsafe(18)
-        self.repository.mark_served(
-            viewer_key,
-            [article_id(item) for item in page],
-            feed_request_id,
-        )
         previous_visit = snapshot.get("previous_visit_at") or state.get("last_visit_at") or ""
+        daily = None
+        onboarding = None
+        served = [article_id(item) for item in page]
+        if adaptive and offset == 0:
+            from .adaptive import daily_intelligence, onboarding_options
+            edition = [ranked_by_id[aid] for aid in snapshot_ids if aid in ranked_by_id]
+            daily = daily_intelligence(edition, state, previous_visit)
+            onboarding = onboarding_options(candidates)
+            served.extend(article_id(item) for section in daily["sections"].values() for item in section)
+        self.repository.mark_served(viewer_key, list(dict.fromkeys(served)), feed_request_id)
         follow_ups = [item for item in page if "saved_follow_up" in (item.get("recommendation") or {}).get("reason_codes", [])]
         exploration = [
             item for item in page
@@ -259,7 +265,8 @@ class RecommendationService:
                 fresh.append(item)
         return {
             "status": "success",
-            "ranking_version": "for-you-v2" if self.ranking_v2 else "for-you-v1",
+            "ranking_version": "for-you-v3" if adaptive else ("for-you-v2" if self.ranking_v2 else "for-you-v1"),
+            **({"daily_intelligence": daily, "onboarding": onboarding} if daily is not None else {}),
             "feed_request_id": feed_request_id,
             "mode": mode,
             "viewer_name": viewer_name,

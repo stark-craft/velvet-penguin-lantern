@@ -47,6 +47,8 @@ REGIONS = {
 
 ALLOWED_EVENTS = {
     "qualified_impression",
+    "research_open",
+    "daily_briefing_open",
     "dossier_open",
     "dossier_dwell",
     "source_open",
@@ -64,7 +66,7 @@ ALLOWED_EVENTS = {
     "search_intent",
     "search",
 }
-MEANINGFUL_EVENTS = ALLOWED_EVENTS - {"qualified_impression", "feed_refresh"}
+MEANINGFUL_EVENTS = ALLOWED_EVENTS - {"qualified_impression", "feed_refresh", "daily_briefing_open"}
 
 
 def utcnow() -> dt.datetime:
@@ -81,6 +83,11 @@ def empty_state() -> dict[str, Any]:
             "regions": ["balanced"],
             "surprise_me": True,
             "completed_at": "",
+            "professional_worlds": [],
+            "onboarding_story_ids": [],
+            "onboarding_topics": [],
+            "onboarding_outcomes": [],
+            "onboarding_families": [],
             "remember_search_history": True,
         },
         "events": [],
@@ -123,6 +130,16 @@ def sanitize_preferences(payload: dict[str, Any]) -> dict[str, Any]:
         base["regions"] = regions
     if "surprise_me" in payload:
         base["surprise_me"] = bool(payload.get("surprise_me"))
+    from .adaptive import WORLDS
+    if "professional_worlds" in payload:
+        base["professional_worlds"] = keep(payload["professional_worlds"], WORLDS)
+    for field, allowed in (("onboarding_topics", TOPICS), ("onboarding_outcomes", OUTCOMES), ("onboarding_families", SOURCE_FAMILIES)):
+        if field in payload:
+            base[field] = keep(payload[field], allowed)
+    if "onboarding_story_ids" in payload:
+        import re
+        ids = payload["onboarding_story_ids"]
+        base["onboarding_story_ids"] = list(dict.fromkeys(v for v in ids if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{24}", v)))[:12] if isinstance(ids, list) else []
     # remember_search_history is server-authoritative, default true
     if "remember_search_history" in payload:
         base["remember_search_history"] = bool(payload.get("remember_search_history"))
@@ -380,7 +397,7 @@ class ViewerRepository:
                                 break
                 article_id = str(event.get("article_id") or "")
                 authorized = authorized_article_ids or set()
-                if action not in {"interest_edit", "feed_refresh", "search_intent", "search"} and (
+                if action not in {"interest_edit", "feed_refresh", "search_intent", "search", "daily_briefing_open"} and (
                     not article_id
                     or (
                         article_id not in (state.get("served") or {})
