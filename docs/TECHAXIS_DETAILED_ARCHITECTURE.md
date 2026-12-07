@@ -1,17 +1,24 @@
 # Samsung TechAXis — Detailed System Architecture and Call Flow
 
-Code reference: Phoenix `ba00209`. Companion to [HLD / BOE](TECHAXIS_HLD.md). The two server boundaries below are deployment boundaries; the service blocks inside them are logical modules, subprocesses and proposed integration components, not a claim that each is independently deployed. Solid arrows describe existing code paths; dashed cross-host arrows are the proposed migration contracts, not live integrations. Linux feasibility uses DEV snapshots; production data cutover is pending. Exact installed model revisions and production runtime flags require host verification.
+Code reference: Phoenix `ba00209`. Companion to [HLD / BOE](TECHAXIS_HLD.md). The two server boundaries below are deployment boundaries; the service blocks inside them are logical modules, subprocesses and proposed integration components, not a claim that each is independently deployed. Solid arrows describe existing code paths; dashed integration arrows describe target contracts, including Sampark SSO and frontend integration, not live integrations. Linux feasibility uses DEV snapshots; production data cutover is pending. Exact installed model revisions and production runtime flags require host verification.
 
 ## 1. Overall topology and service dependencies
 
 ```mermaid
 flowchart LR
     EMP["Employee / reviewer / admin browser"]
+    subgraph PORTAL["Sampark — Enterprise Entry Point (target)"]
+        direction TB
+        SP["Sampark Portal"]
+        SSO["Enterprise SSO / Knox identity integration<br/>Authenticate employee / establish session"]
+        SPUI["TechAXis React UI inside Sampark<br/>Target frontend integration"]
+        SP --> SSO --> SPUI
+    end
     subgraph S2["Server 2 — Linux Application Server"]
         direction TB
-        UI["React / Vite production dist<br/>Sampark TechAXis"]
+        UI["React / Vite production dist<br/>Current standalone / feasibility UI"]
         ENTRY["main.py / FastAPI + Uvicorn<br/>SPA routes / same-origin APIs"]
-        GUARD["Request limits / signed viewer cookie<br/>IP / capability checks"]
+        GUARD["Request limits / signed viewer identity<br/>IP / capability checks / target SSO principal mapping"]
         FY["For You / recommendation API"]
         ALL["All News / latest briefing"]
         SN["Samsung Global / Local / SRI-D / World Explorer"]
@@ -114,7 +121,10 @@ flowchart LR
         XAPI["X recent search (conditional token)"]
         JEXT["Enterprise Jira via existing SSO session"]
     end
-    EMP --> UI
+    EMP -. "Target employee entry" .-> SP
+    SPUI -. "Authenticated TechAXis API requests / responses" .-> ENTRY
+    SSO -. "Validated identity / session integration (contract TBD)" .-> GUARD
+    EMP -->|Current Linux feasibility entry| UI
     EMP -. "Existing URL retained during testing" .-> LEGACY
     DISC & WE & META --> NEWS
     WE --> WAPI
@@ -128,6 +138,8 @@ flowchart LR
     RELAY -. "Authenticated requests / correlation IDs" .-> TAPI
     OUTBOX -. "Authorized training delivery / acknowledgement" .-> TAPI
 ```
+
+Sampark is the target employee-facing portal, not a third TechAXis processing server. Sampark handles enterprise SSO and hosts the integrated TechAXis frontend; authenticated application requests continue to the Linux backend. Linux retains its existing API, business logic, models, caches and persistence; Traxon retains the scheduler and enterprise execution plane. SSO assertion/session validation, employee-principal mapping, authorization, and the approved browser/API routing contract must be finalized before cutover. The standalone Linux UI is retained for feasibility testing.
 
 ## 2. Server 1 — URL discovery, extraction, filtering and intelligence publication
 
@@ -344,9 +356,11 @@ Ordinary reactions are local user state, not direct training commands. Any futur
 
 ```mermaid
 flowchart LR
-    UI["React workspaces / article cards / dossier / settings"]
-    API["Same-origin FastAPI<br/>main.py / application.py"]
-    ID["Signed techscout_viewer cookie<br/>viewer principal / legacy claim guard"]
+    EMP["Employee browser"]
+    SP["Sampark portal / enterprise SSO (target)"]
+    UI["TechAXis React workspaces inside Sampark (target)<br/>Standalone Linux UI during feasibility"]
+    API["Linux FastAPI<br/>main.py / application.py"]
+    ID["Viewer principal / signed techscout_viewer cookie<br/>Target validated SSO identity mapping / legacy claim guard"]
     ACL["access_control/service.py<br/>capabilities / session / trusted proxy"]
     P[("viewer_profiles.json<br/>viewer_identity_claims.json")]
     AC[("access_control.json / access_control_audit.json")]
@@ -379,6 +393,9 @@ flowchart LR
     INS["POST /insight<br/>stored Samsung impact or local fallback"]
     TRANS["POST /translation/korean<br/>translation warmup / status"]
     MODELS[("Local FLAN-T5 / Marian / MiniLM")]
+    EMP -. "Target portal access" .-> SP
+    SP -. "Authenticated session / integrated UI" .-> UI
+    EMP -->|Current feasibility access| UI
     UI --> API --> ID --> ACL
     ID <--> P
     ACL <--> AC
@@ -547,6 +564,7 @@ Paths below are relative to their configured roots, not absolute production moun
 
 | Domain | Implementation / consumer | Persistent or transient state |
 |---|---|---|
+| Entry point / SSO (target) | Sampark portal; enterprise SSO; Linux identity/capability boundary | Approved session / principal mapping (contract pending) |
 | Startup / HTTP / SPA | main.py; core/settings.py; application.py | .env (private), frontend dist, runtime paths |
 | Scheduler | application.py; scheduler_runtime.py; runtime_safety.py | scheduler_state.json, ownership lock, temporary job JSON |
 | Sources / crawler | source_catalog.py; core/profile.py; universal_spider.py; crawler pipelines | config/sites.json, sites_broadcast.json, ui_results_JOB.json |
@@ -581,7 +599,7 @@ Paths below are relative to their configured roots, not absolute production moun
 | Research provider error | Retain prior provider cache where available and report stale/error state |
 | Jira publish ambiguous | Check existing ticket mapping / Jira before retry; avoid duplicate ticket |
 | SQLite lock contention | Bounded retries or explicit failure; no cross-host live SQLite writes |
-| Identity mismatch at cutover | Reconcile authorized signed viewer mapping and cookie scope before exposure |
+| Identity mismatch at cutover | Validate Sampark SSO identity, map authorized employee principal, reconcile existing signed viewer mapping and cookie scope before exposure |
 | Linux restart | Restore local committed state; proposed durable queue replay after implementation |
 | Missing template or model | Report local asset failure or supported fallback; verify asset inventory before release |
 
