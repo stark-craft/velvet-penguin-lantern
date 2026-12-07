@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useWorkspaceActive } from '../shared/WorkspaceActivity.jsx';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { imageOf } from './allNewsModel.js';
+import CardVisual from '../shared/CardVisual.jsx';
 
 export default function FeaturedCarousel({ items=[], onOpen, showRegionTag = true }){
   const workspaceActive = useWorkspaceActive();
@@ -56,7 +57,7 @@ export default function FeaturedCarousel({ items=[], onOpen, showRegionTag = tru
 
   return (
     <section aria-label="Featured News" aria-roledescription="carousel" className="tsan-featured" onMouseEnter={()=> setPaused(true)} onMouseLeave={()=> setPaused(false)} onFocus={()=> setPaused(true)} onBlur={()=> setPaused(false)}>
-      {image ? <img alt="" className="tsan-featured-media" src={image} style={focalStyle} /> : <div className="tsan-featured-fallback"><Icon name="globe" size={48} /></div>}
+      <CardVisual item={item} image={image} position={focalStyle.objectPosition} className="is-fill" eager/>
       <div className="tsan-featured-gradient" aria-hidden="true" />
       <div className="tsan-featured-overlay">
         <div className="tsan-featured-tags" aria-label="Story details">

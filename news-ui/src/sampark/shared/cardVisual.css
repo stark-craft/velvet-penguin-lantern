@@ -1,0 +1,14 @@
+/* Single local visual system: real photos first, type-aware artwork underneath.
+   No remote placeholder service. All layers are decorative and non-interactive. */
+.tax-card-visual { position:relative; display:block; width:100%; height:100%; min-width:0; overflow:hidden; isolation:isolate; pointer-events:none; }
+.tax-card-visual > .tax-card-art { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:6px; overflow:hidden;
+  color:#fff; background:radial-gradient(ellipse at 80% 12%,var(--tax-media-c) 0%,transparent 42%),radial-gradient(ellipse at 10% 90%,var(--tax-media-b) 0%,transparent 65%),linear-gradient(135deg,var(--tax-media-a),var(--tax-media-b)); }
+.tax-card-art::before { content:""; position:absolute; inset:0; opacity:.19; background:repeating-linear-gradient(125deg,transparent 0 16px,rgba(255,255,255,.28) 17px,transparent 18px 34px); mask-image:linear-gradient(90deg,transparent,#000); }
+.tax-card-art-orbit { position:absolute; width:55%; aspect-ratio:1; right:-8%; top:-35%; border:1px solid rgba(255,255,255,.28); border-radius:50%; box-shadow:0 0 0 22px rgba(255,255,255,.06),0 0 0 50px rgba(255,255,255,.06); }
+.tax-card-art-icon { position:relative; display:grid; place-items:center; width:52px; height:52px; border-radius:13px; background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.3); color:white; }
+.tax-card-art-label { position:relative; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:white; text-shadow:0 1px 2px #0008; }
+.tax-card-visual > img.tax-card-photo { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; }
+.tax-card-visual.is-fill { position:absolute; inset:0; }
+.tax-card-visual.is-contain .tax-card-photo { background:#f4f5f7; }
+.tsan-news-card-media > .tax-card-visual,.samsung-announcement-media > .tax-card-visual { position:absolute; inset:0; }
+.tsan-news-card-media > :not(.tax-card-visual),.samsung-announcement-media > :not(.tax-card-visual) { z-index:1; }

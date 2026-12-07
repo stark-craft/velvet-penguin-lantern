@@ -2,16 +2,9 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { isCompareSupported, isWatchSupported } from './researchCapabilities.js';
+import { RESEARCH_ICONS } from '../shared/CardVisual.jsx';
 
-const KIND_ICON = {
-  repository: 'terminal',
-  paper: 'file',
-  model: 'layers',
-  dataset: 'server',
-  patent: 'note',
-  technology: 'radar',
-  social: 'globe',
-};
+const KIND_ICON = RESEARCH_ICONS;
 
 const KIND_LABEL = {
   repository: 'Repository',

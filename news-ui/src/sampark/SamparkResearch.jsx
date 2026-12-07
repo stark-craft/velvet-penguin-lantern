@@ -336,6 +336,13 @@ export default function SamparkResearch({ active = true } = {}) {
     wasActive.current = active;
   }, [active, load]);
   useEffect(() => { window.sessionStorage.setItem(COMPARISON_KEY, JSON.stringify(compareItems)); }, [compareItems]);
+  useEffect(() => {
+    const watch = event => { if (Array.isArray(event.detail)) { setWatchlist(event.detail); setIntelligence(current => current ? { ...current, watchlist: event.detail } : current); } };
+    const comparisonChanged = event => { if (Array.isArray(event.detail)) { setCompareItems(event.detail); setComparison(null); } };
+    window.addEventListener("techaxis:research-watchlist", watch);
+    window.addEventListener("techaxis:research-comparison", comparisonChanged);
+    return () => { window.removeEventListener("techaxis:research-watchlist", watch); window.removeEventListener("techaxis:research-comparison", comparisonChanged); };
+  }, []);
   useEffect(() => () => dossierRef.current.controller?.abort(), []);
 
   // Sync dossier from ?focus= param inside sampark shell. Kind resolves from

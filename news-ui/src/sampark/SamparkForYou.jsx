@@ -28,6 +28,8 @@ import useAutoDismiss from './shared/useAutoDismiss.js';
 import { readSamparkSettings } from './SamparkSettingsModal.jsx';
 import SamparkPreferencesModal from './AdvancedPersonalization.jsx';
 import { AdaptiveOnboarding, DailyIntelligence, ResearchFeedCard, isResearch } from './AdaptiveIntelligence.jsx';
+import CardVisual from './shared/CardVisual.jsx';
+import ForYouResearchDossier from './research/ForYouResearchDossier.jsx';
 
 function imageOf(item) {
   return item?.image_url || item?.imageUrl || item?.thumbnail_url || item?.og_image || item?.top_image || '';
@@ -236,11 +238,7 @@ function SamparkForYouCard({ item, large, saved, savedReady, isPending, onOpen, 
   const image = imageOf(item);
   return (
     <article className={large ? 'news-card-large fy-card-full fy-card-large' : 'news-card-small fy-card-full'}>
-      {image ? (
-        <img alt="" className="fy-card-img" loading="lazy" src={image} />
-      ) : (
-        <span className="fy-card-img-fallback" aria-hidden="true"><Icon name="globe" size={32} /></span>
-      )}
+      <CardVisual item={item} image={image} className="is-fill"/>
       <div className="card-overlay-full">
         <button className="fy-overlay-open" onClick={() => onOpen(item)} type="button" aria-label={`Open dossier for ${item.title}`}>
           <h4>{item.title}</h4>
@@ -261,7 +259,7 @@ function SamparkMoreForYouCard({ item, saved, savedReady, isPending, onOpen, onS
   return (
     <article className="research-card mfy-card">
       <button className="mfy-card-image" onClick={() => onOpen(item)} type="button" aria-label={`Open dossier for ${item.title}`}>
-        {image ? <img alt="" loading="lazy" src={image} /> : <span className="mfy-card-img-fallback" aria-hidden="true"><Icon name="globe" size={28} /></span>}
+        <CardVisual item={item} image={image}/>
       </button>
       <div className="research-card-body">
         <span className="research-tag">{categoryOf(item)}</span>
@@ -283,8 +281,8 @@ function mapDailyItems(feed, mapper) {
   return { ...feed, daily_intelligence: { ...feed.daily_intelligence, sections, count: Object.values(sections).flat().length } };
 }
 
-function AdaptiveFeaturedCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} large={props.large} /> : <SamparkForYouCard {...props} />; }
-function AdaptiveMoreCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} /> : <SamparkMoreForYouCard {...props} />; }
+function AdaptiveFeaturedCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} large={props.large} featured onOpen={props.onOpen} /> : <SamparkForYouCard {...props} />; }
+function AdaptiveMoreCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} onOpen={props.onOpen} /> : <SamparkMoreForYouCard {...props} />; }
 
 export default function SamparkForYou({ active = true } = {}) {
   const [status, setStatus] = useState(null);
@@ -294,6 +292,7 @@ export default function SamparkForYou({ active = true } = {}) {
   const [savedKeys, setSavedKeys] = useState(new Set());
   const [savedState, setSavedState] = useState({ status: 'loading', error: '' });
   const [openArticle, setOpenArticle] = useState(null);
+  const [openResearch, setOpenResearch] = useState(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -544,6 +543,7 @@ export default function SamparkForYou({ active = true } = {}) {
   };
 
   const openDossier = (item) => {
+    if (isResearch(item)) { setOpenResearch(item); return; }
     dwellAccumulated.current = 0;
     dwellStarted.current = document.visibilityState === 'visible' ? Date.now() : 0;
     setOpenArticle(item);
@@ -569,6 +569,7 @@ export default function SamparkForYou({ active = true } = {}) {
   useEffect(() => {
     if (active) return;
     if (openArticle) closeDossier();
+    setOpenResearch(null);
     setFollowingOpen(false);
     flush({ keepalive: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -928,6 +929,7 @@ export default function SamparkForYou({ active = true } = {}) {
         open={active && followingOpen}
         threads={followingThreads}
       />
+      {active && openResearch && <ForYouResearchDossier key={openResearch.content_type + ":" + openResearch.artifact_id} item={openResearch} onClose={() => setOpenResearch(null)} />}
       <ArticleModal
         item={active && openArticle ? withReactionSnapshot(openArticle,
           items.find(candidate => reactionIdentity(candidate) === reactionIdentity(openArticle))?.reactions) : null}

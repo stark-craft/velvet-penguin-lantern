@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
+import CardVisual from '../shared/CardVisual.jsx';
 import { isRecentlyPublishedSamsungItem } from './samsungNewsModel.js';
 
 /**
@@ -45,24 +46,16 @@ return 'SRI-D document';
 
 // Authored stories can opt into the same card; existing PDF and preview callers are unchanged.
 export default function SriDDocumentCard({ item, onOpen, preview = false, nowMs, kind = 'document' }) {
-const [imageFailed, setImageFailed] = useState(false);
 const imageUrl = documentImageOf(item);
 const isStory = kind === 'story';
 const contributor = documentContributorOf(item, isStory);
 const fallbackTitle = isStory ? 'Untitled story' : 'Untitled document';
 const canOpen = typeof onOpen === 'function';
-useEffect(() => { setImageFailed(false); }, [imageUrl]);
 if (!item) return null;
 return (
 <article className={'samsung-document-card' + (preview ? ' is-preview' : '')}>
 <div className="samsung-document-card-media">
-{imageUrl && !imageFailed ? (
-<img alt="" loading={preview ? 'eager' : 'lazy'} onError={() => setImageFailed(true)} src={imageUrl} />
-) : (
-<span aria-hidden="true" className="samsung-document-card-media-placeholder">
-<Icon name={isStory ? "layers" : "file"} size={36} />
-</span>
-)}
+<CardVisual item={item} image={imageUrl} kind={isStory ? "product_design" : "document"} eager={preview}/>
 <span className="samsung-document-card-media-badge">
 <Icon name={isStory ? "layers" : "file"} size={12} /> {isStory ? "Story" : "PDF"}
 </span>

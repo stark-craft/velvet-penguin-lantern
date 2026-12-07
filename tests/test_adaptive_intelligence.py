@@ -62,3 +62,32 @@ class AdaptiveIntelligenceTests(unittest.TestCase):
         self.assertEqual(len(result["sections"]["missed"]), 3)
         self.assertEqual(len(result["sections"]["personal"]), 4)
         self.assertTrue(all(x.get("briefing_read_state") == "not_recorded" for x in result["sections"]["missed"]))
+
+    def test_world_images_do_not_repeat_subject_or_photo(self):
+        shared = "https://example.com/huang.jpg"
+        a = self.news("Jensen Huang unveils AI software GPU", 99, 5)
+        b = self.news("Nvidia GPU semiconductor processor", 98, 5)
+        c = self.news("Open source compiler framework for developers", 90, 4)
+        d = self.news("OLED display sensor semiconductor electronics", 88, 4)
+        a["image_url"] = shared
+        b["image_url"] = shared + "?width=1200"
+        c["image_url"] = "https://example.com/compiler.jpg"
+        d["image_url"] = "https://example.com/display.jpg"
+        result = onboarding_options([a,b,c,d], NOW)
+        images = [w["image"] for w in result["worlds"] if w["image"]]
+        self.assertEqual(len(images), len({x.split("?")[0] for x in images}))
+        nvidia = [w for w in result["worlds"] if "Jensen Huang" in w["headline"] or "Nvidia" in w["headline"]]
+        self.assertLessEqual(len(nvidia), 1)
+        software = next(w for w in result["worlds"] if w["id"] == "software")
+        self.assertEqual(software["image"], c["image_url"])
+        people = next(w for w in result["worlds"] if w["id"] == "people")
+        self.assertEqual(people["image"], "")
+
+    def test_story_options_deduplicate_image_variants(self):
+        a = self.news("Software compiler programming", 92)
+        b = self.news("Hardware processor memory chip", 91)
+        a["image_url"] = "https://example.com/same.jpg?size=200"
+        b["image_url"] = "https://example.com/same.jpg?size=500"
+        stories = onboarding_options([a,b], NOW)["stories"]
+        self.assertEqual(len(stories), 2)
+        self.assertEqual(sum(bool(s["image_url"]) for s in stories), 1)

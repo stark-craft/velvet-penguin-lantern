@@ -177,6 +177,7 @@ export function normalizeArticle(raw, idx = 0) {
     content_type:  raw.content_type || "news",
     artifact_id:   raw.artifact_id || "",
     research_momentum: raw.research_momentum ?? null,
+    research_metrics: raw.research_metrics && typeof raw.research_metrics === "object" ? raw.research_metrics : {},
     research_status: raw.research_status || "",
     emerging_signal: Boolean(raw.emerging_signal),
     title,

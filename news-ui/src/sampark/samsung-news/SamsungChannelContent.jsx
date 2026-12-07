@@ -8,6 +8,7 @@ import { isRecentlyPublishedSamsungItem, samsungItemKey } from './samsungNewsMod
 import { groupSignalsByDate } from '../../news-scrapper/internal/samsungInternalModel.js';
 import { samsungPageItems, SAMSUNG_NEWS_PAGE_SIZE } from './samsungPagination.js';
 import SamsungPageControls from './SamsungPageControls.jsx';
+import CardVisual from '../shared/CardVisual.jsx';
 
 function imageOf(item) { return item?.image_url || item?.top_image || ''; }
 function localDateKey(date) {
@@ -109,14 +110,8 @@ function SamsungStoryCard({ item, internal = false, showPublicationDate = false,
   return (
     <article className={`tsan-news-card is-latest samsung-news-card${internal ? ' is-srid' : ''}`}>
       <button aria-label={`Open ${item?.title || 'Samsung story'}`} className="tsan-news-card-media"
-        onClick={() => onOpen?.(item)} style={image ? {
-          backgroundImage: `url("${image}")`,
-          ...(leadershipCard ? {
-            backgroundSize: 'contain', backgroundRepeat: 'no-repeat',
-            backgroundPosition: 'center top', backgroundColor: '#f4f5f7',
-          } : {}),
-        } : undefined} type="button">
-        {!image && <span className="tsan-news-card-fallback"><Icon name="layers" size={24} /></span>}
+        onClick={() => onOpen?.(item)} type="button">
+        <CardVisual item={item} image={image} fit={leadershipCard ? "contain" : "cover"} position={leadershipCard ? "center top" : "center"} className={leadershipCard ? "is-contain" : ""}/>
         <span className="tsan-news-card-image-tags">
           {!internal && <span className="tsan-news-card-badge">
             {sourceCount} Source{sourceCount === 1 ? '' : 's'}
@@ -147,7 +142,8 @@ function SamsungAnnouncementCard({ item, onOpen, nowMs }) {
     <article className={`samsung-announcement-card${image ? ' has-image' : ' is-text-only'}`}>
       {image && <button aria-label={`Open ${item?.title || 'announcement'}`}
         className="samsung-announcement-media" onClick={() => onOpen?.(item)}
-        style={{ backgroundImage: `url("${image}")` }} type="button">
+        type="button">
+        <CardVisual item={item} image={image} kind="announcement"/>
         <span className="samsung-announcement-media-badge"><Icon name="megaphone" size={12} /> Announcement</span>
       </button>}
       <div className="samsung-announcement-content">

@@ -1,0 +1,57 @@
+import React, { useState } from 'react';
+import Icon from '../../news-scrapper/components/Icon.jsx';
+import './cardVisual.css';
+
+export const RESEARCH_ICONS = { repository: 'terminal', paper: 'file', model: 'layers', dataset: 'server', patent: 'note', technology: 'radar', social: 'globe' };
+const WORLDS = {
+  software: ['terminal', 'Software & Engineering', '#112c50', '#176c86', '#56a9b8'],
+  ai_research: ['layers', 'AI & Research', '#24234f', '#6950a0', '#a88bd2'],
+  hardware: ['settings', 'Hardware & Electronics', '#17334b', '#326b82', '#8ac8cf'],
+  product_design: ['layers', 'Product & Design', '#342b51', '#97596b', '#e0a28e'],
+  strategy: ['globe', 'Business & Strategy', '#20384c', '#386f7b', '#92b4a9'],
+  people: ['sparkle', 'People & Talent', '#442b4c', '#995c8a', '#e4b0bb'],
+  finance: ['radar', 'Finance & Operations', '#173d39', '#297969', '#a1c5a0'],
+  manufacturing: ['settings', 'Manufacturing & Quality', '#26384f', '#626f8f', '#b7b7b6'],
+  explore: ['globe', 'Explore Everything', '#182e5a', '#4c629a', '#82b9c9'],
+  repository: ['terminal', 'Repository', '#103a37', '#168260', '#8fcbb0'],
+  paper: ['file', 'Research paper', '#1f376c', '#3157b8', '#9ab7ed'],
+  model: ['layers', 'AI model', '#38235c', '#7650b5', '#c3a6e8'],
+  dataset: ['server', 'Dataset', '#543522', '#c56a20', '#efc98e'],
+  patent: ['note', 'Patent', '#2b364a', '#596579', '#b1c7d4'],
+  document: ['file', 'Document', '#223955', '#5279a8', '#9fbad2'],
+  announcement: ['megaphone', 'Announcement', '#24385f', '#5977a6', '#85b7b1'],
+};
+function classify(item) {
+  const kind = item?.content_type || item?.kind;
+  if (WORLDS[kind]) return kind;
+  const raw = [item?.category, item?.vertical, item?.title].map(x => typeof x === 'object' ? x?.name || x?.value : x).join(' ').toLowerCase();
+  if (/semiconductor|\bchip\b|\bgpu\b|oled|display|hardware|processor/.test(raw)) return 'hardware';
+  if (/\bai\b|artificial intelligence|machine learning|llm|neural|agent/.test(raw)) return 'ai_research';
+  if (/developer|software|compiler|programming|cloud|security/.test(raw)) return 'software';
+  if (/workforce|talent|hiring|employee|recruitment|skills/.test(raw)) return 'people';
+  if (/manufacturing|robot|factory|automation|production/.test(raw)) return 'manufacturing';
+  if (/finance|financial|revenue|supply chain|procurement/.test(raw)) return 'finance';
+  if (/product|design|mobile|device|consumer/.test(raw)) return 'product_design';
+  if (/market|business|strategy|investment|regulation/.test(raw)) return 'strategy';
+  return 'explore';
+}
+function safeImage(value) {
+  if (typeof value !== 'string' || !/^(https?:\/\/|\/(?!\/))/i.test(value.trim())) return '';
+  try { const url = new URL(value, window.location.origin); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
+}
+function imageOf(item) {
+  return [item?.image_url, item?.image, item?.top_image, item?.imageUrl, item?.thumbnail_url, item?.og_image, item?.thumbnail].find(x => safeImage(x)) || '';
+}
+function ImageLayer({ src, fit, position, eager }) {
+  const [failed, setFailed] = useState(false);
+  return src && !failed ? <img className="tax-card-photo" alt="" loading={eager ? 'eager' : 'lazy'} src={src} onError={() => setFailed(true)} style={{ objectFit: fit, objectPosition: position }} /> : null;
+}
+export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false }) {
+  const type = WORLDS[kind] ? kind : classify(item);
+  const [icon, title, a, b, c] = WORLDS[type];
+  const src = safeImage(image === undefined ? imageOf(item) : image);
+  return <span aria-hidden="true" className={'tax-card-visual ' + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c }}>
+    <span className="tax-card-art"><span className="tax-card-art-orbit"/><span className="tax-card-art-icon"><Icon name={icon} size={32}/></span>{label && <span className="tax-card-art-label">{title}</span>}</span>
+    <ImageLayer key={src} src={src} fit={fit} position={position} eager={eager}/>
+  </span>;
+}

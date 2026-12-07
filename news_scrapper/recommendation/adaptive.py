@@ -132,6 +132,7 @@ def adapt_artifact(raw, now=None):
         "source": str(raw.get("source") or kind), "source_family": "research",
         "url": url, "link": url, "audiences": ["all"], "source_count": 1,
         "signal_score": score, "research_momentum": momentum,
+        "research_metrics": {str(k)[:80]: v for k, v in metrics.items() if isinstance(v, (int, float)) and math.isfinite(v)},
         "research_status": "Provider listing · claims not independently verified",
         "emerging_signal": emerging, "image_url": "",
     }
@@ -214,23 +215,168 @@ def compact(item):
     return {k: v for k, v in item.items() if k not in {"full_content", "full_contents"}}
 
 
+# Onboarding has a different objective from ranking the actual feed:
+# maximize visual/topic variety without selecting off-topic images.
+_WORD = re.compile(r"[a-z0-9]+", re.I)
+_STOP = frozenset("the a an of in to and for on with from by at as is are has have its new latest unveils announces says how what this that will about more than after".split())
+_ORGS = re.compile(r"\b(nvidia|jensen huang|openai|anthropic|google|alphabet|microsoft|apple|meta|samsung|tesla|elon musk|amd|intel|tsmc|qualcomm|amazon|huawei|deepseek|broadcom|sony)\b", re.I)
+_GENERIC = frozenset({"model", "research", "product", "engineering", "market", "investment", "device", "design", "consumer", "operations", "training", "quality", "production"})
+
+
+def _headline_tokens(item):
+    return frozenset(t for t in _WORD.findall(str(item.get("title") or "").casefold()) if len(t) > 2 and t not in _STOP)
+
+
+def _subjects(item):
+    title = str(item.get("title") or "")
+    found = {m.casefold() for m in _ORGS.findall(title)}
+    if "jensen huang" in found:
+        found.add("nvidia")
+    if "elon musk" in found:
+        found.add("tesla")
+    entities = item.get("entities") or item.get("named_entities") or []
+    if isinstance(entities, list):
+        for entity in entities:
+            if not isinstance(entity, dict):
+                continue
+            kind = str(entity.get("type") or entity.get("label") or "").upper()
+            value = str(entity.get("name") or entity.get("text") or entity.get("value") or "").strip().casefold()
+            if kind in {"PERSON", "PER", "ORG", "ORGANIZATION"} and len(value) >= 3 and value in title.casefold():
+                found.add(value)
+    return found
+
+
+def _image_of(item):
+    for field in ("image_url", "image", "top_image", "thumbnail_url", "og_image", "thumbnail"):
+        value = item.get(field)
+        if isinstance(value, str) and value.strip():
+            try:
+                p = urlsplit(value.strip())
+                if (p.scheme in {"http", "https"} and p.hostname) or (not p.scheme and not p.netloc and p.path.startswith("/")):
+                    return value.strip()
+            except ValueError:
+                continue
+    return ""
+
+
+def _image_key(value):
+    if not value:
+        return ""
+    try:
+        p = urlsplit(value)
+        # Resize/tracking query parameters often identify the same photograph.
+        return (p.netloc + p.path).rstrip("/").casefold()
+    except ValueError:
+        return ""
+
+
+def _world_relevance(item, key):
+    if key == "explore":
+        return 1.0
+    pattern = PATTERNS[key]
+    headline = str(item.get("title") or "")
+    metadata = " ".join(str(item.get(k) or "") for k in ("category", "vertical"))
+    summary = " ".join(str(item.get(k) or "")[:1800] for k in ("summary", "summary_lead"))
+    def strength(value):
+        return sum(1 if t in _GENERIC else 2 for t in {x.casefold() for x in pattern.findall(value)})
+    return 4.0 * strength(headline) + 2.0 * strength(metadata) + .35 * strength(summary)
+
+
+def _similar_headline(tokens, other):
+    if not tokens or not other:
+        return False
+    return len(tokens & other) / max(1, min(len(tokens), len(other))) >= .72
+
+
 def onboarding_options(candidates, now=None):
     now = now or dt.datetime.now(UTC)
     ordered = sorted(candidates, key=lambda x: public_importance(x, now), reverse=True)
-    worlds = []
+    worlds = {}
     selected = {}
-    for key, (label, _) in WORLDS.items():
-        relevant = [item for item in ordered if key == "explore" or key in world_matches(item)]
-        image_item = next((item for item in relevant if item.get("image_url") or item.get("image") or item.get("top_image")), None)
-        representative = image_item or next(iter(relevant), None)
-        worlds.append({"id": key, "label": label, "image": (representative or {}).get("image_url") or (representative or {}).get("image") or (representative or {}).get("top_image") or "", "headline": (representative or {}).get("title") or ""})
-        for item in relevant[:4]:
-            selected[article_id(item)] = item
-    for item in ordered[:12]:
-        selected.setdefault(article_id(item), item)
-    story_fields = ("title", "image_url", "image", "top_image", "content_type", "artifact_id", "source", "category")
-    return {"worlds": worlds, "stories": [{**{key: item.get(key) for key in story_fields if item.get(key)}, "article_id": aid, "worlds": sorted(world_matches(item))}
-                                          for aid, item in selected.items()][:48]}
+    used_images, used_subjects, used_ids, used_clusters = set(), set(), set(), set()
+    used_titles = []
+    metadata = {article_id(x): (_image_of(x), _subjects(x), _headline_tokens(x)) for x in ordered}
+    pools = {}
+    for key in WORLDS:
+        candidates_for_world = [(item, _world_relevance(item, key)) for item in ordered]
+        pools[key] = sorted(((item, score) for item, score in candidates_for_world if score > 0),
+                            key=lambda pair: (-pair[1], -public_importance(pair[0], now)))
+    # Scarcer categories get first choice of a representative photograph.
+    assignment = sorted((k for k in WORLDS if k != "explore"),
+                        key=lambda k: sum(bool(metadata[article_id(x)][0]) and score >= 2 for x, score in pools[k]))
+    for key in [*assignment, "explore"]:
+        relevant = pools[key]
+        representative = None
+        for item, relevance in relevant:
+            aid = article_id(item)
+            image, subjects, tokens = metadata[aid]
+            cluster = str(item.get("cluster_id") or aid)
+            if relevance < 2 and key != "explore":
+                continue
+            if (not image or _image_key(image) in used_images or aid in used_ids or cluster in used_clusters
+                    or subjects & used_subjects or any(_similar_headline(tokens, prev) for prev in used_titles)):
+                continue
+            representative = item
+            used_images.add(_image_key(image))
+            used_subjects.update(subjects)
+            used_ids.add(aid)
+            used_clusters.add(cluster)
+            used_titles.append(tokens)
+            break
+        # A distinct topic graphic is preferable to a duplicated executive photo.
+        worlds[key] = {"id": key, "label": WORLDS[key][0],
+                       "image": _image_of(representative) if representative else "",
+                       "headline": str(representative.get("title") or "") if representative else ""}
+    # Round-robin relevant candidates, preferring different headlines and
+    # subjects. A second pass preserves category choice in sparse editions.
+    story_subjects, story_titles, story_clusters = set(), [], set()
+    def add_story(item, strict=True):
+        aid = article_id(item)
+        _, subjects, tokens = metadata[aid]
+        cluster = str(item.get("cluster_id") or aid)
+        if not aid or aid in selected or cluster in story_clusters:
+            return False
+        if any(_similar_headline(tokens, prev) for prev in story_titles):
+            return False
+        if strict and subjects & story_subjects:
+            return False
+        selected[aid] = item
+        story_subjects.update(subjects)
+        story_titles.append(tokens)
+        story_clusters.add(cluster)
+        return True
+    for strict in (True, False):
+        for _ in range(3):
+            for key in WORLDS:
+                if key == "explore":
+                    continue
+                for item, relevance in pools[key]:
+                    if relevance >= 2 and add_story(item, strict):
+                        break
+        # Retain a mixed set of real research artifacts, where available.
+        for kind in sorted(KINDS):
+            if not any(x.get("content_type") == kind for x in selected.values()):
+                for item in ordered:
+                    if item.get("content_type") == kind and add_story(item, strict):
+                        break
+    for item in ordered:
+        if len(selected) >= 64:
+            break
+        add_story(item)
+    story_fields = ("title", "content_type", "artifact_id", "source", "src", "category", "research_metrics", "research_momentum", "emerging_signal")
+    images = set()
+    stories = []
+    for aid, item in list(selected.items())[:64]:
+        image = _image_of(item)
+        image_key = _image_key(image)
+        if image_key in images:
+            image = ""
+        if image:
+            images.add(image_key)
+        stories.append({**{key: item.get(key) for key in story_fields if item.get(key) is not None},
+                        "image_url": image, "article_id": aid, "worlds": sorted(world_matches(item)),
+                        "visual_subjects": sorted(metadata[aid][1])})
+    return {"worlds": [worlds[key] for key in WORLDS], "stories": stories}
 
 
 def onboarding_profile(worlds, selected_ids, candidates):
