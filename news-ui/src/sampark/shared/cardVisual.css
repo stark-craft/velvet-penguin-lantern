@@ -12,3 +12,5 @@
 .tax-card-visual.is-contain .tax-card-photo { background:#f4f5f7; }
 .tsan-news-card-media > .tax-card-visual,.samsung-announcement-media > .tax-card-visual { position:absolute; inset:0; }
 .tsan-news-card-media > :not(.tax-card-visual),.samsung-announcement-media > :not(.tax-card-visual) { z-index:1; }
+
+.tax-for-you-research-host.sampark-research-workspace { display:contents; }

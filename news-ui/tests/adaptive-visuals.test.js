@@ -16,7 +16,7 @@ test('research cards and daily briefing use local dossier callback instead of a 
   assert.match(dossier,/controller\.abort\(\)/);
 });
 test('primary editorial cards share local art with broken-image fallback',()=>{
-  for(const path of ['SamparkForYou.jsx','AdaptiveIntelligence.jsx','all-news/NewsCard.jsx','all-news/FeaturedCarousel.jsx','samsung-news/SamsungChannelContent.jsx','samsung-news/SriDDocumentCard.jsx']) assert.match(read(path),/<CardVisual\b/);
+  for(const path of ['SamparkForYou.jsx','AdaptiveIntelligence.jsx','all-news/NewsCard.jsx','all-news/FeaturedCarousel.jsx','samsung-news/SamsungChannelContent.jsx','samsung-news/SriDDocumentCard.jsx','samsung-news/LeadershipMessageHero.jsx']) assert.match(read(path),/<CardVisual\b/);
   const visual=read('shared/CardVisual.jsx');
   assert.match(visual,/onError=\{\(\) => setFailed\(true\)\}/);
   assert.match(visual,/<ImageLayer key=\{src\}/);

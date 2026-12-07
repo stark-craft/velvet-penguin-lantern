@@ -99,7 +99,7 @@ export default function ForYouResearchDossier({ item, onClose }) {
       trackEvent(undefined,'research_source_open',{surface:'for_you',kind,id}).catch(()=>{});
     }
   }
-  return <div onClickCapture={handleSource} onAuxClickCapture={handleSource}>
+  return <div className="sampark-research-workspace tax-for-you-research-host" onClickCapture={handleSource} onAuxClickCapture={handleSource}>
     <ResearchArtifactDetail artifact={artifact} detail={detail} loading={loading} error={error} onClose={onClose} onRetry={()=>setRetry(v=>v+1)} accessNoticeOpen={Boolean(hf)}
       watched={watched} watchPending={watchPending || !watchlist} onWatch={isWatchSupported(kind)?toggleWatch:undefined}
       compared={compared} onCompare={isCompareSupported(kind)?toggleCompare:undefined}/>

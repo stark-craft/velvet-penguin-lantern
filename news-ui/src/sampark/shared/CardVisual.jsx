@@ -35,23 +35,26 @@ function classify(item) {
   if (/market|business|strategy|investment|regulation/.test(raw)) return 'strategy';
   return 'explore';
 }
-function safeImage(value) {
-  if (typeof value !== 'string' || !/^(https?:\/\/|\/(?!\/))/i.test(value.trim())) return '';
+function safeImage(value, localPreview = false) {
+  if (typeof value !== 'string') return '';
+  if (localPreview && /^blob:/i.test(value)) { try { const url = new URL(value); return url.origin === window.location.origin ? value : ''; } catch { return ''; } }
+  if (localPreview && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(value)) return value;
+  if (!/^(https?:\/\/|\/(?!\/))/i.test(value.trim())) return '';
   try { const url = new URL(value, window.location.origin); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
 }
 function imageOf(item) {
   return [item?.image_url, item?.image, item?.top_image, item?.imageUrl, item?.thumbnail_url, item?.og_image, item?.thumbnail].find(x => safeImage(x)) || '';
 }
-function ImageLayer({ src, fit, position, eager }) {
+function ImageLayer({ src, fit, position, eager, photoStyle }) {
   const [failed, setFailed] = useState(false);
-  return src && !failed ? <img className="tax-card-photo" alt="" loading={eager ? 'eager' : 'lazy'} src={src} onError={() => setFailed(true)} style={{ objectFit: fit, objectPosition: position }} /> : null;
+  return src && !failed ? <img className="tax-card-photo" alt="" loading={eager ? 'eager' : 'lazy'} src={src} onError={() => setFailed(true)} style={{ objectFit: fit, objectPosition: position, ...photoStyle }} /> : null;
 }
-export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false }) {
+export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false, localPreview = false, photoStyle }) {
   const type = WORLDS[kind] ? kind : classify(item);
   const [icon, title, a, b, c] = WORLDS[type];
-  const src = safeImage(image === undefined ? imageOf(item) : image);
+  const src = safeImage(image, localPreview) || safeImage(imageOf(item));
   return <span aria-hidden="true" className={'tax-card-visual ' + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c }}>
     <span className="tax-card-art"><span className="tax-card-art-orbit"/><span className="tax-card-art-icon"><Icon name={icon} size={32}/></span>{label && <span className="tax-card-art-label">{title}</span>}</span>
-    <ImageLayer key={src} src={src} fit={fit} position={position} eager={eager}/>
+    <ImageLayer key={src} src={src} fit={fit} position={position} eager={eager} photoStyle={photoStyle}/>
   </span>;
 }

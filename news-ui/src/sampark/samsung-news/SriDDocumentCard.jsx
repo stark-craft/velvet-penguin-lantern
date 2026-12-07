@@ -55,7 +55,7 @@ if (!item) return null;
 return (
 <article className={'samsung-document-card' + (preview ? ' is-preview' : '')}>
 <div className="samsung-document-card-media">
-<CardVisual item={item} image={imageUrl} kind={isStory ? "product_design" : "document"} eager={preview}/>
+<CardVisual item={item} image={imageUrl} kind={isStory ? "product_design" : "document"} eager={preview} localPreview={preview}/>
 <span className="samsung-document-card-media-badge">
 <Icon name={isStory ? "layers" : "file"} size={12} /> {isStory ? "Story" : "PDF"}
 </span>

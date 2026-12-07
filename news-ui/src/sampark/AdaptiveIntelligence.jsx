@@ -79,7 +79,12 @@ export function AdaptiveOnboarding({ open, options, initial, onClose, onSaved })
   }, [open, initial]);
   const stories = useMemo(() => diverseStories(options?.stories || [], worlds), [options, worlds]);
   if (!open) return null;
-  const toggleWorld = id => setWorlds(current => id === 'explore' ? (current.includes(id) ? [] : [id]) : current.includes(id) ? current.filter(v => v !== id) : [...current.filter(v => v !== 'explore'), id]);
+  const toggleWorld = id => {
+    // Changing the initial world selection resets prior story choices, so no
+    // off-screen selection remains hidden after the sample mix changes.
+    setIds([]);
+    setWorlds(current => id === 'explore' ? (current.includes(id) ? [] : [id]) : current.includes(id) ? current.filter(v => v !== id) : [...current.filter(v => v !== 'explore'), id]);
+  };
   const toggleStory = id => setIds(current => current.includes(id) ? current.filter(v => v !== id) : [...current, id].slice(0, 12));
   const save = async (skip = false) => {
     if (saving) return;
@@ -126,6 +131,6 @@ export function DailyIntelligence({ edition, onOpen, onExpand }) {
   const words = Object.values(section).flat().reduce((n, item) => n + String(item.summary_lead || item.summary || '').split(/\s+/).length + 12, 0);
   const minutes = Math.max(1, Math.ceil(words / 200));
   return <section className="tax-adaptive-daily" aria-labelledby="tax-adaptive-daily-title"><header><div><span className="tax-adaptive-eyebrow">YOUR INTELLIGENCE EDITION · {date}</span><h3 id="tax-adaptive-daily-title">Your Daily Intelligence</h3><p>{edition.count} key developments · {minutes} min read · {(section.emerging || []).length} emerging signals</p></div><button className="btn-primary" aria-expanded={expanded} onClick={() => { if (!expanded) onExpand?.(); setExpanded(!expanded); }} type="button">{expanded ? 'Close briefing' : 'Read your briefing'}</button></header>
-    {expanded && <div className="tax-adaptive-briefing-sections">{SECTIONS.map(([id, title, description]) => (section[id] || []).length > 0 && <section key={id}><h4>{title}</h4><p className="tax-adaptive-section-description">{description}</p>{section[id].map(item => <div className="tax-adaptive-briefing-row" key={item.article_id || item.id}><button onClick={() => onOpen(item)} type="button"><CardVisual item={item} className="tax-briefing-thumb"/><span className="tax-briefing-copy"><Story item={item}/></span></button></div>)}</section>)}</div>}
+    {expanded && <div className="tax-adaptive-briefing-sections">{SECTIONS.map(([id, title, description]) => (section[id] || []).length > 0 && <section key={id}><h4>{title}</h4><p className="tax-adaptive-section-description">{description}</p>{section[id].map(item => <div className="tax-adaptive-briefing-row" key={item.article_id || item.id}><button onClick={() => onOpen(item)} type="button"><CardVisual item={item} className="tax-briefing-thumb"/><div className="tax-briefing-copy"><Story item={item}/></div></button></div>)}</section>)}</div>}
   </section>;
 }

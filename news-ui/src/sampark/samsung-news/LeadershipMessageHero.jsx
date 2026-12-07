@@ -1,5 +1,6 @@
 import React from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
+import CardVisual from '../shared/CardVisual.jsx';
 function imageScaleOf(item) {
   return Math.min(
     1.8,
@@ -44,18 +45,9 @@ export default function LeadershipMessageHero({
     imageScaleOf(item);
   return (
     <article className="samsung-leadership-hero">
-      {image && (
-        <div className="samsung-leadership-image">
-          <img
-            alt=""
-            src={image}
-            style={{
-              transform:
-                `scale(${imageScale})`,
-            }}
-          />
-        </div>
-      )}
+      <div className="samsung-leadership-image">
+        <CardVisual item={item} image={image} kind="strategy" fit="contain" className="is-contain" photoStyle={{ transform: `scale(${imageScale})` }} eager/>
+      </div>
       <div className="samsung-leadership-copy">
         {/* <div className="samsung-leadership-eyebrow">
           <Icon
