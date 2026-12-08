@@ -4,6 +4,7 @@ import Icon from '../news-scrapper/components/Icon.jsx';
 import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
 import { apiRequest } from '../shared/api/client.js';
 import './adaptive-intelligence.css';
+import './daily-intelligence.css';
 
 const LANES = { repository: 'repositories', paper: 'papers', model: 'models', dataset: 'datasets', patent: 'patents' };
 const LABELS = { repository: 'Open source', paper: 'Research paper', model: 'AI model', dataset: 'Dataset', patent: 'Patent' };
@@ -117,20 +118,99 @@ export function AdaptiveOnboarding({ open, options, initial, onClose, onSaved })
   </div>;
 }
 const SECTIONS = [
-  ['trending', 'Top trending developments', 'Recent editorial importance and breadth of coverage, regardless of your interests.'],
-  ['personal', 'What matters to you', 'Selected from your interests and activity.'],
-  ['emerging', 'Ahead of the headlines', 'Unusual activity in research and open technology.'],
-  ['missed', 'What you might have missed', 'Developments since your last visit without a recorded read.'],
-  ['following', 'Stories you are following', 'Material developments related to your saved stories.'],
+  {id:'following',title:'On your radar',description:'Stories you follow and related developments.',icon:'bookmark',tone:'mint'},
+  {id:'trending',title:'Beyond your interests',description:'Significant developments, independent of your preferences.',icon:'globe',tone:'blue'},
+  {id:'personal',title:'Selected for you',description:'Intelligence matched to your interests and activity.',icon:'sparkle',tone:'blue'},
+  {id:'emerging',title:'Ahead of the headlines',description:'Unusual activity in research and open technology.',icon:'radar',tone:'violet'},
+  {id:'missed',title:'While you were away',description:'Newer stories without a recorded read since your last visit.',icon:'clock',tone:'amber'},
 ];
-export function DailyIntelligence({ edition, onOpen, onExpand }) {
+function followLabel(item) {
+  const follow = item.briefing_follow;
+  if (!follow) return '';
+  if (follow.kind === 'following') return 'You follow this story';
+  if (isResearch(item)) return 'Related research';
+  return follow.published_after_follow ? 'Related · published since you followed' : 'Related to a followed story';
+}
+function FollowExplanation({ item }) {
+  const label = followLabel(item);
+  if (!label) return null;
+  const follow = item.briefing_follow;
+  return <div className="tax-edition-follow"><span><Icon name="bookmark" size={13}/>{label}</span>
+    {follow.kind === 'related' && follow.anchor_title && <small>Because you follow: {follow.anchor_title}</small>}
+    {follow.kind === 'related' && <small>Matched by topic and headline similarity.</small>}
+  </div>;
+}
+function EditionCard({ item, onOpen, lead = false }) {
+  const count = Number(item.source_count || 1);
+  const summary = typeof item.summary_lead === 'string' ? item.summary_lead : typeof item.summary === 'string' ? item.summary : '';
+  const source = typeof item.src === 'string' ? item.src : typeof item.source === 'string' ? item.source : 'TechAXis';
+  return <button type="button" className={'tax-edition-story' + (lead ? ' is-lead' : '')} onClick={() => onOpen(item)}>
+    <CardVisual item={item} className="tax-edition-story-visual" label={isResearch(item)}/>
+    <div className="tax-edition-story-copy">
+      <span className="tax-edition-story-kicker">{LABELS[item.content_type] || 'News'} · {source}</span>
+      <strong>{item.title}</strong>
+      <FollowExplanation item={item}/>
+      {summary && <p>{summary}</p>}
+      <div className="tax-edition-story-meta"><span>{isResearch(item) ? metricLine(item) || 'Research intelligence' : count + (count === 1 ? ' source' : ' sources')}</span>{item.briefing_read_state === 'recorded' && <span>Previously explored</span>}<span className="tax-edition-story-arrow">Open dossier <Icon name="chevR" size={13}/></span></div>
+    </div>
+  </button>;
+}
+export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
   const [expanded, setExpanded] = useState(false);
+  const [filter,setFilter] = useState('all');
   const section = edition?.sections || {};
-  if (!edition?.count) return null;
-  const date = edition.date ? new Date(edition.date + 'T12:00:00').toLocaleDateString(undefined, { dateStyle: 'long' }) : '';
-  const words = Object.values(section).flat().reduce((n, item) => n + String(item.summary_lead || item.summary || '').split(/\s+/).length + 12, 0);
+  const all = Object.values(section).flat();
+  const followRows = all.filter(item => Boolean(item.briefing_follow));
+  const followCount = followRows.length;
+  const sections = SECTIONS.map(group => ({...group, rows:section[group.id] || []})).filter(group => group.rows.length);
+  // A trending story can also be followed. Show it in the radar filter
+  // without duplicating it in the full edition.
+  const tabs = SECTIONS.filter(group => group.id === 'following' ? followCount > 0 : (section[group.id] || []).length);
+  const selected = filter === 'all' || tabs.some(tab=>tab.id===filter) ? filter : 'all';
+  const groups = selected === 'all' ? sections : [{...SECTIONS.find(group=>group.id===selected),rows:selected === 'following' ? followRows : section[selected] || []}];
+  const date = edition?.date ? new Date(edition.date + 'T12:00:00').toLocaleDateString('en-IN', { weekday:'long', day:'numeric',month:'long',year:'numeric' }) : '';
+  const words = all.reduce((n,item)=> n+String(item.summary_lead || item.summary || '').split(/\s+/).length+12,0);
   const minutes = Math.max(1, Math.ceil(words / 200));
-  return <section className="tax-adaptive-daily" aria-labelledby="tax-adaptive-daily-title"><header><div><span className="tax-adaptive-eyebrow">YOUR INTELLIGENCE EDITION · {date}</span><h3 id="tax-adaptive-daily-title">Your Daily Intelligence</h3><p>{edition.count} key developments · {minutes} min read · {(section.emerging || []).length} emerging signals</p></div><button className="btn-primary" aria-expanded={expanded} onClick={() => { if (!expanded) onExpand?.(); setExpanded(!expanded); }} type="button">{expanded ? 'Close briefing' : 'Read your briefing'}</button></header>
-    {expanded && <div className="tax-adaptive-briefing-sections">{SECTIONS.map(([id, title, description]) => (section[id] || []).length > 0 && <section key={id}><h4>{title}</h4><p className="tax-adaptive-section-description">{description}</p>{section[id].map(item => <div className="tax-adaptive-briefing-row" key={item.article_id || item.id}><button onClick={() => onOpen(item)} type="button"><CardVisual item={item} className="tax-briefing-thumb"/><div className="tax-briefing-copy"><Story item={item}/></div></button></div>)}</section>)}</div>}
+  const lead = followRows[0] || section.trending?.[0] || section.personal?.[0] || all[0];
+  const emerging = (section.emerging || []).length;
+  function toggle(nextFilter = 'all') {
+    if(!expanded) onExpand?.();
+    setFilter(nextFilter);
+    setExpanded(true);
+  }
+  if (!edition?.count || !all.length) return null;
+  return <section className="tax-edition" aria-labelledby="tax-edition-title">
+    <div className="tax-edition-cover">
+      <div className="tax-edition-decoration" aria-hidden="true"><i/><i/><i/></div>
+      <div className="tax-edition-main">
+        <div className="tax-edition-masthead"><span>TECHAXIS / THE DAILY EDITION</span><time dateTime={edition.date}>{date}</time></div>
+        <h3 id="tax-edition-title">Your Daily Intelligence<span>.</span></h3>
+        <p>{edition.personalization_paused ? 'A global view of significant news and emerging technology.' : 'The developments that matter to you, and the ones you shouldn’t miss.'}</p>
+        <div className="tax-edition-stats">
+          <button type="button" onClick={()=>toggle('all')}><strong>{all.length}</strong><span>Key developments</span></button>
+          {!edition.personalization_paused && <button type="button" onClick={()=>followCount ? toggle('following') : onFollowing?.()}><strong>{followCount}</strong><span>On your radar</span></button>}
+          <button type="button" onClick={()=>toggle(emerging?'emerging':'all')}><strong>{emerging}</strong><span>Emerging signals</span></button>
+        </div>
+        <button type="button" className="tax-edition-cta" aria-expanded={expanded} onClick={()=>{if(expanded)setExpanded(false);else toggle();}}>
+          <Icon name="file" size={17}/><span>{expanded?'Close daily edition':'Explore today’s intelligence'}</span><small>{minutes} min read</small><Icon name={expanded?'chevL':'arrowRight'} size={17}/>
+        </button>
+      </div>
+      {lead && <button type="button" className="tax-edition-preview" onClick={() => onOpen(lead)}>
+        <CardVisual item={lead} className="tax-edition-preview-visual" label={isResearch(lead)}/>
+        <div className="tax-edition-preview-copy"><span>{followLabel(lead) || 'IN THE SPOTLIGHT'}</span><strong>{lead.title}</strong><small>Open dossier <Icon name="arrowRight" size={12}/></small></div>
+      </button>}
+    </div>
+    {expanded && <div className="tax-edition-reader">
+      <header className="tax-edition-reader-head"><div><span>THE DAILY EDITION</span><h4>Intelligence, in perspective.</h4><p>Explore the full edition or focus on a particular signal.</p></div><button type="button" className="tax-edition-close" onClick={()=>setExpanded(false)} aria-label="Close daily edition"><Icon name="x" size={18}/></button></header>
+      <nav className="tax-edition-nav" aria-label="Daily intelligence sections">
+        <button type="button" aria-pressed={selected==='all'} onClick={()=>setFilter('all')}>Full edition <span>{all.length}</span></button>
+        {tabs.map(group=><button key={group.id} type="button" aria-pressed={selected===group.id} onClick={()=>setFilter(group.id)}><Icon name={group.icon} size={14}/>{group.title}<span>{group.id==='following'?followCount:(section[group.id]||[]).length}</span></button>)}
+      </nav>
+      <div className="tax-edition-groups">{groups.map(group=><section key={group.id} className={'tax-edition-group tone-'+group.tone}>
+        <div className="tax-edition-group-head"><div className="tax-edition-group-icon"><Icon name={group.icon} size={20}/></div><div><h5>{group.title}</h5><p>{group.description}</p></div><span>{String(group.rows.length).padStart(2,'0')}</span></div>
+        <div className={'tax-edition-grid'+(group.id==='trending'?' is-editorial':'')}>{group.rows.map((item,index)=><EditionCard key={item.article_id || item.article_key || item.id || item.url} item={item} onOpen={onOpen} lead={group.id==='trending' && index===0}/>)}</div>
+      </section>)}</div>
+      {!edition.personalization_paused && <footer className="tax-edition-footer"><span>Following is private to you. Related stories are similarity-based, not verified event updates.</span>{onFollowing && <button type="button" onClick={onFollowing}>View all followed stories <Icon name="arrowRight" size={14}/></button>}</footer>}
+    </div>}
   </section>;
 }

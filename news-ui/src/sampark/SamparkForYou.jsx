@@ -313,6 +313,7 @@ export default function SamparkForYou({ active = true } = {}) {
   }, []);
   const actionLocks = useRef(new Set());
   const savedRequest = useRef(0);
+  const dailyRequest = useRef(0);
 
   useAutoDismiss(actionNotice, () => setActionNotice(null));
 
@@ -338,11 +339,23 @@ export default function SamparkForYou({ active = true } = {}) {
   useEffect(() => () => { flush({ keepalive: true }); }, [flush]);
 
   const loadFeed = useCallback(async () => {
+    dailyRequest.current += 1;
     const result = await getForYou({ limit: 20 });
     const normalized = normalizeList(result?.items || []);
     setFeed({ ...result, items: normalized });
     setItems(normalized);
     return result;
+  }, []);
+
+  // Refresh only the edition after a follow change; keep feed pages and scroll.
+  const refreshDaily = useCallback(async () => {
+    const ticket = ++dailyRequest.current;
+    try {
+      const result = await getForYou({ limit: 1 });
+      if (ticket === dailyRequest.current && result?.daily_intelligence) {
+        setFeed(current => current ? { ...current, daily_intelligence: result.daily_intelligence } : current);
+      }
+    } catch {} // Retain the previous edition if refresh fails.
   }, []);
 
   const loadMore = useCallback(async () => {
@@ -385,8 +398,10 @@ export default function SamparkForYou({ active = true } = {}) {
     try {
       const saved = await getViewerSaved();
       if (savedRequest.current !== requestId) return;
-      setSavedKeys(new Set(normalizeList(saved?.items || []).map(articleKey)));
+      const keys = new Set(normalizeList(saved?.items || []).map(articleKey));
+      setSavedKeys(keys);
       setSavedState({ status: 'ready', error: '' });
+      return keys;
     } catch (nextError) {
       if (savedRequest.current !== requestId) return;
       setSavedState((current) => ({
@@ -451,11 +466,14 @@ export default function SamparkForYou({ active = true } = {}) {
   const wasActiveRef = useRef(active);
   useEffect(() => {
     if (active && !wasActiveRef.current) {
-      loadSavedState();
+      const before = savedKeys;
+      loadSavedState().then(keys => {
+        if (status?.adaptive_enabled && keys && (keys.size !== before.size || [...keys].some(key => !before.has(key)))) refreshDaily();
+      });
       loadActivity();
     }
     wasActiveRef.current = active;
-  }, [active, loadSavedState, loadActivity]);
+  }, [active, loadSavedState, loadActivity, savedKeys, status?.adaptive_enabled, refreshDaily]);
 
   const reactionSignature = useMemo(() => [...new Set([...items, ...Object.values(feed?.daily_intelligence?.sections || {}).flat()].filter(item => !isResearch(item)).map(reactionIdentity).filter(Boolean))].join("|"), [items, feed?.daily_intelligence]);
   useEffect(() => {
@@ -609,6 +627,7 @@ export default function SamparkForYou({ active = true } = {}) {
       try {
         if (wasSaved) await removeSavedArticle(item);
         else await saveArticleForLater(item);
+        if (status?.adaptive_enabled) refreshDaily();
         setTimeout(() => loadActivity(), 700);
       } catch (e) {
         // precise rollback
@@ -662,6 +681,7 @@ export default function SamparkForYou({ active = true } = {}) {
         return next;
       });
       setActionNotice({ message: 'Unfollowed.' });
+      if (status?.adaptive_enabled) refreshDaily();
     } catch (e) {
       setError(e?.message || 'Could not unfollow.');
     } finally {
@@ -801,7 +821,7 @@ export default function SamparkForYou({ active = true } = {}) {
         <button className="sampark-view-prefs-link view-prefs-link" onClick={() => setPrefsOpen(true)} type="button">View Preferences</button>
       </section>
 
-      {status?.adaptive_enabled && feed?.daily_intelligence && <DailyIntelligence edition={feed.daily_intelligence} onOpen={item => openDossier(normalizeList([item])[0] || item)} onExpand={() => { record("daily_briefing_open", null, { section: "daily_intelligence" }); flush(); }} />}
+      {status?.adaptive_enabled && feed?.daily_intelligence && <DailyIntelligence edition={feed.daily_intelligence} onFollowing={openFollowing} onOpen={item => openDossier(normalizeList([item])[0] || item)} onExpand={() => { record("daily_briefing_open", null, { section: "daily_intelligence" }); flush(); }} />}
 
       {/* 2. Activity metrics — one unified four-column panel */}
       <section className="sampark-activity-section activity-section" aria-labelledby="sampark-activity-title">
