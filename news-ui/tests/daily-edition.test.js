@@ -19,15 +19,24 @@ test('Following refreshes the edition without replacing loaded feed pages',()=>{
   assert.match(page,/await saveArticleForLater\(item\);\s*if \(status\?\.adaptive_enabled\) refreshDaily\(\)/);
 });
 
-test('polish retains the existing edition with accessible disclosure and real explored progress',()=>{
+test('edition closes by unmounting the reader independently of stylesheet state',()=>{
   const source=read('AdaptiveIntelligence.jsx');
   const css=read('daily-intelligence.css');
-  assert.match(source,/aria-controls="tax-edition-reader"/);
-  assert.match(source,/readerRef.current.inert = !expanded/);
+  assert.match(source,/\{expanded && <div id="tax-edition-reader" className="tax-edition-reader">/);
+  assert.match(source,/function closeEdition\(\) \{\s*setExpanded\(false\)/);
+  assert.match(source,/onClick=\{closeEdition\}/);
+  assert.match(source,/if\(expanded\)closeEdition\(\);else toggle\(\)/);
+  assert.doesNotMatch(source,/tax-edition-reveal|readerRef\.current\.inert/);
+  assert.doesNotMatch(css,/tax-edition-reveal|grid-template-rows:0fr|overflow:clip|position:sticky/);
+});
+test('safe edition polish retains real explored progress without altering card geometry',()=>{
+  const source=read('AdaptiveIntelligence.jsx');
+  const css=read('daily-intelligence.css');
   assert.match(source,/role="progressbar"/);
   assert.match(source,/briefing_read_state === 'recorded' \|\| openedIds.has/);
   assert.match(source,/onOpen=\{openStory\}/);
-  assert.match(css,/position:sticky/);
-  assert.match(css,/grid-template-rows:0fr/);
   assert.match(css,/prefers-reduced-motion:reduce/);
+  const polish=css.split('/* Safe Daily Intelligence details only.')[1];
+  assert.ok(polish);
+  assert.doesNotMatch(polish,/tax-card-visual|tax-research-artwork|tax-adaptive-research|grid-template|overflow:visible/);
 });

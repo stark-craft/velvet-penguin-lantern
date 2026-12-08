@@ -164,11 +164,8 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
   const [expanded, setExpanded] = useState(false);
   const [filter,setFilter] = useState('all');
   const [opened, setOpened] = useState({ date: '', ids: [] });
-  const readerRef = useRef(null);
   const coverRef = useRef(null);
   const editionDate = edition?.date || '';
-  // Inert prevents focus from entering the collapsed reader during its transition.
-  useEffect(() => { if (readerRef.current) readerRef.current.inert = !expanded; }, [expanded]);
   const section = edition?.sections || {};
   const all = Object.values(section).flat();
   const openedIds = new Set(opened.date === editionDate ? opened.ids : []);
@@ -204,7 +201,7 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
     setExpanded(true);
   }
   if (!edition?.count || !all.length) return null;
-  return <section className={"tax-edition" + (expanded ? " is-expanded" : "")} aria-labelledby="tax-edition-title">
+  return <section className="tax-edition" aria-labelledby="tax-edition-title">
     <div className="tax-edition-cover">
       <div className="tax-edition-decoration" aria-hidden="true"><i/><i/><i/><span className="tax-edition-sweep"/></div>
       <div className="tax-edition-main">
@@ -216,7 +213,7 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
           {!edition.personalization_paused && <button type="button" onClick={()=>followCount ? toggle('following') : onFollowing?.()}><strong>{followCount}</strong><span>On your radar</span></button>}
           <button type="button" onClick={()=>toggle(emerging?'emerging':'all')}><strong>{emerging}</strong><span>Emerging signals</span></button>
         </div>
-        <button ref={coverRef} type="button" className="tax-edition-cta" aria-expanded={expanded} aria-controls="tax-edition-reader" onClick={()=>{if(expanded)closeEdition();else toggle();}}>
+        <button ref={coverRef} type="button" className="tax-edition-cta" aria-expanded={expanded} aria-controls={expanded ? "tax-edition-reader" : undefined} onClick={()=>{if(expanded)closeEdition();else toggle();}}>
           <Icon name="file" size={17}/><span>{expanded?'Close daily edition':'Explore today’s intelligence'}</span><small>{minutes} min read</small><Icon name={expanded?'chevL':'arrowRight'} size={17}/>
         </button>
       </div>
@@ -225,22 +222,20 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
         <div className="tax-edition-preview-copy"><span>{followLabel(lead) || 'IN THE SPOTLIGHT'}</span><strong>{lead.title}</strong><small>Open dossier <Icon name="arrowRight" size={12}/></small></div>
       </button>}
     </div>
-    <div className="tax-edition-reveal" aria-hidden={!expanded}>
-    <div ref={readerRef} id="tax-edition-reader" className="tax-edition-reader">
+    {expanded && <div id="tax-edition-reader" className="tax-edition-reader">
       <header className="tax-edition-reader-head"><div><span>THE DAILY EDITION</span><h4>Intelligence, in perspective.</h4><p>Explore the full edition or focus on a particular signal.</p></div><button type="button" className="tax-edition-close" onClick={closeEdition} aria-label="Close daily edition"><Icon name="x" size={18}/></button></header>
-      <div className="tax-edition-sticky">
+      <div className="tax-edition-reader-tools">
         {!edition.personalization_paused && <div className="tax-edition-progress"><span><Icon name="file" size={13}/> Edition progress</span><div className="tax-edition-progress-track" role="progressbar" aria-label="Stories explored or opened" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><i style={{width:progress + "%"}}/></div><strong>{exploredCount} / {all.length} explored</strong></div>}
       <nav className="tax-edition-nav" aria-label="Daily intelligence sections">
         <button type="button" aria-pressed={selected==='all'} onClick={()=>setFilter('all')}>Full edition <span>{all.length}</span></button>
         {tabs.map(group=><button key={group.id} type="button" aria-pressed={selected===group.id} onClick={()=>setFilter(group.id)}><Icon name={group.icon} size={14}/>{group.title}<span>{group.id==='following'?followCount:(section[group.id]||[]).length}</span></button>)}
       </nav>
       </div>
-      <div className="tax-edition-groups" key={selected}>{groups.map(group=><section key={group.id} className={'tax-edition-group tone-'+group.tone}>
+      <div className="tax-edition-groups">{groups.map(group=><section key={group.id} className={'tax-edition-group tone-'+group.tone}>
         <div className="tax-edition-group-head"><div className="tax-edition-group-icon"><Icon name={group.icon} size={20}/></div><div><h5>{group.title}</h5><p>{group.description}</p></div><span>{String(group.rows.length).padStart(2,'0')}</span></div>
         <div className={'tax-edition-grid'+(group.id==='trending'?' is-editorial':'')}>{group.rows.map((item,index)=><EditionCard key={item.article_id || item.article_key || item.id || item.url} item={item} onOpen={openStory} opened={!edition.personalization_paused && isExplored(item)} lead={group.id==='trending' && index===0}/>)}</div>
       </section>)}</div>
       {!edition.personalization_paused && <footer className="tax-edition-footer"><span>Following is private to you. Related stories are similarity-based, not verified event updates.</span>{onFollowing && <button type="button" onClick={onFollowing}>View all followed stories <Icon name="arrowRight" size={14}/></button>}</footer>}
-    </div>
-    </div>
+    </div>}
   </section>;
 }
