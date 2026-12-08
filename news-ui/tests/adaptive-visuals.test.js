@@ -28,3 +28,20 @@ test('story onboarding has visible title and dedicated editorial copy',()=>{
   assert.match(adaptive,/<strong>\{item\.title\}<\/strong>/);
   assert.match(adaptive,/diverseStories/);
 });
+
+test('onboarding rows grow with full headlines and use the actual research identity',()=>{
+  const adaptive=read('AdaptiveIntelligence.jsx');
+  const css=read('adaptive-intelligence.css');
+  assert.match(adaptive,/<ResearchArtifactIdentity kind=\{item\.content_type\}/);
+  assert.match(read('research/ResearchArtifactCard.jsx'),/<ResearchArtifactIdentity kind=\{kind\}/);
+  assert.match(css,/grid-auto-rows:max-content/);
+  assert.match(css,/overflow-y:auto/);
+  assert.match(css,/-webkit-line-clamp:unset/);
+  assert.match(adaptive,/selectionRef\.current\.scrollTop = 0/);
+});
+test('ordinary image-less news uses a newspaper icon rather than settings',()=>{
+  const visual=read('shared/CardVisual.jsx');
+  assert.doesNotMatch(visual,/\['settings',/);
+  assert.match(visual,/\? 'newspaper' : typeIcon/);
+  assert.match(read('../news-scrapper/components/Icon.jsx'),/newspaper:/);
+});

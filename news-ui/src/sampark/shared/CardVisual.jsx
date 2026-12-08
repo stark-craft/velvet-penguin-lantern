@@ -6,12 +6,12 @@ export const RESEARCH_ICONS = { repository: 'terminal', paper: 'file', model: 'l
 const WORLDS = {
   software: ['terminal', 'Software & Engineering', '#112c50', '#176c86', '#56a9b8'],
   ai_research: ['layers', 'AI & Research', '#24234f', '#6950a0', '#a88bd2'],
-  hardware: ['settings', 'Hardware & Electronics', '#17334b', '#326b82', '#8ac8cf'],
+  hardware: ['newspaper', 'Hardware & Electronics', '#17334b', '#326b82', '#8ac8cf'],
   product_design: ['layers', 'Product & Design', '#342b51', '#97596b', '#e0a28e'],
   strategy: ['globe', 'Business & Strategy', '#20384c', '#386f7b', '#92b4a9'],
   people: ['sparkle', 'People & Talent', '#442b4c', '#995c8a', '#e4b0bb'],
   finance: ['radar', 'Finance & Operations', '#173d39', '#297969', '#a1c5a0'],
-  manufacturing: ['settings', 'Manufacturing & Quality', '#26384f', '#626f8f', '#b7b7b6'],
+  manufacturing: ['newspaper', 'Manufacturing & Quality', '#26384f', '#626f8f', '#b7b7b6'],
   explore: ['globe', 'Explore Everything', '#182e5a', '#4c629a', '#82b9c9'],
   repository: ['terminal', 'Repository', '#103a37', '#168260', '#8fcbb0'],
   paper: ['file', 'Research paper', '#1f376c', '#3157b8', '#9ab7ed'],
@@ -51,7 +51,10 @@ function ImageLayer({ src, fit, position, eager, photoStyle }) {
 }
 export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false, localPreview = false, photoStyle }) {
   const type = WORLDS[kind] ? kind : classify(item);
-  const [icon, title, a, b, c] = WORLDS[type];
+  const [typeIcon, title, a, b, c] = WORLDS[type];
+  // Keep category palettes, but use an editorial icon for ordinary news.
+  // Explicit research/document artwork retains its type-specific icon.
+  const icon = item && !RESEARCH_ICONS[type] && type !== 'document' && type !== 'announcement' ? 'newspaper' : typeIcon;
   const src = safeImage(image, localPreview) || safeImage(imageOf(item));
   return <span aria-hidden="true" className={'tax-card-visual ' + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c }}>
     <span className="tax-card-art"><span className="tax-card-art-orbit"/><span className="tax-card-art-icon"><Icon name={icon} size={32}/></span>{label && <span className="tax-card-art-label">{title}</span>}</span>

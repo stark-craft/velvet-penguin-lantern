@@ -54,6 +54,7 @@ const PATHS = {
   pin:       <><path d="M12 2v8l4 4-4 6-4-6 4-4z"/></>,
   bolt:      <><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></>,
   eye:       <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></>,
+  newspaper: <><path d="M5 4h13a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V8h2"/><path d="M6 21a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2"/><rect x="8" y="8" width="5" height="5" rx=".5"/><path d="M15 8h2M15 11h2M8 16h9M8 18h9"/></>,
   file:      <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></>,
    history:   <><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></>,
    megaphone: <><path d="M3 10v4a1 1 0 0 0 1 1h2l5 4V5L6 9H4a1 1 0 0 0-1 1z"/><path d="M15 8a5 5 0 0 1 0 8"/><path d="M18 5a9 9 0 0 1 0 14"/><path d="M11 19v2"/></>,

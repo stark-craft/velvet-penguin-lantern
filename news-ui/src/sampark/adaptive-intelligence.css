@@ -58,3 +58,33 @@
 .tax-for-you-research-feedback { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:130; padding:10px 16px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); box-shadow:0 3px 16px #0003; max-width:90vw; }
 @media(max-width:760px){ .tax-adaptive-selection{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 14px 14px;} .tax-adaptive-selection-meta{padding:10px 14px 0;} .tax-adaptive-daily{padding:14px;} .tax-adaptive-choice-copy{padding:10px;} .tax-adaptive-choice-copy>strong,.is-stories .tax-adaptive-choice-copy>strong{font-size:13px;} .tax-adaptive-research-card.is-large{min-height:350px;} .tax-adaptive-research-card.is-large .tax-adaptive-research-media{height:170px;} .tax-briefing-thumb{width:72px;flex-basis:72px;height:60px;} }
 @media(max-width:420px){ .tax-adaptive-selection.is-stories{grid-template-columns:1fr;} .tax-adaptive-selection.is-stories .tax-adaptive-choice{display:grid;grid-template-columns:100px minmax(0,1fr);} .tax-adaptive-selection.is-stories .tax-adaptive-choice-media{height:100%;min-height:110px;aspect-ratio:auto;} }
+
+/* Onboarding: scroll the entire card collection, never compress grid rows to
+   fit the dialog. Keep header/footer visible and give every headline its
+   natural block height, including long repository/model names. */
+.sampark-prefs-modal.tax-adaptive-onboarding { height:min(90vh,1000px); height:min(90dvh,1000px); max-height:calc(100dvh - 32px); min-height:0; }
+.tax-adaptive-onboarding > .sampark-prefs-header,
+.tax-adaptive-onboarding > .tax-adaptive-selection-meta,
+.tax-adaptive-onboarding > .sampark-prefs-footer,
+.tax-adaptive-onboarding > .sampark-prefs-error { flex:0 0 auto; }
+.tax-adaptive-onboarding > .tax-adaptive-selection { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; align-content:start; grid-auto-rows:max-content; overscroll-behavior-y:contain; scrollbar-gutter:stable; }
+.tax-adaptive-onboarding .tax-adaptive-choice { height:auto; min-height:max-content; max-height:none; align-self:stretch; }
+.tax-adaptive-onboarding .is-stories .tax-adaptive-choice-media { flex:0 0 auto; height:clamp(94px,11vw,138px); min-height:94px; aspect-ratio:auto; }
+.tax-adaptive-onboarding .tax-adaptive-choice-copy { flex:1 0 auto; min-height:max-content; min-width:0; overflow:visible; }
+.tax-adaptive-onboarding .tax-adaptive-choice-copy > strong { display:block; flex:0 0 auto; height:auto; max-height:none; min-width:0; overflow:visible; white-space:normal; text-overflow:clip; -webkit-line-clamp:unset; line-clamp:unset; overflow-wrap:anywhere; word-break:normal; line-height:1.45; }
+.tax-adaptive-onboarding .tax-adaptive-story-kicker { max-width:100%; overflow-wrap:anywhere; white-space:normal; }
+.tax-adaptive-onboarding .tax-onboarding-research-art { --artifact-accent:#1428a0; --artifact-soft:#f3f5ff; height:100%; min-height:0; box-sizing:border-box; padding:12px 14px; justify-content:center; align-items:center; flex-wrap:nowrap; position:relative; cursor:inherit; }
+.tax-adaptive-onboarding .tax-onboarding-research-art.is-paper { --artifact-accent:#3157b8; --artifact-soft:#f2f5ff; }
+.tax-adaptive-onboarding .tax-onboarding-research-art.is-repository { --artifact-accent:#168260; --artifact-soft:#effaf6; }
+.tax-adaptive-onboarding .tax-onboarding-research-art.is-model { --artifact-accent:#7650b5; --artifact-soft:#f7f3fc; }
+.tax-adaptive-onboarding .tax-onboarding-research-art.is-dataset { --artifact-accent:#c56a20; --artifact-soft:#fff7ef; }
+.tax-adaptive-onboarding .tax-onboarding-research-art.is-patent { --artifact-accent:#596579; --artifact-soft:#f4f6f8; }
+.tax-adaptive-onboarding .tax-onboarding-research-art .sampark-research-visual-icon { color:var(--artifact-accent); background:var(--artifact-soft); width:42px; height:42px; flex:0 0 42px; }
+.tax-adaptive-onboarding .tax-onboarding-research-art .sampark-research-source-badge { position:absolute; bottom:7px; left:8px; font-size:9px; }
+@media(max-width:560px) {
+  .tax-adaptive-onboarding .tax-adaptive-selection.is-stories { grid-template-columns:1fr; }
+  .tax-adaptive-onboarding .is-stories .tax-adaptive-choice { display:flex; flex-direction:column; }
+  .tax-adaptive-onboarding .is-stories .tax-adaptive-choice-media { height:105px; min-height:105px; }
+  .tax-adaptive-onboarding .is-stories .tax-adaptive-choice-copy > strong { font-size:14px; }
+  .tax-adaptive-onboarding .sampark-prefs-footer { flex-wrap:wrap; padding:10px 14px; }
+}

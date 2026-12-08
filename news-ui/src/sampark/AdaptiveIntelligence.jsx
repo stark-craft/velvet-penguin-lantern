@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CardVisual from './shared/CardVisual.jsx';
+import { ResearchArtifactIdentity } from './research/ResearchArtifactCard.jsx';
+import './research/research.css';
 import Icon from '../news-scrapper/components/Icon.jsx';
 import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
 import { apiRequest } from '../shared/api/client.js';
@@ -74,6 +76,8 @@ export function AdaptiveOnboarding({ open, options, initial, onClose, onSaved })
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const dialogRef = useModalFocus(open, onClose);
+  const selectionRef = useRef(null);
+  useEffect(() => { if (open && selectionRef.current) selectionRef.current.scrollTop = 0; }, [open, step]);
   useEffect(() => {
     if (!open) return;
     setStep(0); setWorlds(initial?.professional_worlds || []); setIds([]); setError(''); setSaving(false);
@@ -100,12 +104,12 @@ export function AdaptiveOnboarding({ open, options, initial, onClose, onSaved })
     <section ref={dialogRef} className="sampark-prefs-modal tax-adaptive-onboarding" role="dialog" aria-modal="true" aria-labelledby="tax-adaptive-title" tabIndex={-1}>
       <header className="sampark-prefs-header"><div><span className="sampark-prefs-eyebrow">Samsung TechAXis · {step + 1} / 2</span><h2 id="tax-adaptive-title">{step === 0 ? 'Discover your world.' : 'What catches your attention?'}</h2><p className="sampark-prefs-subtitle">{step === 0 ? 'Choose the areas closest to what you do.' : 'Pick intelligence you would actually want to explore.'}</p></div><button aria-label="Close" disabled={saving} onClick={onClose} type="button">×</button></header>
       <div className="tax-adaptive-selection-meta"><span>{step === 0 ? 'Choose one or more professional interests' : 'Choose the stories you would want to read'}</span><strong>{step === 0 ? worlds.length : ids.length} selected</strong></div>
-      <div className={'tax-adaptive-selection ' + (step === 0 ? 'is-worlds' : 'is-stories')}>
+      <div ref={selectionRef} className={'tax-adaptive-selection ' + (step === 0 ? 'is-worlds' : 'is-stories')} role="group" aria-label={step === 0 ? 'Professional interests' : 'Story choices — scroll to view more'}>
         {step === 0 ? (options?.worlds || []).map(w => <button aria-pressed={worlds.includes(w.id)} className={'tax-adaptive-choice' + (worlds.includes(w.id) ? ' is-selected' : '')} disabled={saving} key={w.id} onClick={() => toggleWorld(w.id)} type="button">
           <div className="tax-adaptive-choice-media"><CardVisual image={w.image} kind={w.id}/><span className="tax-adaptive-check" aria-hidden="true"><Icon name={worlds.includes(w.id) ? 'check' : 'plus'} size={16}/></span></div>
           <span className="tax-adaptive-choice-copy"><strong>{w.label}</strong><small>{WORLD_DESCRIPTIONS[w.id]}</small>{w.headline && <span className="tax-adaptive-example"><span>In the news</span><b>{w.headline}</b></span>}</span>
         </button>) : stories.map(item => <button aria-pressed={ids.includes(item.article_id)} className={'tax-adaptive-choice' + (ids.includes(item.article_id) ? ' is-selected' : '')} disabled={saving} key={item.article_id} onClick={() => toggleStory(item.article_id)} type="button">
-          <div className="tax-adaptive-choice-media"><CardVisual item={item} label={isResearch(item)}/><span className="tax-adaptive-check" aria-hidden="true"><Icon name={ids.includes(item.article_id) ? 'check' : 'plus'} size={16}/></span></div>
+          <div className="tax-adaptive-choice-media">{isResearch(item) ? <span className={'sampark-research-artifact-visual tax-onboarding-research-art is-' + item.content_type}><ResearchArtifactIdentity kind={item.content_type} source={item.source || item.src}/></span> : <CardVisual item={item}/>}<span className="tax-adaptive-check" aria-hidden="true"><Icon name={ids.includes(item.article_id) ? 'check' : 'plus'} size={16}/></span></div>
           <span className="tax-adaptive-choice-copy"><small className="tax-adaptive-story-kicker">{LABELS[item.content_type] || 'News'}{item.source || item.src ? ' · ' + (item.source || item.src) : ''}</small><strong>{item.title}</strong>{isResearch(item) && metricLine(item) && <small>{metricLine(item)}</small>}</span>
         </button>)}
 

@@ -16,6 +16,19 @@ const KIND_LABEL = {
   social: 'Signal',
 };
 
+// Reuse the actual Research card artwork and source badge in other workspaces.
+export function ResearchArtifactIdentity({ kind = 'paper', source, starter = false }) {
+  const icon = KIND_ICON[kind] || 'file';
+  const label = KIND_LABEL[kind] || kind;
+  return <>
+    <span className={`sampark-research-visual-icon is-${kind}`} aria-hidden="true">
+      <Icon name={icon} size={28} />
+    </span>
+    <span className="sampark-research-source-badge">{source || label}</span>
+    {starter && <span className="sampark-research-starter-badge">Starter</span>}
+  </>;
+}
+
 function formatMetric(kind, metrics) {
   if (!metrics) return '';
   if (kind === 'repository') return `${metrics.stars ?? '—'} ★ · ${metrics.forks ?? '—'} forks`;
@@ -28,11 +41,9 @@ function formatMetric(kind, metrics) {
 
 export default function ResearchArtifactCard({ artifact, onOpen, onWatch, onCompare, watched, compared, watchPending }) {
   const kind = artifact.kind || 'paper';
-  const icon = KIND_ICON[kind] || 'file';
   const label = KIND_LABEL[kind] || kind;
   const momentum = artifact.momentum;
   const isStarter = artifact.starter_snapshot;
-  const hasImage = false; // Venture artifacts have no real images — use icon block per spec, never stock
   const navigate = useNavigate();
   const canWatch = isWatchSupported(kind);
   const canCompare = isCompareSupported(kind);
@@ -75,11 +86,7 @@ export default function ResearchArtifactCard({ artifact, onOpen, onWatch, onComp
         onClick={() => onOpen?.(artifact)}
         aria-label={`Open ${artifact.title}`}
       >
-        <span className={`sampark-research-visual-icon is-${kind}`} aria-hidden="true">
-          <Icon name={icon} size={28} />
-        </span>
-        <span className="sampark-research-source-badge">{artifact.source || label}</span>
-        {isStarter && <span className="sampark-research-starter-badge">Starter</span>}
+        <ResearchArtifactIdentity kind={kind} source={artifact.source} starter={isStarter} />
       </button>
       <div className="sampark-research-artifact-body">
         <div className="sampark-research-artifact-kicker">
