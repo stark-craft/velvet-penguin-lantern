@@ -9,8 +9,6 @@ export default function LatestNews({ items=[], onOpen, onLike, onDislike, onFoll
 
   if(!safeItems.length) return null;
 
-  // header date is today's date from first item
-  const today = String(safeItems[0]?.date || new Date().toISOString().slice(0,10)).slice(0,10);
   const count = safeItems.length;
 
   const scroll = (dir)=>{
@@ -23,12 +21,12 @@ export default function LatestNews({ items=[], onOpen, onLike, onDislike, onFoll
   };
 
   return (
-    <section className="tsan-latest" aria-label="Latest News">
+    <section className="tsan-latest tsan-important" aria-label="Important News">
       <header className="tsan-latest-header">
-        <h3>Latest News | {today} <span className="tsan-latest-count">({count} News)</span></h3>
+        <div className="tsan-important-heading"><span className="tsan-important-icon"><Icon name="radar" size={18}/></span><div><h3>Important News <span className="tsan-latest-count">({count} stories)</span></h3><p>Highlighted by employee engagement and breadth of coverage.</p></div></div>
         <div className="tsan-latest-controls">
-          <button aria-label="Scroll latest left" className="tsan-latest-arrow" onClick={()=> scroll(-1)} type="button"><Icon name="chevL" size={16} /></button>
-          <button aria-label="Scroll latest right" className="tsan-latest-arrow" onClick={()=> scroll(1)} type="button"><Icon name="chevR" size={16} /></button>
+          <button aria-label="Scroll important news left" className="tsan-latest-arrow" onClick={()=> scroll(-1)} type="button"><Icon name="chevL" size={16} /></button>
+          <button aria-label="Scroll important news right" className="tsan-latest-arrow" onClick={()=> scroll(1)} type="button"><Icon name="chevR" size={16} /></button>
         </div>
       </header>
       <div className="tsan-latest-scroll" ref={scrollerRef}>
@@ -40,7 +38,7 @@ export default function LatestNews({ items=[], onOpen, onLike, onDislike, onFoll
           const busyHide = busyMap?.[`${key}::hide`];
           const reactionReady = Boolean(reactionsHydrated || (votes && votes[key]) || item.reactions);
           const saveReady = Boolean(savedHydrated);
-          return <NewsCard key={key} variant="latest" item={item} onOpen={onOpen} onLike={onLike} onDislike={onDislike} onFollow={onFollow} onHide={onHide} onSourceOpen={onSourceOpen} isFollowing={savedKeys?.has(key)} likeActive={v.viewer_reaction==='like'} dislikeActive={v.viewer_reaction==='dislike'} likeCount={Number(v.like_count || 0)} dislikeCount={Number(v.dislike_count || 0)} busyReaction={busyReaction} busySave={busySave} busyHide={busyHide} savedHydrated={saveReady} reactionsHydrated={reactionReady} />;
+          return <NewsCard key={key} variant="important" item={item} onOpen={onOpen} onLike={onLike} onDislike={onDislike} onFollow={onFollow} onHide={onHide} onSourceOpen={onSourceOpen} isFollowing={savedKeys?.has(key)} likeActive={v.viewer_reaction==='like'} dislikeActive={v.viewer_reaction==='dislike'} likeCount={Number(v.like_count || 0)} dislikeCount={Number(v.dislike_count || 0)} busyReaction={busyReaction} busySave={busySave} busyHide={busyHide} savedHydrated={saveReady} reactionsHydrated={reactionReady} />;
         })}
       </div>
     </section>

@@ -132,99 +132,40 @@ export function groupByDatePreservingOrder(articles) {
   return [...map.entries()];
 }
 
+/** Importance signals. Hydrated reactions override stale article snapshots. */
+export function importanceSignals(item, votes = {}) {
+  const reported = Number(item?.source_count);
+  const sourceCount = Number.isFinite(reported) && reported > 0 ? Math.max(1, Math.floor(reported)) : Math.max(1, Array.isArray(item?.sources) ? item.sources.length : 1);
+  const reaction = votes[articleKey(item)] || item?.reactions || {};
+  const count = value => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
+  const likes = count(reaction.like_count ?? item?.like_count);
+  const dislikes = count(reaction.dislike_count ?? item?.dislike_count);
+  const personal = reaction.viewer_reaction === 'like';
+  return { sourceCount, likes, dislikes, personal, score: 5*likes - 4*dislikes + 2*(sourceCount-1),
+    reason: personal ? 'Liked by you' : likes > 0 && 5*likes > 2*(sourceCount-1) ? 'Employee interest' : sourceCount >= 2 ? 'Multiple sources' : 'Employee interest' };
+}
+
 /**
- * Select important stories using independent source coverage and community likes.
- *
- * Eligibility:
- *   - At least 2 sources, OR
- *   - At least 2 likes
- *
- * Ranking:
- *   - Each additional source: 4 points
- *   - Each like: 2 points
- *
- * Excludes every item selected for the featured hero.
+ * A single like or multiple sources qualify. Personally liked items are
+ * pinned and retained beyond the ordinary limit, even when already featured.
+ * Chronological news is not modified.
  */
-export function selectImportantNews(
-  articles,
-  {
-    featured = [],
-    votes = {},
-    limit = 12,
-    minimumLikes = 2,
-  } = {},
-) {
-  const featuredKeys = new Set(
-    featured.map(articleKey).filter(Boolean),
-  );
+export function selectImportantNews(articles, {featured=[], votes={}, limit=12, minimumLikes=1} = {}) {
+  const featuredKeys = new Set(featured.map(articleKey).filter(Boolean));
   const featuredReferences = new Set(featured);
-
-  const sourceCountOf = (item) => {
-    const reported = Number(item?.source_count);
-    if (Number.isFinite(reported) && reported > 0) {
-      return Math.floor(reported);
-    }
-    if (Array.isArray(item?.sources) && item.sources.length) {
-      return item.sources.length;
-    }
-    return 1;
-  };
-
-  const ranked = (articles || [])
-    .filter(Boolean)
-    .map((item, index) => {
-      const key = articleKey(item);
-      if (
-        featuredReferences.has(item)
-        || (key && featuredKeys.has(key))
-      ) {
-        return null;
-      }
-
-      const sourceCount = sourceCountOf(item);
-      // Live reaction state takes precedence over feed data.
-      const reaction = votes?.[key] || item?.reactions || {};
-      const likeValue = Number(
-        reaction.like_count ?? item?.like_count ?? 0,
-      );
-      const likeCount = Number.isFinite(likeValue)
-        ? Math.max(0, likeValue)
-        : 0;
-
-      // A story must demonstrate coverage or engagement.
-      if (sourceCount < 2 && likeCount < minimumLikes) {
-        return null;
-      }
-
-      const coverageScore = Math.max(0, sourceCount - 1) * 4;
-      const engagementScore = likeCount * 2;
-      return {
-        item,
-        key,
-        index,
-        sourceCount,
-        likeCount,
-        importanceScore: coverageScore + engagementScore,
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => (
-      b.importanceScore - a.importanceScore
-      || b.sourceCount - a.sourceCount
-      || b.likeCount - a.likeCount
-      || (Number(publishedTime(b.item)) || 0) - (Number(publishedTime(a.item)) || 0)
-      || a.index - b.index
-    ));
-
-  // Prevent duplicate stories with the same article identity.
-  const seenKeys = new Set();
-  return ranked
-    .filter(({ key }) => {
-      if (!key) return true;
-      if (seenKeys.has(key)) return false;
-      seenKeys.add(key);
-      return true;
-    })
-    .slice(0, limit)
-    .map(({ item }) => item);
+  const seen = new Set();
+  const ranked = [];
+  (articles || []).filter(Boolean).forEach((item,index)=>{
+    const key = articleKey(item);
+    if (key && seen.has(key)) return;
+    const signals = importanceSignals(item,votes);
+    if (!signals.personal && (featuredReferences.has(item) || (key && featuredKeys.has(key)))) return;
+    if (!signals.personal && signals.sourceCount < 2 && signals.likes < minimumLikes) return;
+    if (key) seen.add(key);
+    ranked.push({item,index,...signals});
+  });
+  ranked.sort((a,b)=> Number(b.personal)-Number(a.personal) || b.score-a.score ||
+    publishedTime(b.item)-publishedTime(a.item) || scoreOf(b.item)-scoreOf(a.item) || a.index-b.index);
+  const own = ranked.filter(x=>x.personal).length;
+  return ranked.slice(0,Math.max(own,Math.max(0,limit))).map(x=>x.item);
 }

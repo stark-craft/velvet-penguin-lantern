@@ -945,3 +945,22 @@ html[data-theme] .tsan-card-review-check:checked {
   .tsan-day-grid { gap: 10px; }
   .tsan-news-card { min-width: 0; max-width: 100%; }
 }
+
+/* Important News replaces the redundant chronological latest rail. */
+.tsan-important{background:var(--surface);border:1px solid var(--line);padding:16px;border-radius:12px}
+.tsan-important-heading{display:flex;gap:10px;align-items:center;min-width:0}
+.tsan-important-icon{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,#3157b8 12%,var(--surface));color:var(--primary)}
+.tsan-important .tsan-latest-header h3{font-size:17px;color:var(--text);font-weight:700}
+.tsan-important-heading p{font-size:11px;color:var(--muted);margin:4px 0 0}
+.tsan-important .tsan-latest-arrow{background:var(--surface);border-color:var(--line);color:var(--text)}
+.tsan-important .tsan-news-card.is-important{background:var(--surface);border-color:var(--line)}
+.tsan-important .tsan-news-card-title{color:var(--text)}
+.tsan-important-reason{display:flex;align-items:center;gap:5px;font-size:10px;text-transform:uppercase;letter-spacing:.035em;font-weight:700;color:var(--primary);min-height:15px}
+.tsan-important-reason.is-personal{color:#168260}
+.tsan-important-actions{display:flex;align-items:center;gap:4px;flex:none}
+.tsan-important-vote{display:inline-flex;gap:4px;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:6px;padding:5px 6px;font-size:10px;cursor:pointer;min-height:25px}
+.tsan-important-vote.is-active{color:#168260;border-color:#168260;background:color-mix(in srgb,#168260 9%,var(--surface))}
+.tsan-important-vote.is-dislike.is-active{color:#b84c4c;border-color:#b84c4c;background:color-mix(in srgb,#b84c4c 9%,var(--surface))}
+.tsan-important-vote:disabled{opacity:.5;cursor:default}
+html[data-theme="dark"] .tsan-important-reason.is-personal,html[data-theme="dark"] .tsan-important-vote.is-active:not(.is-dislike){color:#8edac5}
+html[data-theme="dark"] .tsan-important-vote.is-dislike.is-active{color:#f0a3a3}

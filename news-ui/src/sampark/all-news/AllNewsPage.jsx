@@ -143,7 +143,7 @@ export default function AllNewsPage({ capabilities=[], active=true, viewerName='
       featured,
       votes,
       limit: 12,
-      minimumLikes: 2,
+      minimumLikes: 1,
     }),
     [filtered, featured, votes],
   );
