@@ -32,6 +32,20 @@ class ForYouV2Tests(unittest.TestCase):
     def rank(self,state=None,saved=None,timing=None):
         return score_v2(self.articles,state or {},saved or [],now=NOW,timing_rows=timing)[0]
 
+    def test_adaptive_profile_learned_topics_private_and_not_explicit(self):
+        articles = [item("AI model LLM release " + str(i)) for i in range(5)]
+        state = {"preferences": {"topics": ["semiconductors"]},
+                 "events": [event(a, "source_open", days=i % 2) for i, a in enumerate(articles)]}
+        _, diagnostics = score_v2(articles, state, [], now=NOW, adaptive=True)
+        ids = [row["id"] for row in diagnostics["learned_topics"]]
+        self.assertIn("ai_models", ids)
+        self.assertNotIn("semiconductors", ids)
+        self.assertTrue(all(0 <= row["affinity"] <= 1 for row in diagnostics["learned_topics"]))
+        _, paused = score_v2(articles, {**state, "personalization_paused": True}, [], now=NOW, adaptive=True)
+        self.assertEqual(paused["learned_topics"], [])
+        _, fresh = score_v2(articles, {"preferences": state["preferences"]}, [], now=NOW, adaptive=True)
+        self.assertEqual(fresh["learned_topics"], [])
+
     def test_word_boundaries(self):
         self.assertNotIn("ai_models",features("a chair on a trail")[0])
         self.assertIn("ai_models",features("an AI model".casefold())[0])

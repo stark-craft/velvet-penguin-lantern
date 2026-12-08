@@ -27,6 +27,7 @@ import useAutoDismiss from './shared/useAutoDismiss.js';
 // per-article per-action optimistic with ref-based deduplication (no stale closure)
 import { readSamparkSettings } from './SamparkSettingsModal.jsx';
 import SamparkPreferencesModal from './AdvancedPersonalization.jsx';
+import { IntelligenceProfile, IntelligenceProfileBar } from './IntelligenceProfile.jsx';
 import { AdaptiveOnboarding, DailyIntelligence, ResearchFeedCard, isResearch } from './AdaptiveIntelligence.jsx';
 import CardVisual from './shared/CardVisual.jsx';
 import ForYouResearchDossier from './research/ForYouResearchDossier.jsx';
@@ -294,6 +295,8 @@ export default function SamparkForYou({ active = true } = {}) {
   const [openArticle, setOpenArticle] = useState(null);
   const [openResearch, setOpenResearch] = useState(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [advancedPrefsOpen, setAdvancedPrefsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionNotice, setActionNotice] = useState(null);
@@ -803,8 +806,8 @@ export default function SamparkForYou({ active = true } = {}) {
       {actionNotice && <div className="sampark-for-you-feedback" role="status"><span>{actionNotice.message}</span><button aria-label="Dismiss" onClick={() => setActionNotice(null)} type="button"><Icon name="x" size={14} /></button></div>}
       {['error', 'stale-error'].includes(savedState.status) && <div className="sampark-for-you-feedback is-error" role="alert"><span>{savedState.error}</span> <button onClick={loadSavedState} type="button">Retry</button></div>}
 
-      {/* 1. Preferences bar — compact white row */}
-      <section className="sampark-preferences-bar" aria-label="Your preferences">
+      {/* Adaptive viewers get a private profile; legacy viewers retain the old controls. */}
+      {status?.adaptive_enabled ? <IntelligenceProfileBar paused={Boolean(feed?.personalization_paused || status?.mode === 'paused')} preferences={preferences} onOpen={() => setProfileOpen(true)}/> : <section className="sampark-preferences-bar" aria-label="Your preferences">
         <span className="sampark-pref-label">Your Preferences:</span>
         <div className="sampark-pref-tags">
           {chips.map((chip) => (
@@ -819,7 +822,7 @@ export default function SamparkForYou({ active = true } = {}) {
           ))}
         </div>
         <button className="sampark-view-prefs-link view-prefs-link" onClick={() => setPrefsOpen(true)} type="button">View Preferences</button>
-      </section>
+      </section>}
 
       {status?.adaptive_enabled && feed?.daily_intelligence && <DailyIntelligence edition={feed.daily_intelligence} onFollowing={openFollowing} onOpen={item => openDossier(normalizeList([item])[0] || item)} onExpand={() => { record("daily_briefing_open", null, { section: "daily_intelligence" }); flush(); }} />}
 
@@ -931,6 +934,8 @@ export default function SamparkForYou({ active = true } = {}) {
         )}
       </section>
 
+      {status?.adaptive_enabled && <IntelligenceProfile open={active && profileOpen && !prefsOpen && !advancedPrefsOpen && !followingOpen} preferences={preferences} taxonomy={status?.taxonomy} options={feed?.onboarding} diagnostics={feed?.diagnostics} paused={Boolean(feed?.personalization_paused || status?.mode === 'paused')} followingCount={savedState.status === 'ready' ? savedKeys.size : null} onClose={() => setProfileOpen(false)} onRefine={() => { setProfileOpen(false); setPrefsOpen(true); }} onAdvanced={() => { setProfileOpen(false); setAdvancedPrefsOpen(true); }} onFollowing={() => { setProfileOpen(false); openFollowing(); }}/>}
+      {status?.adaptive_enabled && <SamparkPreferencesModal initial={preferences} open={active && advancedPrefsOpen} taxonomy={status?.taxonomy} onClose={() => setAdvancedPrefsOpen(false)} onSaved={next => { setPreferences(next); setLoadAttempt(c => c + 1); }}/>}
       {status?.adaptive_enabled ? <AdaptiveOnboarding open={active && prefsOpen} options={feed?.onboarding} initial={preferences} onClose={() => setPrefsOpen(false)} onSaved={next => { setPreferences(next); setLoadAttempt(c => c + 1); }} /> : <SamparkPreferencesModal
         initial={preferences}
         onClose={() => setPrefsOpen(false)}

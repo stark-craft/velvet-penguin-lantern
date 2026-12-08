@@ -391,7 +391,20 @@ def score_v2(articles, state, saved_items, *, now=None, semantic_enabled=False, 
                     if len(rec["reasons"])<3:
                         rec["reasons"].append("Semantically related to your recent interests")
             ranked.sort(key=lambda item:(-item["recommendation"]["score"],item["recommendation"]["original_index"]))
+    # Expose a bounded summary of the existing private behavioral model only
+    # for the adaptive profile. These are relative affinity signals, not
+    # probabilities or explicitly selected preferences. Never expose raw events.
+    learned_topics = []
+    if adaptive and not paused and meaningful >= 5 and days >= 2:
+        for topic in TOPICS:
+            key = "t:" + topic
+            strength = max(0.0, positive[key] - negative[key])
+            affinity = 1 - math.exp(-strength / 4)
+            if affinity >= .35:
+                learned_topics.append({"id": topic, "affinity": round(affinity, 3)})
+        learned_topics.sort(key=lambda item: (-item["affinity"], item["id"]))
     return ranked, {"meaningful_events":meaningful,"session_count":days,
+                    **({"learned_topics": learned_topics[:6]} if adaptive else {}),
                     "behavior_confidence":round(confidence,3),"paused":paused,
                     "semantic_affinity_enabled":bool(semantic_enabled),"semantic_used":used_semantic}
 
