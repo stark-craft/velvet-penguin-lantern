@@ -60,3 +60,14 @@ test('For You artwork is the canonical cover across TechAXis research surfaces',
   assert.match(research,/<ResearchArtwork kind=\{it.kind\} compact/);
   assert.match(research,/<ResearchArtwork kind="technology" compact/);
 });
+
+test('research artwork uses a single visual root and critical artwork has a local fallback',()=>{
+  const visual=read('shared/CardVisual.jsx');
+  const css=read('shared/cardVisual.css');
+  assert.match(visual,/return <CardVisual kind=\{type\} label=\{!compact\} source=\{provider\}/);
+  assert.doesNotMatch(visual,/return <span className=\{'tax-research-artwork '/);
+  assert.match(visual,/researchRoot = research \? \{ position: 'relative', display: 'block', minHeight: 64/);
+  assert.match(visual,/style=\{researchArt\}/);
+  assert.match(visual,/style=\{researchIcon\}/);
+  assert.match(css,/\.tax-adaptive-research-media > \.tax-card-visual\.tax-research-artwork/);
+});

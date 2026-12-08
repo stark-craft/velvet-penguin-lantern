@@ -51,16 +51,28 @@ function ImageLayer({ src, fit, position, eager, photoStyle }) {
   const [failed, setFailed] = useState(false);
   return src && !failed ? <img className="tax-card-photo" alt="" loading={eager ? 'eager' : 'lazy'} src={src} onError={() => setFailed(true)} style={{ objectFit: fit, objectPosition: position, ...photoStyle }} /> : null;
 }
-export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false, localPreview = false, photoStyle }) {
+export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false, localPreview = false, photoStyle, source = '', starter = false, compact = false }) {
   const type = WORLDS[kind] ? kind : classify(item);
   const [typeIcon, title, a, b, c] = WORLDS[type];
   // Keep category palettes, but use an editorial icon for ordinary news.
   // Explicit research/document artwork retains its type-specific icon.
   const icon = item && !RESEARCH_ICONS[type] && type !== 'document' && type !== 'announcement' ? 'newspaper' : typeIcon;
-  const src = RESEARCH_ICONS[type] ? '' : safeImage(image, localPreview) || safeImage(imageOf(item));
-  return <span aria-hidden="true" className={'tax-card-visual ' + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c }}>
-    <span className="tax-card-art"><span className="tax-card-art-orbit"/><span className="tax-card-art-icon"><Icon name={icon} size={32}/></span>{label && <span className="tax-card-art-label">{title}</span>}</span>
+  const research = Object.prototype.hasOwnProperty.call(RESEARCH_ICONS, type);
+  const src = research ? '' : safeImage(image, localPreview) || safeImage(imageOf(item));
+  // Research artwork must remain a single sized visual surface, even when
+  // an older stylesheet is cached. Avoid nested percentage-height wrappers.
+  const researchRoot = research ? { position: 'relative', display: 'block', minHeight: 64, minWidth: 0, overflow: 'hidden', isolation: 'isolate', pointerEvents: 'none', background: a } : {};
+  const researchArt = research ? { position: 'absolute', inset: 0, display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 6, overflow: 'hidden', color: '#fff',
+    background: `radial-gradient(ellipse at 80% 12%,${c} 0%,transparent 42%),radial-gradient(ellipse at 10% 90%,${b} 0%,transparent 65%),linear-gradient(135deg,${a},${b})` } : undefined;
+  const researchIcon = research ? { position: 'relative', display: 'grid', placeItems: 'center', width: compact ? 38 : 52, height: compact ? 38 : 52, borderRadius: compact ? 10 : 13, background: 'rgba(255,255,255,.13)', border: '1px solid rgba(255,255,255,.3)', color: '#fff' } : undefined;
+  const researchOrbit = research ? { position: 'absolute', width: '55%', aspectRatio: '1', right: '-8%', top: '-35%', border: '1px solid rgba(255,255,255,.28)', borderRadius: '50%', boxShadow: '0 0 0 22px rgba(255,255,255,.06),0 0 0 50px rgba(255,255,255,.06)' } : undefined;
+  const researchLabel = research ? { position: 'relative', color: '#fff', fontSize: 10, fontWeight: 700, lineHeight: 1.2, textTransform: 'uppercase', letterSpacing: '.08em', textShadow: '0 1px 2px #0008' } : undefined;
+  const badgeStyle = { position: 'absolute', zIndex: 2, top: 9, left: 9, maxWidth: 'calc(100% - 18px)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', border: '1px solid #ffffff55', borderRadius: 6, padding: '4px 7px', color: '#fff', background: '#122136bb', fontSize: 10, lineHeight: 1.2, fontWeight: 650 };
+  return <span aria-hidden="true" className={'tax-card-visual ' + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c, ...researchRoot }}>
+    <span className="tax-card-art" style={researchArt}><span className="tax-card-art-orbit" style={researchOrbit}/><span className="tax-card-art-icon" style={researchIcon}><Icon name={icon} size={compact ? 23 : 32}/></span>{label && <span className="tax-card-art-label" style={researchLabel}>{title}</span>}</span>
     <ImageLayer key={src} src={src} fit={fit} position={position} eager={eager} photoStyle={photoStyle}/>
+    {research && source && !compact && <span className="tax-research-artwork-source" style={badgeStyle}>{source}</span>}
+    {research && starter && !compact && <span className="tax-research-artwork-starter" style={{...badgeStyle, top: 'auto', left: 'auto', bottom: 8, right: 8}}>Starter</span>}
   </span>;
 }
 
@@ -70,9 +82,5 @@ export default function CardVisual({ item, image, kind, className = '', fit = 'c
 export function ResearchArtwork({ kind = 'paper', source, starter = false, className = '', compact = false }) {
   const type = Object.prototype.hasOwnProperty.call(RESEARCH_ICONS, kind) ? kind : 'paper';
   const provider = typeof source === 'string' ? source : '';
-  return <span className={'tax-research-artwork ' + (compact ? 'is-compact ' : '') + className}>
-    <CardVisual kind={type} label={!compact}/>
-    {provider && !compact && <span className="tax-research-artwork-source">{provider}</span>}
-    {starter && !compact && <span className="tax-research-artwork-starter">Starter</span>}
-  </span>;
+  return <CardVisual kind={type} label={!compact} source={provider} starter={starter} compact={compact} className={'tax-research-artwork ' + (compact ? 'is-compact ' : '') + className}/>;
 }
