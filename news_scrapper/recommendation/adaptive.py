@@ -417,13 +417,31 @@ def daily_intelligence(ranked, state, previous_visit, now=None):
             (e.get("action") in {"source_open", "research_open"} or
              (e.get("action") == "dossier_dwell" and number(e.get("active_ms")) >= 5000))}
     prior = stamp(previous_visit)
+
+    def follow_context(item):
+        rec = item.get("recommendation") or {}
+        if paused or rec.get("direct_dislike"):
+            return {}
+        context = rec.get("follow_context")
+        if isinstance(context, dict) and context.get("kind") in {"following", "related"}:
+            return context
+        if "saved_follow_up" in rec.get("reason_codes", []):
+            return {"kind": "related"}
+        return {}
+
     def take(items, count):
+        if count <= 0:
+            return []
         picked = []
         for item in items:
             aid = article_id(item)
             if aid and aid not in used:
                 used.add(aid)
-                picked.append(compact(item))
+                row = compact(item)
+                context = follow_context(item)
+                if context:
+                    row["briefing_follow"] = dict(context)
+                picked.append(row)
                 if len(picked) >= count:
                     break
         return picked
@@ -431,7 +449,15 @@ def daily_intelligence(ranked, state, previous_visit, now=None):
     recent = [x for x in news if age_days(x, now) is not None and age_days(x, now) <= 3]
     trending = take(sorted(recent or news, key=lambda x: public_importance(x, now), reverse=True), 3)
     eligible = [x for x in ranked if not (x.get("recommendation") or {}).get("direct_dislike")]
-    follow = take((x for x in eligible if "saved_follow_up" in (x.get("recommendation") or {}).get("reason_codes", [])), 2) if not paused else []
+    follow = []
+    if not paused:
+        direct = [x for x in eligible if follow_context(x).get("kind") == "following"]
+        direct.sort(key=lambda x: (article_id(x) not in read,
+                                   str(follow_context(x).get("saved_at") or "")), reverse=True)
+        related = [x for x in eligible if follow_context(x).get("kind") == "related"]
+        related.sort(key=lambda x: bool(follow_context(x).get("published_after_follow")), reverse=True)
+        follow = take(direct, 3) + take(related, 3)
+        follow += take([*direct, *related], 6 - len(follow))
     emerging = take((x for x in eligible if x.get("emerging_signal")), 3)
     missed = take((x for x in eligible if prior and article_id(x) not in read and
                    published_stamp(x) and published_stamp(x) > prior), 3) if not paused else []

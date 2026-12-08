@@ -91,3 +91,38 @@ class AdaptiveIntelligenceTests(unittest.TestCase):
         stories = onboarding_options([a,b], NOW)["stories"]
         self.assertEqual(len(stories), 2)
         self.assertEqual(sum(bool(s["image_url"]) for s in stories), 1)
+
+    def test_followed_and_related_stories_are_distinguished_and_unique(self):
+        from news_scrapper.recommendation.interest_model import score_v2, stable_content_key
+        anchor = self.news("Nvidia GPU semiconductor architecture accelerator", 40)
+        related = self.news("Nvidia GPU semiconductor architecture accelerator research", 42)
+        unrelated = [self.news("Market development " + str(i), 99-i, 5) for i in range(3)]
+        saved = dict(anchor, article_key=stable_content_key(anchor), saved_at="2026-12-07T08:00:00+00:00")
+        ranked, _ = score_v2([anchor, related, *unrelated], {}, [saved], now=NOW, adaptive=True)
+        result = daily_intelligence(ranked, {}, "", NOW)
+        follow = result["sections"]["following"]
+        by_title = {x["title"]: x for x in follow}
+        self.assertEqual(by_title[anchor["title"]]["briefing_follow"]["kind"], "following")
+        context = by_title[related["title"]]["briefing_follow"]
+        self.assertEqual(context["kind"], "related")
+        self.assertEqual(context["anchor_title"], anchor["title"])
+        self.assertTrue(context["published_after_follow"])
+        ids = [article_id(x) for rows in result["sections"].values() for x in rows]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_followed_trending_story_keeps_its_tag(self):
+        anchor = self.news("Followed headline", 99, 8)
+        anchor["recommendation"]["follow_context"] = {"kind": "following", "anchor_title": anchor["title"]}
+        result = daily_intelligence([anchor], {}, "", NOW)
+        self.assertEqual(result["sections"]["trending"][0]["briefing_follow"]["kind"], "following")
+        self.assertFalse(result["sections"]["following"])
+        paused = daily_intelligence([anchor], {"personalization_paused": True}, "", NOW)
+        self.assertNotIn("briefing_follow", paused["sections"]["trending"][0])
+
+    def test_unfollow_no_longer_produces_direct_follow_context(self):
+        from news_scrapper.recommendation.interest_model import score_v2
+        item = self.news("Nvidia GPU semiconductor architecture", 45)
+        ranked, _ = score_v2([item], {}, [], now=NOW, adaptive=True)
+        self.assertNotIn("follow_context", ranked[0]["recommendation"])
+        result = daily_intelligence(ranked, {}, "", NOW)
+        self.assertFalse(result["sections"]["following"])

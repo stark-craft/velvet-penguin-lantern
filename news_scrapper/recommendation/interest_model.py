@@ -270,7 +270,7 @@ def score_v2(articles, state, saved_items, *, now=None, semantic_enabled=False, 
     confidence = min(1.0, meaningful/12)
     served = state.get("served") if isinstance(state.get("served"),dict) else {}
     reactions = state.get("reaction_events") if not paused and isinstance(state.get("reaction_events"),dict) else {}
-    saved_features = [article_features(item) for item in list(saved.values())[:80]]
+    saved_features = [(item, article_features(item)) for item in list(saved.values())[:80]]
     ranked = []
     for idx, raw in enumerate(articles):
         item = dict(raw)
@@ -287,12 +287,17 @@ def score_v2(articles, state, saved_items, *, now=None, semantic_enabled=False, 
         current_vote = reactions.get(aid) if isinstance(reactions.get(aid),dict) else {}
         direct_dislike = current_vote.get("reaction")=="dislike" and current_vote.get("personalization_eligible") is not False
         follow = 0.0
-        for st,so,sc,sf,stok in saved_features:
+        matched_anchor = None
+        for saved_item, (st,so,sc,sf,stok) in saved_features:
             lexical = overlap(tokens,stok)
             if lexical>=.12 and (set(topics)&set(st) or set(companies)&set(sc)):
-                follow = max(follow,min(1,lexical*2))
+                strength = min(1,lexical*2)
+                if strength > follow:
+                    follow = strength
+                    matched_anchor = saved_item
         if aid in saved:
             follow = max(follow,.55)
+            matched_anchor = saved[aid]
         editorial = _score100(item)
         if not math.isfinite(editorial):
             editorial=.5
@@ -358,6 +363,16 @@ def score_v2(articles, state, saved_items, *, now=None, semantic_enabled=False, 
             "exploration":explore,"seen_before":aid in served,"topics":list(topics) or ["general"],
             "outcomes":list(outcomes),"source_family":family,"original_index":idx,
             "direct_dislike":bool(direct_dislike)}
+        if adaptive and not paused and follow >= .24 and matched_anchor:
+            # Private saved-store explanation, not a verified event link.
+            saved_at = when(matched_anchor.get("saved_at"))
+            published = when(item.get("date") or item.get("published_at"))
+            item["recommendation"]["follow_context"] = {
+                "kind": "following" if aid in saved else "related",
+                "anchor_title": str(matched_anchor.get("title") or "")[:420],
+                "saved_at": saved_at.isoformat() if saved_at else "",
+                "published_after_follow": bool(aid not in saved and published and saved_at and published > saved_at),
+            }
         ranked.append(item)
     ranked.sort(key=lambda item:(-item["recommendation"]["score"],item["recommendation"]["original_index"]))
     # Bounded semantic rerank: one local batch, only top candidates and
