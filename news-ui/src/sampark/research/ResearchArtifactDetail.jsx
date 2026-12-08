@@ -4,14 +4,7 @@ import Icon from '../../news-scrapper/components/Icon.jsx';
 import useModalFocus from '../../news-scrapper/components/modals/useModalFocus.js';
 import { useDossierTiming } from '../../news-scrapper/utils/dossierTiming.js';
 import { isCompareSupported, isWatchSupported } from './researchCapabilities.js';
-const KIND_ICON = {
-  repository: 'terminal',
-  paper: 'file',
-  model: 'layers',
-  dataset: 'server',
-  patent: 'note',
-  technology: 'radar',
-};
+import { ResearchArtwork } from '../shared/CardVisual.jsx';
 function isSafeHttpUrl(candidate) {
   const raw = String(candidate || '').trim();
   if (!raw) return false;
@@ -67,7 +60,6 @@ export default function ResearchArtifactDetail({
   if (!artifact && !loading && !error) return null;
   const data = detail || artifact;
   const kind = data?.kind || artifact?.kind || 'paper';
-  const icon = KIND_ICON[kind] || 'file';
   const title = data?.title || data?.label || artifact?.title || 'Research details';
   const displayMetrics = data?.metrics || artifact?.metrics || {};
   const momentum = data?.momentum ?? data?.momentum_score ?? artifact?.momentum ?? artifact?.momentum_score;
@@ -130,7 +122,7 @@ export default function ResearchArtifactDetail({
           ) : (
             <>
               <div className="sampark-research-detail-visual" aria-hidden="true">
-                <span className={`sampark-research-visual-icon is-${kind} is-large`}><Icon name={icon} size={40} /></span>
+                <ResearchArtwork kind={kind} compact/>
                 <div>
                   <strong>{data?.source || kind}</strong>
                   <small>{safeHostname(data?.url)}</small>

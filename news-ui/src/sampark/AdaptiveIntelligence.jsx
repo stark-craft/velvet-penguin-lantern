@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import CardVisual from './shared/CardVisual.jsx';
+import CardVisual, { ResearchArtwork } from './shared/CardVisual.jsx';
 import { ResearchArtifactIdentity } from './research/ResearchArtifactCard.jsx';
-import './research/research.css';
 import Icon from '../news-scrapper/components/Icon.jsx';
 import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
 import { apiRequest } from '../shared/api/client.js';
@@ -24,7 +23,7 @@ function metricLine(item) {
 }
 export function ResearchFeedCard({ item, large, onOpen, featured = false }) {
   return <button type="button" className={'tax-adaptive-research-card' + (large ? ' is-large' : '') + (featured ? ' is-featured' : '')} onClick={() => onOpen?.(item)} aria-label={'Open ' + item.title}>
-    <div className="tax-adaptive-research-media"><CardVisual item={item} kind={item.content_type} label/><span className="tax-adaptive-media-source">{item.src || item.source || LABELS[item.content_type]}</span></div>
+    <div className="tax-adaptive-research-media"><ResearchArtwork kind={item.content_type} source={item.src || item.source || LABELS[item.content_type]}/></div>
     <div className="tax-adaptive-research-body"><span className="tax-adaptive-type">{item.emerging_signal ? 'Emerging signal · ' : ''}{LABELS[item.content_type]}{item.category ? ' · ' + item.category : ''}</span><strong>{item.title}</strong>{item.summary && <p>{item.summary}</p>}<div className="tax-adaptive-research-meta"><span>{metricLine(item)}</span>{item.research_momentum != null && <span>{item.research_momentum >= 0 ? '+' : ''}{item.research_momentum}% momentum</span>}</div><small>{item.research_status}</small><span className="tax-adaptive-open">Open research dossier <Icon name="chevR" size={13}/></span></div>
   </button>;
 }
@@ -109,7 +108,7 @@ export function AdaptiveOnboarding({ open, options, initial, onClose, onSaved })
           <div className="tax-adaptive-choice-media"><CardVisual image={w.image} kind={w.id}/><span className="tax-adaptive-check" aria-hidden="true"><Icon name={worlds.includes(w.id) ? 'check' : 'plus'} size={16}/></span></div>
           <span className="tax-adaptive-choice-copy"><strong>{w.label}</strong><small>{WORLD_DESCRIPTIONS[w.id]}</small>{w.headline && <span className="tax-adaptive-example"><span>In the news</span><b>{w.headline}</b></span>}</span>
         </button>) : stories.map(item => <button aria-pressed={ids.includes(item.article_id)} className={'tax-adaptive-choice' + (ids.includes(item.article_id) ? ' is-selected' : '')} disabled={saving} key={item.article_id} onClick={() => toggleStory(item.article_id)} type="button">
-          <div className="tax-adaptive-choice-media">{isResearch(item) ? <span className={'sampark-research-artifact-visual tax-onboarding-research-art is-' + item.content_type}><ResearchArtifactIdentity kind={item.content_type} source={item.source || item.src}/></span> : <CardVisual item={item}/>}<span className="tax-adaptive-check" aria-hidden="true"><Icon name={ids.includes(item.article_id) ? 'check' : 'plus'} size={16}/></span></div>
+          <div className="tax-adaptive-choice-media">{isResearch(item) ? <ResearchArtifactIdentity kind={item.content_type} source={item.source || item.src}/> : <CardVisual item={item}/>}<span className="tax-adaptive-check" aria-hidden="true"><Icon name={ids.includes(item.article_id) ? 'check' : 'plus'} size={16}/></span></div>
           <span className="tax-adaptive-choice-copy"><small className="tax-adaptive-story-kicker">{LABELS[item.content_type] || 'News'}{item.source || item.src ? ' · ' + (item.source || item.src) : ''}</small><strong>{item.title}</strong>{isResearch(item) && metricLine(item) && <small>{metricLine(item)}</small>}</span>
         </button>)}
 

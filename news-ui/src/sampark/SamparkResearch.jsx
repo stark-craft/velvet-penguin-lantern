@@ -5,6 +5,7 @@ import { getRecommendationStatus, trackEvent } from '../news-scrapper/api.js';
 import ResearchNavigation from './research/ResearchNavigation.jsx';
 import ResearchOverview from './research/ResearchOverview.jsx';
 import ResearchArtifactCard from './research/ResearchArtifactCard.jsx';
+import { ResearchArtwork } from './shared/CardVisual.jsx';
 import ResearchArtifactDetail from './research/ResearchArtifactDetail.jsx';
 import ResearchHuggingFaceNotice, { isHuggingFaceResearchUrl } from './research/ResearchHuggingFaceNotice.jsx';
 import ResearchArchiveSearch from './research/ResearchArchiveSearch.jsx';
@@ -586,6 +587,7 @@ export default function SamparkResearch({ active = true } = {}) {
           <div className="sampark-research-discovery-grid">
             {radar.map((item) => (
               <article key={item.id} className={`sampark-research-radar-card stage-${String(item.stage).toLowerCase()}`}>
+                <ResearchArtwork kind="technology" compact/>
                 <header><span className="sampark-research-radar-score">{item.score}</span><em>{item.stage}</em></header>
                 <h3>{item.label}</h3>
                 <p>{item.repository_count} repos · {item.paper_count} papers · {item.evidence_count} evidence</p>
@@ -604,7 +606,8 @@ export default function SamparkResearch({ active = true } = {}) {
       return (
         <section className="sampark-research-watch-grid">
           {watchlist.map((item) => (
-            <div key={item.key} className="sampark-research-watch-item">
+            <div key={item.key} className="sampark-research-watch-item tax-universal-watch">
+              <ResearchArtwork kind={item.kind} compact/>
               <div><span style={{ fontSize: 11, textTransform: 'uppercase', color: 'var(--muted)' }}>{item.kind}</span><strong style={{ display: 'block' }}>{item.label}</strong><small>Watching since {String(item.saved_at || '').slice(0, 10)}</small></div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="btn-secondary" onClick={() => openDossier(item.kind, item.id)} type="button">Open</button>
@@ -622,7 +625,7 @@ export default function SamparkResearch({ active = true } = {}) {
           <p style={{ color: 'var(--muted)', fontSize: 13 }}>Comparison must remain like-for-like; unrelated artifact types are never mixed in the same metric table. Stars, citations, and technology momentum are distinct measures.</p>
           <div className="sampark-research-compare-grid">
             {compareItems.length ? compareItems.map((it, idx) => (
-              <article key={`${it.kind}:${it.id}`} className="sampark-research-compare-card"><span>0{idx + 1} · {it.kind}</span><strong>{it.label}</strong><button onClick={() => handleCompareToggle(it)} type="button">Remove</button></article>
+              <article key={`${it.kind}:${it.id}`} className="sampark-research-compare-card"><ResearchArtwork kind={it.kind} compact/><span>0{idx + 1} · {it.kind}</span><strong>{it.label}</strong><button onClick={() => handleCompareToggle(it)} type="button">Remove</button></article>
             )) : <div className="sampark-workspace-empty"><Icon name="sort" size={20} /><p>No signals selected yet. Use Compare on any card.</p></div>}
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
@@ -656,6 +659,7 @@ export default function SamparkResearch({ active = true } = {}) {
           <div className="sampark-research-discovery-grid">
             {briefs.map((b, idx) => (
               <article key={b.id} className="sampark-research-artifact">
+                <div className="sampark-research-brief-art"><ResearchArtwork kind={b.technology_id ? "technology" : b.repository_id ? "repository" : b.paper_id ? "paper" : "technology"} source={b.type}/></div>
                 <div className="sampark-research-artifact-body">
                   <span style={{ fontSize: 11, color: 'var(--primary)', fontWeight: 700 }}>0{idx + 1} · {b.type}</span>
                   <h4>{b.title}</h4>

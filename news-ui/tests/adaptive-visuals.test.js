@@ -29,7 +29,7 @@ test('story onboarding has visible title and dedicated editorial copy',()=>{
   assert.match(adaptive,/diverseStories/);
 });
 
-test('onboarding rows grow with full headlines and use the actual research identity',()=>{
+test('onboarding rows grow with full headlines and use the shared research identity',()=>{
   const adaptive=read('AdaptiveIntelligence.jsx');
   const css=read('adaptive-intelligence.css');
   assert.match(adaptive,/<ResearchArtifactIdentity kind=\{item\.content_type\}/);
@@ -44,4 +44,19 @@ test('ordinary image-less news uses a newspaper icon rather than settings',()=>{
   assert.doesNotMatch(visual,/\['settings',/);
   assert.match(visual,/\? 'newspaper' : typeIcon/);
   assert.match(read('../news-scrapper/components/Icon.jsx'),/newspaper:/);
+});
+
+test('For You artwork is the canonical cover across TechAXis research surfaces',()=>{
+  const visual=read('shared/CardVisual.jsx');
+  assert.match(visual,/export function ResearchArtwork/);
+  assert.match(visual,/<CardVisual kind=\{type\} label=\{!compact\}/);
+  assert.match(visual,/technology: \['radar'/);
+  assert.match(visual,/social: \['globe'/);
+  assert.match(read('AdaptiveIntelligence.jsx'),/<ResearchArtwork kind=\{item.content_type\}/);
+  assert.match(read('research/ResearchArtifactCard.jsx'),/<ResearchArtwork kind=\{kind\}/);
+  assert.match(read('research/ResearchArtifactDetail.jsx'),/<ResearchArtwork kind=\{kind\} compact/);
+  const research=read('SamparkResearch.jsx');
+  assert.match(research,/<ResearchArtwork kind=\{item.kind\} compact/);
+  assert.match(research,/<ResearchArtwork kind=\{it.kind\} compact/);
+  assert.match(research,/<ResearchArtwork kind="technology" compact/);
 });

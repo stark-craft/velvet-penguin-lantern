@@ -2,9 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { isCompareSupported, isWatchSupported } from './researchCapabilities.js';
-import { RESEARCH_ICONS } from '../shared/CardVisual.jsx';
-
-const KIND_ICON = RESEARCH_ICONS;
+import { ResearchArtwork } from '../shared/CardVisual.jsx';
 
 const KIND_LABEL = {
   repository: 'Repository',
@@ -16,17 +14,9 @@ const KIND_LABEL = {
   social: 'Signal',
 };
 
-// Reuse the actual Research card artwork and source badge in other workspaces.
+// Keep the existing component contract, but render the canonical For You artwork.
 export function ResearchArtifactIdentity({ kind = 'paper', source, starter = false }) {
-  const icon = KIND_ICON[kind] || 'file';
-  const label = KIND_LABEL[kind] || kind;
-  return <>
-    <span className={`sampark-research-visual-icon is-${kind}`} aria-hidden="true">
-      <Icon name={icon} size={28} />
-    </span>
-    <span className="sampark-research-source-badge">{source || label}</span>
-    {starter && <span className="sampark-research-starter-badge">Starter</span>}
-  </>;
+  return <ResearchArtwork kind={kind} source={source} starter={starter}/>;
 }
 
 function formatMetric(kind, metrics) {
@@ -82,7 +72,7 @@ export default function ResearchArtifactCard({ artifact, onOpen, onWatch, onComp
     <article className={`sampark-research-artifact is-${kind}`}>
       <button
         type="button"
-        className="sampark-research-artifact-visual"
+        className="sampark-research-artifact-visual tax-universal-research-cover"
         onClick={() => onOpen?.(artifact)}
         aria-label={`Open ${artifact.title}`}
       >

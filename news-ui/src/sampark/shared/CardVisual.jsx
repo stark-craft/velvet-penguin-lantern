@@ -18,6 +18,8 @@ const WORLDS = {
   model: ['layers', 'AI model', '#38235c', '#7650b5', '#c3a6e8'],
   dataset: ['server', 'Dataset', '#543522', '#c56a20', '#efc98e'],
   patent: ['note', 'Patent', '#2b364a', '#596579', '#b1c7d4'],
+  technology: ['radar', 'Technology signal', '#17344d', '#287987', '#8ac8cf'],
+  social: ['globe', 'Research signal', '#28375d', '#526ea6', '#9fb5d8'],
   document: ['file', 'Document', '#223955', '#5279a8', '#9fbad2'],
   announcement: ['megaphone', 'Announcement', '#24385f', '#5977a6', '#85b7b1'],
 };
@@ -55,9 +57,22 @@ export default function CardVisual({ item, image, kind, className = '', fit = 'c
   // Keep category palettes, but use an editorial icon for ordinary news.
   // Explicit research/document artwork retains its type-specific icon.
   const icon = item && !RESEARCH_ICONS[type] && type !== 'document' && type !== 'announcement' ? 'newspaper' : typeIcon;
-  const src = safeImage(image, localPreview) || safeImage(imageOf(item));
+  const src = RESEARCH_ICONS[type] ? '' : safeImage(image, localPreview) || safeImage(imageOf(item));
   return <span aria-hidden="true" className={'tax-card-visual ' + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c }}>
     <span className="tax-card-art"><span className="tax-card-art-orbit"/><span className="tax-card-art-icon"><Icon name={icon} size={32}/></span>{label && <span className="tax-card-art-label">{title}</span>}</span>
     <ImageLayer key={src} src={src} fit={fit} position={position} eager={eager} photoStyle={photoStyle}/>
+  </span>;
+}
+
+/** Canonical For You research cover, shared by all TechAXis artifact views.
+ * Research artwork is local and type-specific; provider labels are real metadata.
+ */
+export function ResearchArtwork({ kind = 'paper', source, starter = false, className = '', compact = false }) {
+  const type = Object.prototype.hasOwnProperty.call(RESEARCH_ICONS, kind) ? kind : 'paper';
+  const provider = typeof source === 'string' ? source : '';
+  return <span className={'tax-research-artwork ' + (compact ? 'is-compact ' : '') + className}>
+    <CardVisual kind={type} label={!compact}/>
+    {provider && !compact && <span className="tax-research-artwork-source">{provider}</span>}
+    {starter && !compact && <span className="tax-research-artwork-starter">Starter</span>}
   </span>;
 }
