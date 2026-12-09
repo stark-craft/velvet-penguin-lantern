@@ -6,7 +6,7 @@ from unittest.mock import patch
 from news_scrapper.activity_store import ActivityStore
 from news_scrapper.recommendation.preferences import ViewerRepository
 from news_scrapper.recommendation.service import RecommendationService
-from news_scrapper.recommendation.reading_signals import reading_signals, recorded_news_reads
+from news_scrapper.recommendation.reading_signals import reading_signals
 from news_scrapper.recommendation.interest_model import stable_content_key
 from news_scrapper.recommendation.candidates import article_id
 from news_scrapper.recommendation.interest_model import (
@@ -120,36 +120,6 @@ class ForYouV2Tests(unittest.TestCase):
             self.assertEqual(sum(x["active_ms"] for x in signals),15000)
             self.assertEqual(reading_signals(store,"unknown",{},self.articles,now),[])
             self.assertEqual(reading_signals(store,"a",{"personalization_paused":True},self.articles,now),[])
-
-    def test_read_markers_require_dwell_or_source_and_respect_pause(self):
-        state = {"events": [
-            event(self.ai, "dossier_open"),
-            event(self.chip, "dossier_dwell", ms=4999),
-            event(self.other, "source_open"),
-        ]}
-        self.assertEqual(recorded_news_reads(state), {article_id(self.other)})
-        state["events"].append(event(self.ai, "dossier_dwell", ms=5000))
-        state["events"].append({**event(self.chip, "source_open"), "personalization_eligible": False})
-        self.assertEqual(recorded_news_reads(state), {article_id(self.ai), article_id(self.other)})
-        self.assertIn(article_id(self.chip), recorded_news_reads(state, [
-            {"article_id": article_id(self.chip), "active_ms": 5000}
-        ]))
-        self.assertEqual(recorded_news_reads({**state, "personalization_paused": True}), set())
-
-    def test_private_read_markers_in_feed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            repo = ViewerRepository(Path(directory))
-            service = RecommendationService(repo, ranking_v2=True)
-            actual_read = article_id(self.ai)
-            state = {"events": [event(self.ai, "source_open"), event(self.chip, "dossier_open")]}
-            with patch.object(repo, "read", wraps=repo.read) as read:
-                read.side_effect = lambda key: {**read._mock_wraps(key), **(state if key == "a" else {})}
-                first = service.build_feed("a", self.articles, [], limit=1)
-                second = service.build_feed("a", self.articles, [], cursor=first["cursor"], limit=2)
-                rows = first["items"] + second["items"]
-                self.assertEqual({article_id(row) for row in rows if row["viewer_read"]}, {actual_read})
-                other = service.build_feed("b", self.articles, [], limit=3)
-                self.assertFalse(any(row["viewer_read"] for row in other["items"]))
 
     def test_snapshot_and_privacy_invalidation(self):
         with tempfile.TemporaryDirectory() as directory:

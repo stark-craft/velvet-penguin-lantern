@@ -12,6 +12,7 @@ import {
   removeSavedArticle,
   saveArticleForLater,
   setViewerReaction,
+  updateViewerPreferences,
 } from '../news-scrapper/api.js';
 import { articleKey, reactionIdentity } from '../news-scrapper/utils/intelligence.js';
 import { REACTION_UPDATED, matchesReactionUpdate, reactionReadTicket, reactionReadIsCurrent, withReactionSnapshot } from '../news-scrapper/utils/reactionSync.js';
@@ -26,15 +27,39 @@ import useAutoDismiss from './shared/useAutoDismiss.js';
 // per-article per-action optimistic with ref-based deduplication (no stale closure)
 import { readSamparkSettings } from './SamparkSettingsModal.jsx';
 import SamparkPreferencesModal from './AdvancedPersonalization.jsx';
-import { ResearchFeedCard, isResearch } from './AdaptiveIntelligence.jsx';
-import DailySummary from './DailySummary.jsx';
-import './for-you-compact.css';
+import { IntelligenceProfile, IntelligenceProfileBar } from './IntelligenceProfile.jsx';
+import { AdaptiveOnboarding, DailyIntelligence, ResearchFeedCard, isResearch } from './AdaptiveIntelligence.jsx';
 import CardVisual from './shared/CardVisual.jsx';
 import { newsCategoryLabel } from './shared/newsMetadata.js';
 import ForYouResearchDossier from './research/ForYouResearchDossier.jsx';
 
 function imageOf(item) {
   return item?.image_url || item?.imageUrl || item?.thumbnail_url || item?.og_image || item?.top_image || '';
+}
+
+function metaLabels(status, preferences) {
+  const options = [...(status?.taxonomy?.topics || []), ...(status?.taxonomy?.outcomes || [])];
+  const labels = [...(preferences?.topics || []), ...(preferences?.outcomes || [])]
+    .slice(0, 5)
+    .map((id) => options.find((option) => option.id === id)?.label || String(id).replaceAll('_', ' '));
+  return labels.length ? labels : ['Balanced mix'];
+}
+
+// Real preference chips with stable group/id so the X control can persist a removal.
+function prefChipItems(status, preferences) {
+  const options = [...(status?.taxonomy?.topics || []), ...(status?.taxonomy?.outcomes || [])];
+  const topics = Array.isArray(preferences?.topics) ? preferences.topics : [];
+  const outcomes = Array.isArray(preferences?.outcomes) ? preferences.outcomes : [];
+  const items = [
+    ...topics.map((id) => ({ group: 'topics', id })),
+    ...outcomes.map((id) => ({ group: 'outcomes', id })),
+  ].slice(0, 5).map(({ group, id }) => ({
+    group,
+    id,
+    label: options.find((option) => option.id === id)?.label || String(id).replaceAll('_', ' '),
+  }));
+  if (items.length) return items;
+  return [{ group: '', id: '__balanced__', label: 'Balanced mix', locked: true }];
 }
 
 function categoryOf(item) {
@@ -211,12 +236,11 @@ function ForYouCardMenu({ item, saved, savedReady, isPending, onSave, onHide, on
 }
 
 // ========== Selected For You — full-image overlay cards (lead + 2×2), no white body ==========
-function SamparkForYouCard({ item, paletteIndex, isRead, large, saved, savedReady, isPending, onOpen, onSave, onHide, onReact }) {
+function SamparkForYouCard({ item, paletteIndex, large, saved, savedReady, isPending, onOpen, onSave, onHide, onReact }) {
   const image = imageOf(item);
   return (
     <article className={large ? 'news-card-large fy-card-full fy-card-large' : 'news-card-small fy-card-full'}>
       <CardVisual item={item} image={image} paletteIndex={paletteIndex} className="is-fill"/>
-      {isRead && <span className="tax-for-you-read" title="Read"><Icon name="check" size={14}/> Read</span>}
       <div className="card-overlay-full">
         <button className="fy-overlay-open" onClick={() => onOpen(item)} type="button" aria-label={`Open dossier for ${item.title}`}>
           <h4>{item.title}</h4>
@@ -232,13 +256,12 @@ function SamparkForYouCard({ item, paletteIndex, isRead, large, saved, savedRead
 }
 
 // ========== More For You — three-column editorial treatment with cropped top image ==========
-function SamparkMoreForYouCard({ item, paletteIndex, isRead, saved, savedReady, isPending, onOpen, onSave, onHide, onReact }) {
+function SamparkMoreForYouCard({ item, paletteIndex, saved, savedReady, isPending, onOpen, onSave, onHide, onReact }) {
   const image = imageOf(item);
   return (
     <article className="research-card mfy-card">
       <button className="mfy-card-image" onClick={() => onOpen(item)} type="button" aria-label={`Open dossier for ${item.title}`}>
         <CardVisual item={item} image={image} paletteIndex={paletteIndex}/>
-        {isRead && <span className="tax-for-you-read" title="Read"><Icon name="check" size={14}/> Read</span>}
       </button>
       <div className="research-card-body">
         <span className="research-tag">{categoryOf(item)}</span>
@@ -273,6 +296,8 @@ export default function SamparkForYou({ active = true } = {}) {
   const [openArticle, setOpenArticle] = useState(null);
   const [openResearch, setOpenResearch] = useState(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [advancedPrefsOpen, setAdvancedPrefsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionNotice, setActionNotice] = useState(null);
@@ -286,17 +311,17 @@ export default function SamparkForYou({ active = true } = {}) {
   const [followingBusy, setFollowingBusy] = useState('');
   const moreRef = useRef(null);
   useEffect(() => {
-    if (!active) return undefined;
-    const openPreferences = () => setPrefsOpen(true);
-    window.addEventListener('techaxis:open-preferences', openPreferences);
-    return () => window.removeEventListener('techaxis:open-preferences', openPreferences);
-  }, [active]);
+    const refresh = () => setLoadAttempt(c => c + 1);
+    window.addEventListener("techaxis:advanced-personalization", refresh);
+    return () => window.removeEventListener("techaxis:advanced-personalization", refresh);
+  }, []);
   const actionLocks = useRef(new Set());
   const savedRequest = useRef(0);
   const dailyRequest = useRef(0);
 
   useAutoDismiss(actionNotice, () => setActionNotice(null));
 
+  const labels = useMemo(() => metaLabels(status, preferences), [status, preferences]);
   const { record, flush } = useRecommendationEvents(
     feed?.feed_request_id,
     status?.event_flush_seconds || 15,
@@ -544,16 +569,18 @@ export default function SamparkForYou({ active = true } = {}) {
     dwellAccumulated.current = 0;
     dwellStarted.current = document.visibilityState === 'visible' ? Date.now() : 0;
     setOpenArticle(item);
+    setReviewed((current) => {
+      const next = new Set(current);
+      next.add(articleKey(item));
+      return next;
+    });
     if (shouldRecordPassive()) record('dossier_open', item, { section: 'for_you' });
   };
 
   const closeDossier = () => {
     const activeMs = dwellAccumulated.current + (dwellStarted.current ? Date.now() - dwellStarted.current : 0);
     const didRecord = openArticle && activeMs >= 5000 && shouldRecordPassive();
-    if (didRecord) {
-      record('dossier_dwell', openArticle, { active_ms: activeMs, section: 'dossier' });
-      setReviewed(current => new Set([...current, articleKey(openArticle)]));
-    }
+    if (didRecord) record('dossier_dwell', openArticle, { active_ms: activeMs, section: 'dossier' });
     dwellStarted.current = 0;
     dwellAccumulated.current = 0;
     setOpenArticle(null);
@@ -565,7 +592,6 @@ export default function SamparkForYou({ active = true } = {}) {
     if (active) return;
     if (openArticle) closeDossier();
     setOpenResearch(null);
-    setPrefsOpen(false);
     setFollowingOpen(false);
     flush({ keepalive: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -643,13 +669,7 @@ export default function SamparkForYou({ active = true } = {}) {
     });
   };
 
-  const handleSourceOpen = (item) => {
-    if (!shouldRecordPassive()) return;
-    record('source_open', item, { section: 'dossier' });
-    setReviewed(current => new Set([...current, articleKey(item)]));
-    flush();
-    setTimeout(() => loadActivity(), 900);
-  };
+  const handleSourceOpen = (item) => { if (shouldRecordPassive()) record('source_open', item, { section: 'dossier' }); };
   const handleWhyOpen = (item) => { if (shouldRecordPassive()) record('why_this_story_open', item, { section: 'dossier' }); };
 
   const unfollowThread = async (thread) => {
@@ -716,7 +736,47 @@ export default function SamparkForYou({ active = true } = {}) {
   // We keep the stable snapshot; pagination can extend far beyond 20 when cursor permits.
   const featured = items.slice(0, 5);
   const remaining = items.slice(5);
-  const isRead = item => !isResearch(item) && shouldRecordPassive() && (item.viewer_read === true || reviewed.has(articleKey(item)));
+
+  const formatTrend = (current, previous, trend, state) => {
+    if (state === 'new') return 'New';
+    if (state === 'stable' && current === 0 && previous === 0) return '—';
+    if (trend === null || trend === undefined) return '—';
+    if (trend === 0) return '—';
+    const sign = trend > 0 ? '↑' : '↓';
+    return `${sign} ${Math.abs(trend)}%`;
+  };
+  const newsTrendLabel = activity ? `${formatTrend(activity.news_read.today, activity.news_read.yesterday, activity.news_read.trend_percent, activity.news_read.trend_state)} vs yesterday` : '—';
+  const likesTrendLabel = activity ? `${formatTrend(activity.likes.this_week, activity.likes.last_week, activity.likes.trend_percent, activity.likes.trend_state)} vs last week` : '—';
+  const newsTrendUp = (activity?.news_read?.trend_percent ?? 0) > 0;
+  const likesTrendUp = (activity?.likes?.trend_percent ?? 0) > 0;
+  const activeDaysMonth = activity?.active_days ? Number(activity.active_days.this_month ?? activity.active_days.total_30d ?? 0) : 0;
+  const activeDays30d = activity?.active_days ? Number(activity.active_days.total_30d ?? 0) : 0;
+  const chips = useMemo(() => prefChipItems(status, preferences), [status, preferences]);
+
+  const removePrefChip = async (chip) => {
+    if (!chip || chip.locked || !chip.group || !chip.id) return;
+    const prev = preferences || {};
+    const next = {
+      ...prev,
+      topics: Array.isArray(prev.topics) ? [...prev.topics] : [],
+      outcomes: Array.isArray(prev.outcomes) ? [...prev.outcomes] : [],
+      source_families: prev.source_families || [],
+      regions: prev.regions || ['balanced'],
+      surprise_me: prev.surprise_me !== false,
+    };
+    if (chip.group === 'topics') next.topics = next.topics.filter((id) => id !== chip.id);
+    else if (chip.group === 'outcomes') next.outcomes = next.outcomes.filter((id) => id !== chip.id);
+    else return;
+    setPreferences(next);
+    try {
+      await updateViewerPreferences(next);
+      setActionNotice({ message: 'Preference removed.' });
+      setLoadAttempt((c) => c + 1);
+    } catch (e) {
+      setPreferences(prev);
+      setActionNotice({ message: e?.message || 'Could not remove preference.' });
+    }
+  };
 
   if (loading) {
     return (
@@ -747,12 +807,63 @@ export default function SamparkForYou({ active = true } = {}) {
       {actionNotice && <div className="sampark-for-you-feedback" role="status"><span>{actionNotice.message}</span><button aria-label="Dismiss" onClick={() => setActionNotice(null)} type="button"><Icon name="x" size={14} /></button></div>}
       {['error', 'stale-error'].includes(savedState.status) && <div className="sampark-for-you-feedback is-error" role="alert"><span>{savedState.error}</span> <button onClick={loadSavedState} type="button">Retry</button></div>}
 
-      <div className="tax-compact-activity" aria-label="Your activity">
-        <span className="tax-compact-metric" title="News read today" aria-label={`News read today: ${activity?.news_read?.today ?? 'Unavailable'}`}><Icon name="eye" size={17}/><strong>{activity?.news_read?.today ?? '—'}</strong></span>
-        <span className="tax-compact-metric" title="Likes this week" aria-label={`Likes this week: ${activity?.likes?.this_week ?? 'Unavailable'}`}><Icon name="thumbsUp" size={17}/><strong>{activity?.likes?.this_week ?? '—'}</strong></span>
-        <button type="button" className="tax-compact-metric" title="Followed stories" onClick={openFollowing} aria-label={`Open following, ${activity?.following?.total ?? savedKeys.size} stories`}><Icon name="bookmark" size={17}/><strong>{activity?.following?.total ?? savedKeys.size}</strong></button>
-      </div>
-      {status?.adaptive_enabled && feed?.daily_intelligence && <DailySummary edition={feed.daily_intelligence} onFollowing={openFollowing} onOpen={item => openDossier(normalizeList([item])[0] || item)} onExpand={() => { record("daily_briefing_open", null, { section: "daily_intelligence" }); flush(); }} />}
+      {/* Adaptive viewers get a private profile; legacy viewers retain the old controls. */}
+      {status?.adaptive_enabled ? <IntelligenceProfileBar paused={Boolean(feed?.personalization_paused || status?.mode === 'paused')} preferences={preferences} onOpen={() => setProfileOpen(true)}/> : <section className="sampark-preferences-bar" aria-label="Your preferences">
+        <span className="sampark-pref-label">Your Preferences:</span>
+        <div className="sampark-pref-tags">
+          {chips.map((chip) => (
+            <span className="sampark-pref-tag" key={`${chip.group}:${chip.id}:${chip.label}`}>
+              {chip.label}
+              {!chip.locked && (
+                <button aria-label={`Remove ${chip.label}`} className="remove-tag" onClick={() => removePrefChip(chip)} type="button">
+                  <Icon name="x" size={12} />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+        <button className="sampark-view-prefs-link view-prefs-link" onClick={() => setPrefsOpen(true)} type="button">View Preferences</button>
+      </section>}
+
+      {status?.adaptive_enabled && feed?.daily_intelligence && <DailyIntelligence edition={feed.daily_intelligence} onFollowing={openFollowing} onOpen={item => openDossier(normalizeList([item])[0] || item)} onExpand={() => { record("daily_briefing_open", null, { section: "daily_intelligence" }); flush(); }} />}
+
+      {/* 2. Activity metrics — one unified four-column panel */}
+      <section className="sampark-activity-section activity-section" aria-labelledby="sampark-activity-title">
+        <div className="sampark-metrics-grid metrics-grid">
+          <div className="sampark-metric-card metric-card">
+            <span className="sampark-metric-icon metric-icon blue"><Icon name="eye" size={18} /></span>
+            <span className="sampark-metric-text">
+              <span className="sampark-metric-label metric-label">News read</span>
+              <span className="sampark-metric-value metric-value">{activity ? activity.news_read.today : 0}</span>
+            </span>
+            <span className={`sampark-metric-trend metric-trend${newsTrendUp ? ' up' : ''}`}>{activity ? newsTrendLabel : '—'}</span>
+          </div>
+          <div className="sampark-metric-card metric-card">
+            <span className="sampark-metric-icon metric-icon green"><Icon name="thumbsUp" size={18} /></span>
+            <span className="sampark-metric-text">
+              <span className="sampark-metric-label metric-label">Likes</span>
+              <span className="sampark-metric-value metric-value">{activity ? activity.likes.this_week : 0}</span>
+            </span>
+            <span className={`sampark-metric-trend metric-trend${likesTrendUp ? ' up' : ''}`}>{activity ? likesTrendLabel : '—'}</span>
+          </div>
+          <button className="sampark-metric-card metric-card is-interactive" onClick={openFollowing} type="button" aria-label={`Open following, ${activity ? activity.following.total : savedKeys.size} stories`}>
+            <span className="sampark-metric-icon metric-icon purple"><Icon name="bookmark" size={18} /></span>
+            <span className="sampark-metric-text">
+              <span className="sampark-metric-label metric-label">Follows</span>
+              <span className="sampark-metric-value metric-value">{activity ? activity.following.total : savedKeys.size}</span>
+            </span>
+            <span className="sampark-metric-trend metric-trend">Total</span>
+          </button>
+          <div className="sampark-metric-card metric-card">
+            <span className="sampark-metric-icon metric-icon blue"><Icon name="calendar" size={18} /></span>
+            <span className="sampark-metric-text">
+              <span className="sampark-metric-label metric-label">Active Days</span>
+              <span className="sampark-metric-value metric-value">{activeDaysMonth}</span>
+            </span>
+            <span className="sampark-metric-trend metric-trend">{activeDays30d} in 30d</span>
+          </div>
+        </div>
+      </section>
 
       {/* 3. News Selected For You — one lead + four overlay cards */}
       <section className="sampark-news-for-you news-for-you" aria-labelledby="sampark-selected-title">
@@ -764,7 +875,6 @@ export default function SamparkForYou({ active = true } = {}) {
                 isPending={isPending}
                 item={featured[0]}
                 paletteIndex={0}
-                isRead={isRead(featured[0])}
                 large
                 onHide={hide}
                 onOpen={openDossier}
@@ -779,7 +889,6 @@ export default function SamparkForYou({ active = true } = {}) {
                     isPending={isPending}
                     item={item}
                     paletteIndex={index+1}
-                    isRead={isRead(item)}
                     key={articleKey(item)}
                     onHide={hide}
                     onOpen={openDossier}
@@ -802,7 +911,6 @@ export default function SamparkForYou({ active = true } = {}) {
                       isPending={isPending}
                       item={item}
                       paletteIndex={featured.length+index}
-                      isRead={isRead(item)}
                       key={articleKey(item)}
                       onHide={hide}
                       onOpen={openDossier}
@@ -830,13 +938,15 @@ export default function SamparkForYou({ active = true } = {}) {
         )}
       </section>
 
-      <SamparkPreferencesModal
+      {status?.adaptive_enabled && <IntelligenceProfile open={active && profileOpen && !prefsOpen && !advancedPrefsOpen && !followingOpen} preferences={preferences} taxonomy={status?.taxonomy} options={feed?.onboarding} diagnostics={feed?.diagnostics} paused={Boolean(feed?.personalization_paused || status?.mode === 'paused')} followingCount={savedState.status === 'ready' ? savedKeys.size : null} onClose={() => setProfileOpen(false)} onRefine={() => { setProfileOpen(false); setPrefsOpen(true); }} onAdvanced={() => { setProfileOpen(false); setAdvancedPrefsOpen(true); }} onFollowing={() => { setProfileOpen(false); openFollowing(); }}/>}
+      {status?.adaptive_enabled && <SamparkPreferencesModal initial={preferences} open={active && advancedPrefsOpen} taxonomy={status?.taxonomy} onClose={() => setAdvancedPrefsOpen(false)} onSaved={next => { setPreferences(next); setLoadAttempt(c => c + 1); }}/>}
+      {status?.adaptive_enabled ? <AdaptiveOnboarding open={active && prefsOpen} options={feed?.onboarding} initial={preferences} onClose={() => setPrefsOpen(false)} onSaved={next => { setPreferences(next); setLoadAttempt(c => c + 1); }} /> : <SamparkPreferencesModal
         initial={preferences}
         onClose={() => setPrefsOpen(false)}
-        onSaved={next => setPreferences(next)}
+        onSaved={(next) => { setPreferences(next); setLoadAttempt((c) => c + 1); }}
         open={active && prefsOpen}
         taxonomy={status?.taxonomy}
-      />
+      />}
       <SamparkFollowingModal
         busy={followingBusy}
         error={followingState.status === 'error' ? followingState.error : ''}

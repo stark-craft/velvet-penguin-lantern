@@ -40,27 +40,3 @@ test('safe edition polish retains real explored progress without altering card g
   assert.ok(polish);
   assert.doesNotMatch(polish,/tax-card-visual|tax-research-artwork|tax-adaptive-research|grid-template|overflow:visible/);
 });
-
-test('compact daily summary is text-first with an independent disclosure and dossier action',()=>{
-  const page=read('SamparkForYou.jsx');
-  const summary=read('DailySummary.jsx');
-  assert.match(page,/<DailySummary edition=/);
-  assert.doesNotMatch(page,/<DailyIntelligence|Active Days|sampark-metrics-grid/);
-  assert.ok(page.indexOf('className="tax-compact-activity"') < page.indexOf('<DailySummary edition='));
-  assert.match(summary,/useState\(false\)/);
-  assert.match(summary,/\{expanded && <div className="tax-daily-summary-body"/);
-  assert.match(summary,/Top news for you/);
-  assert.match(summary,/Beyond your interests/);
-  assert.match(summary,/Stories you follow/);
-  assert.match(summary,/View dossier/);
-  assert.doesNotMatch(summary,/CardVisual|briefing_read_state|viewer_read|progressbar/);
-});
-test('read badges appear on For You cards only after a qualifying signal',()=>{
-  const page=read('SamparkForYou.jsx');
-  assert.match(page,/item.viewer_read === true \|\| reviewed.has/);
-  assert.match(page,/activeMs >= 5000/);
-  assert.match(page,/if \(didRecord\) \{\s*record\('dossier_dwell'/);
-  assert.match(page,/record\('source_open', item/);
-  assert.equal((page.match(/className="tax-for-you-read"/g)||[]).length,2);
-  assert.doesNotMatch(read('all-news/NewsCard.jsx'),/tax-for-you-read/);
-});
