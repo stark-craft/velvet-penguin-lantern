@@ -15,6 +15,7 @@ from core.settings import NEWS_RUNTIME_DIR
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.samsung_internal_feed import all_news_hero_eligible
 from .identity import clear_viewer_cookie, resolve_viewer
+from .knox_identity import knox_enabled
 from .candidates import article_id, collect_candidates
 from .events import aggregate_quality_metrics
 from .migration import legacy_migration_offer
@@ -676,8 +677,9 @@ def pause_preferences(payload: PauseRequest, request: Request, response: Respons
 def reset_preferences(request: Request, response: Response):
     key, _, _ = _resolve(request, response)
     removed = REPOSITORY.reset(key)
-    clear_viewer_cookie(response)
-    return {"status": "success", "removed_events": removed, "new_identity_on_next_request": True}
+    if not knox_enabled():
+        clear_viewer_cookie(response)
+    return {"status": "success", "removed_events": removed, "new_identity_on_next_request": not knox_enabled()}
 
 
 @router.post("/viewer/recommendation-events")

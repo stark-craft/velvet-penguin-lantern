@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Query, HTTPException, Body, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from contextlib import asynccontextmanager
@@ -71,6 +71,7 @@ from news_scrapper.employee_directory import EmployeeDirectory
 from news_scrapper.article_sharing import SHARE_ID, shared_workspace
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.recommendation.identity import bind_viewer_request, set_viewer_cookie
+from news_scrapper.recommendation.knox_identity import identity_mode, knox_enabled, is_knox_principal, validate_identity_config
 from news_scrapper.access_control import service as capability_service
 from news_scrapper.source_catalog import (
     build_shadow_briefing,
@@ -555,6 +556,9 @@ def get_client_ip(request: Request = None):
 def get_profile_for_request(request: Request = None):
     if UNIFIED_CORPUS_ENABLED and not LEGACY_PROFILE_ROUTING_ENABLED:
         return UNIFIED_PROFILE
+    if knox_enabled():
+        # Knox deployments use the shared/default corpus, not network audiences.
+        return DEFAULT_PROFILE
     client_ip = get_client_ip(request)
     if request:
         requested_profile = (
@@ -3210,8 +3214,9 @@ def get_viewer_key(ip):
 
 
 def get_private_viewer_key(request: Request):
-    """Use the signed browser identity, with IP hash as a legacy fallback."""
-
+    """Use the authenticated Knox principal or the explicitly enabled legacy identity."""
+    if knox_enabled():
+        return bind_viewer_request(request)[0]
     return str(
         getattr(request.state, "private_viewer_key", "")
         or get_viewer_key(get_client_ip(request))
@@ -3253,6 +3258,8 @@ def claim_legacy_private_bucket(store: dict, request: Request):
     """Move an IP-keyed desk once to the first signed browser at that IP."""
 
     private_key = get_private_viewer_key(request)
+    if knox_enabled():
+        return private_key, False
     legacy_key = get_viewer_key(get_client_ip(request))
     if private_key == legacy_key:
         return private_key, False
@@ -3332,6 +3339,8 @@ def get_signed_viewer_display_name(request: Request) -> str:
     Team-owner fallback is IP-derived and identical for browsers behind one NAT.
     """
     principal = get_private_viewer_key(request)
+    if knox_enabled():
+        return str(getattr(request.state, "knox_id", "") or "")
     ip = get_client_ip(request)
     profiles = load_viewer_profiles()
     legacy_key = get_viewer_key(ip)
@@ -3360,6 +3369,8 @@ def get_signed_migration_source(request: Request) -> dict:
     claimed legacy display name in migration offers. Event/preference stores
     are never merged; this only gates the offer source.
     """
+    if knox_enabled():
+        return {}
     principal = get_private_viewer_key(request)
     ip = get_client_ip(request)
     legacy_key = get_viewer_key(ip)
@@ -4086,6 +4097,8 @@ if cors_allowed_origins:
     )
 
 
+validate_identity_config()
+
 @app.middleware("http")
 async def bind_private_viewer(request: Request, call_next):
     """Give the entire product one signed, browser-scoped viewer identity."""
@@ -4093,7 +4106,11 @@ async def bind_private_viewer(request: Request, call_next):
     identity = None
     if not request.url.path.startswith("/assets/"):
         request.state.private_viewer_cookie_middleware = True
-        identity = bind_viewer_request(request)
+        try:
+            identity = bind_viewer_request(request)
+        except HTTPException as error:
+            return JSONResponse({"detail": error.detail}, status_code=error.status_code,
+                                headers={"Cache-Control": "no-store"})
         if identity[1]:
             # Reserve any IP-keyed legacy desk for the first browser identity
             # created on that IP. The individual Saved/Briefing stores move
@@ -4102,6 +4119,8 @@ async def bind_private_viewer(request: Request, call_next):
     response = await call_next(request)
     if identity and identity[1]:
         set_viewer_cookie(request, response, identity[2])
+    if identity and knox_enabled():
+        response.headers['Cache-Control'] = 'private, no-store'
     return response
 
 # ==========================================
@@ -4157,10 +4176,10 @@ def get_profile(request: Request):
 def get_profile_settings_access(request: Request):
     ip = get_client_ip(request)
     return {
-        "allowed": ip in PROFILE_SETTINGS_ALLOWED_IPS,
+        "allowed": False if knox_enabled() else ip in PROFILE_SETTINGS_ALLOWED_IPS,
         "ip": ip,
         "active_profile": get_active_profile_name(request),
-        "owner": get_viewer_profile(ip).get("display_name") or get_team_owner_for_ip(ip) or "Unknown",
+        "owner": get_signed_viewer_display_name(request) if knox_enabled() else (get_viewer_profile(ip).get("display_name") or get_team_owner_for_ip(ip) or "Unknown"),
     }
 
 
@@ -5920,6 +5939,8 @@ def _voc_principal(request: Request):
 
 
 def _voc_label(request: Request, principal: str):
+    if knox_enabled():
+        return get_signed_viewer_display_name(request), "verified_knox"
     # Browser-scoped labels are not verified employee identities.
     try:
         record = capability_service.principal_record(principal)
@@ -5954,6 +5975,8 @@ GATEKEEPER_QUEUE_FILE = os.path.join(ROOT_DIR, "gatekeeper_restore_queue.json")
 def require_gatekeeper_ip_access(request: Request):
     """Authorize destructive shared-feed actions by resolved client IP only."""
     ip = get_client_ip(request)
+    if knox_enabled():
+        return capability_service.require_capability(request, "gatekeeper.review")
     if ip not in GATEKEEPER_ALLOWED_IPS:
         capability_service.require_capability(request, "gatekeeper.review")
     return ip
@@ -6017,7 +6040,7 @@ def gatekeeper_access(request: Request):
     return {
         "allowed": capability_service.has_capability(request, "gatekeeper.review"),
         "ip": ip,
-        "owner": get_viewer_profile(ip).get("display_name") or get_team_owner_for_ip(ip) or "Authorized user",
+        "owner": get_signed_viewer_display_name(request) if knox_enabled() else (get_viewer_profile(ip).get("display_name") or get_team_owner_for_ip(ip) or "Authorized user"),
         "active_profile": profile,
     }
 
@@ -6925,7 +6948,7 @@ def remove_saved_for_current_viewer(
 @app.get("/viewer/personalization")
 def get_viewer_personalization(request: Request):
     profile = get_profile_for_request(request)
-    viewer_key = get_viewer_key(get_client_ip(request))
+    viewer_key = get_private_viewer_key(request) if knox_enabled() else get_viewer_key(get_client_ip(request))
     return {
         "status": "success",
         "profile": profile,
@@ -6937,7 +6960,7 @@ def get_viewer_personalization(request: Request):
 @app.post("/viewer/personalization/reset")
 def reset_viewer_personalization(request: Request):
     profile = get_profile_for_request(request)
-    viewer_key = get_viewer_key(get_client_ip(request))
+    viewer_key = get_private_viewer_key(request) if knox_enabled() else get_viewer_key(get_client_ip(request))
     removed = PERSONALIZATION_SERVICE.reset(viewer_key, profile)
     return {
         "status": "success",
@@ -7058,8 +7081,16 @@ def record_usage_activity(ip, profile, fingerprint, action, detail="", *, browse
     if not action:
         return False
 
-    team_owner = get_team_owner_for_ip(ip)
-    device_id = get_device_id(ip, fingerprint or "unknown")
+    employee_mode = knox_enabled()
+    if employee_mode and not is_knox_principal(browser_key):
+        return False
+    # Legacy tracker uses the same canonical employee key for all of their
+    # devices in Knox mode; its old schema is retained for historical reports.
+    team_owner = None if employee_mode else get_team_owner_for_ip(ip)
+    identity_key = browser_key if employee_mode else get_viewer_key(ip)
+    device_id = browser_key if employee_mode else get_device_id(ip, fingerprint or "unknown")
+    employee_profile = load_viewer_profiles().get(browser_key, {}) if employee_mode else {}
+    employee_label = employee_profile.get("knox_id", "") or "Authenticated employee"
     today = get_today()
     try:
         event_detail = json.loads(detail) if detail else ""
@@ -7071,12 +7102,13 @@ def record_usage_activity(ip, profile, fingerprint, action, detail="", *, browse
 
         if device_id not in tracker:
             tracker[device_id] = {
-                "ip_hash": get_viewer_key(ip),
-                "fingerprint": fingerprint or "unknown",
+                "ip_hash": "" if employee_mode else identity_key,
+                "viewer_principal": browser_key or "",
+                "fingerprint": "" if employee_mode else fingerprint or "unknown",
                 "profile": profile,
-                "owner": team_owner or "Unknown",
-                "known_team_member": bool(team_owner),
-                "display_name": get_viewer_profile(ip).get(
+                "owner": employee_label if employee_mode else team_owner or "Unknown",
+                "known_team_member": employee_mode or bool(team_owner),
+                "display_name": employee_label if employee_mode else get_viewer_profile(ip).get(
                     "display_name", team_owner or "Unknown"
                 ),
                 "first_seen": today,
@@ -7086,12 +7118,13 @@ def record_usage_activity(ip, profile, fingerprint, action, detail="", *, browse
 
         device = tracker[device_id]
         device["last_seen"] = today
-        device["ip_hash"] = get_viewer_key(ip)
+        device["ip_hash"] = "" if employee_mode else identity_key
+        device["viewer_principal"] = browser_key or ""
         device.pop("ip", None)
         device["profile"] = profile
-        device["owner"] = team_owner or "Unknown"
-        device["known_team_member"] = bool(team_owner)
-        device["display_name"] = get_viewer_profile(ip).get(
+        device["owner"] = employee_label if employee_mode else team_owner or "Unknown"
+        device["known_team_member"] = employee_mode or bool(team_owner)
+        device["display_name"] = employee_label if employee_mode else get_viewer_profile(ip).get(
             "display_name",
             team_owner or device.get("display_name", "Unknown"),
         )
@@ -7225,14 +7258,14 @@ def record_usage_activity(ip, profile, fingerprint, action, detail="", *, browse
             selected_items = selected_items if isinstance(selected_items, list) else []
             for selected_item in selected_items[:100]:
                 PERSONALIZATION_SERVICE.record_event(
-                    get_viewer_key(ip),
+                    identity_key,
                     profile,
                     "select",
                     selected_item if isinstance(selected_item, dict) else None,
                 )
         else:
             PERSONALIZATION_SERVICE.record_event(
-                get_viewer_key(ip),
+                identity_key,
                 profile,
                 action,
                 event_detail if isinstance(event_detail, dict) else None,
@@ -7314,6 +7347,11 @@ def track_activity(request: Request, response: Response, payload: dict = Body(..
 def get_analytics_access(request: Request):
     ip = get_client_ip(request)
     allowed = capability_service.has_capability(request, "analytics.view")
+    if knox_enabled():
+        employee = get_signed_viewer_display_name(request)
+        return {"allowed": allowed, "owner": employee, "known_team_member": True,
+                "viewer": {"display_name": employee, "knox_id": employee,
+                           "principal": get_private_viewer_key(request)}}
     viewer = get_viewer_profile(ip)
 
     return {
@@ -7332,6 +7370,19 @@ def get_analytics_access(request: Request):
 
 @app.get("/viewer/profile")
 def read_viewer_profile(request: Request):
+    if knox_enabled():
+        principal = get_private_viewer_key(request)
+        employee = request.state.knox_id
+        # Register verified identity for admin analytics labels; never claim IP data.
+        with tracker_lock:
+            profiles = load_viewer_profiles()
+            previous = profiles.get(principal) or {}
+            if previous.get("knox_id") != employee:
+                profiles[principal] = {"knox_id": employee, "display_name": employee,
+                                       "identity_source": "verified_knox"}
+                save_viewer_profiles(profiles)
+        return {"status": "success", "principal": principal, "knox_id": employee,
+                "display_name": employee, "email": "", "identity_mode": identity_mode()}
     ip = get_client_ip(request)
     principal = get_private_viewer_key(request)
     profiles = load_viewer_profiles()
@@ -7354,6 +7405,8 @@ def read_viewer_profile(request: Request):
 
 @app.post("/viewer/profile")
 def update_viewer_profile(request: Request, payload: dict = Body(...)):
+    if knox_enabled():
+        raise HTTPException(403, "Employee identity is managed by Sampark.")
     display_name = str(payload.get("display_name", "")).strip()
     email = str(payload.get("email", "")).strip()
     if len(display_name) < 2:
@@ -7434,11 +7487,11 @@ def _analytics_v2_report(request, first, last, *, individual=False, viewer_id=No
         names = {}
         for principal, profile in load_viewer_profiles().items():
             if isinstance(profile, dict) and profile.get("display_name"):
-                names["browser:" + digest(principal)] = (str(profile["display_name"])[:200], "self_reported")
+                names["browser:" + digest(principal)] = (str(profile["display_name"])[:200], "verified_knox" if profile.get("identity_source") == "verified_knox" else "self_reported")
         for record in capability_service.list_principals():
             if record.get("principal") and record.get("display_name"):
                 names["browser:" + digest(record["principal"])] = (
-                    str(record["display_name"])[:200], "administrator_label")
+                    str(record.get("knox_id") or record["display_name"])[:200], "verified_knox" if record.get("knox_id") else "administrator_label")
         for row in result.get("viewers", []):
             label, provenance = names.get(row["viewer_id"], ("Browser " + row["viewer_id"].split(":")[-1][:8], "pseudonymous"))
             row.update(display_name=label, name_source=provenance)
@@ -7555,7 +7608,7 @@ def get_analytics(request: Request, key: str = Query(None)):
             "ip": ip,
             "owner": get_team_owner_for_ip(ip) or "Unknown",
         },
-        "team_ip_map": TEAM_IP_MAP,
+        "team_ip_map": {} if knox_enabled() else TEAM_IP_MAP,
         "devices": summary,
     }
 

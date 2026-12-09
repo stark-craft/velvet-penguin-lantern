@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 
 from . import service
 from core.request_limits import REQUEST_LIMITER
+from news_scrapper.recommendation.knox_identity import identity_mode, knox_enabled, knox_principal, normalize_knox_id
 
 router = APIRouter(prefix="/access-control", tags=["Access Control"])
 
@@ -41,7 +42,9 @@ def capabilities(request: Request, response: Response):
     return {
         "status": "success",
         "principal": principal,
-        "ip": ip,
+        "identity_mode": identity_mode(),
+        "knox_id": getattr(request.state, "knox_id", "") if knox_enabled() else "",
+        "ip": "" if knox_enabled() else ip,
         "capabilities": values,
         "privileged_session_active": session["active"],
         "session_role": session["role"],
@@ -55,6 +58,8 @@ def unlock_session(
     response: Response,
     payload: dict = Body(...),
 ):
+    if knox_enabled():
+        raise HTTPException(403, "Role keys are disabled; access is assigned by Knox ID.")
     REQUEST_LIMITER.check(
         "privileged.unlock", service.request_ip(request), limit=10, window_seconds=15 * 60
     )
@@ -91,6 +96,12 @@ def save_principal(principal: str, request: Request, payload: dict = Body(...)):
         "access.manage", actor, limit=60, window_seconds=60
     )
     try:
+        employee = normalize_knox_id(payload.get("knox_id") or "") if knox_enabled() else ""
+        if knox_enabled():
+            target = knox_principal(employee)
+            if principal not in {target, "knox-new"}:
+                raise ValueError("Knox ID does not match target principal.")
+            principal = target
         record = service.update_principal(
             principal,
             display_name=str(payload.get("display_name") or ""),
@@ -98,6 +109,7 @@ def save_principal(principal: str, request: Request, payload: dict = Body(...)):
             capabilities=payload.get("capabilities") or [],
             grant_by_ip=bool(payload.get("grant_by_ip")),
             actor=actor,
+            knox_id=employee,
         )
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error

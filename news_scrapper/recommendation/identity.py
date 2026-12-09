@@ -8,6 +8,8 @@ import hmac
 import os
 import secrets
 
+from .knox_identity import identity_mode, knox_enabled, resolve_knox_id, knox_principal
+
 from fastapi import Request, Response
 
 
@@ -58,6 +60,14 @@ def bind_viewer_request(request: Request) -> tuple[str, bool, str]:
             bool(getattr(request.state, "private_viewer_created", False)),
             str(getattr(request.state, "private_viewer_token", "")),
         )
+    if knox_enabled():
+        knox_id = resolve_knox_id(request)
+        key = knox_principal(knox_id)
+        request.state.knox_id = knox_id
+        request.state.private_viewer_key = key
+        request.state.private_viewer_created = False
+        request.state.private_viewer_token = ""
+        return key, False, ""
     token = valid_token(request.cookies.get(COOKIE_NAME))
     created = token is None
     if token is None:
@@ -72,6 +82,8 @@ def bind_viewer_request(request: Request) -> tuple[str, bool, str]:
 def set_viewer_cookie(request: Request, response: Response, token: str) -> None:
     """Attach the signed identity using LAN-safe automatic Secure behavior."""
 
+    if knox_enabled():
+        return
     secure_setting = os.environ.get("NEWSSCRAPPER_VIEWER_COOKIE_SECURE", "auto").strip().lower()
     secure = (
         request.url.scheme == "https"

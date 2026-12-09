@@ -22,6 +22,7 @@ from core.profile import normalize_ip
 from core.settings import NEWS_RUNTIME_DIR
 from core.storage import JsonStore
 from news_scrapper.recommendation.identity import resolve_viewer
+from news_scrapper.recommendation.knox_identity import knox_enabled, knox_principal, normalize_knox_id, configured_admin_ids, is_knox_principal
 
 
 ALL_CAPABILITIES = frozenset(
@@ -197,6 +198,8 @@ def _prune_sessions(now: float | None = None) -> None:
 
 
 def session_capabilities(request: Request) -> set[str]:
+    if knox_enabled():
+        return set()
     token = str(request.cookies.get(PRIVILEGED_COOKIE, "") or "")
     if not token:
         return set()
@@ -213,6 +216,8 @@ def create_privileged_session(
     *,
     role: str,
 ) -> str:
+    if knox_enabled():
+        raise HTTPException(403, 'Role keys are disabled in Knox mode.')
     granted = {value for value in capabilities if value in ALL_CAPABILITIES} - {INDIVIDUAL_ANALYTICS_CAPABILITY}
     token = secrets.token_urlsafe(32)
     with _SESSION_LOCK:
@@ -245,6 +250,8 @@ def revoke_privileged_session(request: Request, response: Response) -> None:
 
 def session_info(request: Request) -> dict:
     """Coarse privileged-session state for truthful UI (no secrets)."""
+    if knox_enabled():
+        return {"active": False, "role": ""}
     token = str(request.cookies.get(PRIVILEGED_COOKIE, "") or "")
     if not token:
         return {"active": False, "role": ""}
@@ -259,6 +266,8 @@ def session_info(request: Request) -> dict:
 def capability_sources(request: Request, response: Response | None = None) -> dict:
     """Coarse capability provenance without secrets: session/network/principal."""
     principal, ip = resolve_principal(request, response)
+    if knox_enabled():
+        return {"session": [], "network": [], "principal": sorted(knox_capabilities(principal))}
     return {
         "session": sorted(session_capabilities(request)),
         "network": sorted(network_capabilities(ip) | bootstrap_capabilities_for_ip(ip)),
@@ -280,8 +289,18 @@ def resolve_principal(request: Request, response: Response | None = None) -> tup
     return principal, request_ip(request)
 
 
+def knox_capabilities(principal: str) -> set[str]:
+    if not is_knox_principal(principal):
+        return set()
+    if principal in {knox_principal(value) for value in configured_admin_ids()}:
+        return set(ALL_CAPABILITIES)
+    return dynamic_capabilities(principal)
+
+
 def effective_capabilities(request: Request, response: Response | None = None) -> set[str]:
     principal, ip = resolve_principal(request, response)
+    if knox_enabled():
+        return knox_capabilities(principal)
     return (
         dynamic_capabilities(principal)
         | network_capabilities(ip)
@@ -314,6 +333,8 @@ def require_any_capability(request: Request, capabilities: Iterable[str]) -> str
 def list_principals() -> list[dict]:
     records = []
     for principal, raw in _normalized_store()["principals"].items():
+        if knox_enabled() and not is_knox_principal(principal):
+            continue
         record = dict(raw) if isinstance(raw, dict) else {}
         record["principal"] = principal
         record["capabilities"] = sorted(dynamic_capabilities(principal))
@@ -330,10 +351,16 @@ def update_principal(
     capabilities: Iterable[str],
     actor: str,
     grant_by_ip: bool = False,
+    knox_id: str = "",
 ) -> dict:
     principal = str(principal or "").strip()
     if not principal or len(principal) > 256:
         raise ValueError("Choose a valid viewer principal.")
+    if knox_enabled():
+        employee = normalize_knox_id(knox_id)
+        if principal != knox_principal(employee) or grant_by_ip or list(known_ips):
+            raise ValueError("Knox grants require an exact employee ID and no network permissions.")
+        knox_id = employee
     next_capabilities = sorted({value for value in capabilities if value in ALL_CAPABILITIES})
     next_ips = sorted({normalize_ip(value) for value in known_ips if normalize_ip(value) != "unknown"})
     grant_by_ip = bool(grant_by_ip)
@@ -349,7 +376,8 @@ def update_principal(
         data = _normalized_store()
         previous = dict(data["principals"].get(principal, {}))
         record = {
-            "display_name": str(display_name or previous.get("display_name") or "")[:200],
+            "display_name": str(display_name or previous.get("display_name") or knox_id or "")[:200],
+            **({"knox_id": knox_id} if knox_enabled() else {}),
             "known_ips": next_ips,
             "grant_by_ip": grant_by_ip,
             "capabilities": next_capabilities,

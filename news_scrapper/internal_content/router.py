@@ -14,6 +14,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, Response, Upl
 from fastapi.responses import FileResponse
 
 from news_scrapper.recommendation.identity import resolve_viewer
+from news_scrapper.recommendation.knox_identity import knox_enabled
 from news_scrapper.access_control import service as access_service
 from core.request_limits import REQUEST_LIMITER
 from . import access, service, storage
@@ -54,6 +55,8 @@ EDITOR_COOKIE = access_service.PRIVILEGED_COOKIE
 def _editor_ok(request: Request) -> bool:
     if access_service.has_capability(request, "review.contributions.view"):
         return True
+    if knox_enabled():
+        return False
     header_key = request.headers.get("x-editor-key", "")
     expected = _editor_key_expected()
     if expected and header_key and secrets.compare_digest(header_key, expected):
@@ -69,6 +72,8 @@ def _require_editor(request: Request) -> None:
 def _require_publisher(request: Request) -> None:
     if access_service.has_capability(request, "review.contributions.publish"):
         return
+    if knox_enabled():
+        raise HTTPException(403, "Contribution publishing access is required.")
     expected = _editor_key_expected()
     header_key = request.headers.get("x-editor-key", "")
     if not expected or not header_key or not secrets.compare_digest(header_key, expected):
@@ -187,6 +192,8 @@ def review_queue(request: Request):
 
 @router.post("/review/unlock")
 def unlock_review(request: Request, response: Response, payload: ReviewUnlock):
+    if knox_enabled():
+        raise HTTPException(403, "Contribution roles are assigned by Knox ID.")
     REQUEST_LIMITER.check(
         "privileged.unlock", access.get_client_ip(request), limit=10, window_seconds=15 * 60
     )
