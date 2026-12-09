@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read = path => readFileSync(new URL('../src/sampark/'+path,import.meta.url),'utf8');
-test('adaptive profile replaces chips but legacy controls remain available',()=>{
+test('original preferences are the only mounted For You preference editor',()=>{
   const page=read('SamparkForYou.jsx');
-  assert.match(page,/status\?\.adaptive_enabled \? <IntelligenceProfileBar/);
-  assert.match(page,/: <section className="sampark-preferences-bar"/);
-  assert.match(page,/setProfileOpen\(false\); setPrefsOpen\(true\)/);
-  assert.match(page,/setProfileOpen\(false\); setAdvancedPrefsOpen\(true\)/);
-  assert.match(page,/setProfileOpen\(false\); openFollowing\(\)/);
+  const shell=read('SamparkApp.jsx');
+  assert.match(page,/<SamparkPreferencesModal\s+initial=\{preferences\}/);
+  assert.doesNotMatch(page,/<AdaptiveOnboarding|<IntelligenceProfile|sampark-preferences-bar/);
+  assert.match(shell,/workspaceKey\(location.pathname\) === 'for-you'/);
+  assert.match(shell,/techaxis:open-preferences/);
+  assert.match(page,/addEventListener\('techaxis:open-preferences'/);
+  assert.match(shell,/value.active === 'for-you' \? refreshWorkspace\(value, 'for-you'\)/);
 });
 test('profile separates explicit preferences and learned activity in a simpler order',()=>{
   const profile=read('IntelligenceProfile.jsx');
