@@ -62,3 +62,16 @@
   .sampark-dossier-media.tax-dossier-visual:not(:has(> img.tax-card-photo)) { height:150px !important; }
   .sampark-dossier-media.tax-dossier-visual { height:210px; }
 }
+
+/* Only hide the duplicate visible category while the labelled fallback is
+   displayed. Keep it in the accessibility tree; a real loaded photo restores
+   the normal tag. Region tags and research labels are never suppressed. */
+.tsan-news-card:has(> .tsan-news-card-media > .tax-card-visual.has-category-art):not(:has(> .tsan-news-card-media > .tax-card-visual > img.tax-card-photo[data-loaded="true"])) .tsan-news-card-category-badge,
+.tsan-news-card:has(> .tsan-news-card-media > .tax-card-visual.has-category-art):not(:has(> .tsan-news-card-media > .tax-card-visual > img.tax-card-photo[data-loaded="true"])) .tax-news-category-tag,
+.tsan-featured:has(> .tax-card-visual.has-category-art):not(:has(> .tax-card-visual > img.tax-card-photo[data-loaded="true"])) .tax-news-category-tag,
+.mfy-card:has(> .mfy-card-image > .tax-card-visual.has-category-art):not(:has(> .mfy-card-image > .tax-card-visual > img.tax-card-photo[data-loaded="true"])) .research-tag {
+  position:absolute !important;width:1px !important;height:1px !important;
+  padding:0 !important;margin:-1px !important;border:0 !important;
+  overflow:hidden !important;clip-path:inset(50%);white-space:nowrap !important;
+}
+.tsan-news-card:has(> .tsan-news-card-media > .tax-card-visual.has-category-art):not(:has(> .tsan-news-card-media > .tax-card-visual > img.tax-card-photo[data-loaded="true"])) .tax-news-category-separator {display:none;}

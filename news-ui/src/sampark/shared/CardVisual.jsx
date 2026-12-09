@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import './cardVisual.css';
-import { newsCategoryLabel } from './newsMetadata.js';
+import { newsCategoryLabel, newsArtworkPalette } from './newsMetadata.js';
 
 export const RESEARCH_ICONS = { repository: 'terminal', paper: 'file', model: 'layers', dataset: 'server', patent: 'note', technology: 'radar', social: 'globe' };
 const WORLDS = {
@@ -62,14 +62,15 @@ function ImageLayer({ src, fit, position, eager, photoStyle }) {
   const [loaded, setLoaded] = useState(false);
   return src && !failed ? <img className="tax-card-photo" alt="" loading={eager ? 'eager' : 'lazy'} src={src} data-loaded={loaded ? 'true' : undefined} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} style={{ objectFit: fit, objectPosition: position, ...photoStyle }} /> : null;
 }
-export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false, localPreview = false, photoStyle, source = '', starter = false, compact = false, categoryLabel }) {
+export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false, localPreview = false, photoStyle, source = '', starter = false, compact = false, categoryLabel, paletteIndex }) {
   const type = knownWorld(kind) ? kind : classify(item);
-  const [typeIcon, title, a, b, c] = WORLDS[type];
+  const [typeIcon, title, ...defaultPalette] = WORLDS[type];
   // Keep category palettes, but use an editorial icon for ordinary news.
   // Explicit research/document artwork retains its type-specific icon.
   const icon = item && !RESEARCH_ICONS[type] && type !== 'document' && type !== 'announcement' ? 'newspaper' : typeIcon;
   const research = Object.prototype.hasOwnProperty.call(RESEARCH_ICONS, type);
   const newsArtwork = Boolean(item && !research && type !== 'document' && type !== 'announcement');
+  const [a, b, c] = newsArtwork ? newsArtworkPalette(paletteIndex, defaultPalette) : defaultPalette;
   // The label belongs to the artwork underneath the photo, never a photo overlay.
   // Keep it ready for missing, invalid and failed images alike.
   const showLabel = label || (newsArtwork && !compact);
@@ -84,7 +85,7 @@ export default function CardVisual({ item, image, kind, className = '', fit = 'c
   const researchOrbit = research ? { position: 'absolute', width: '55%', aspectRatio: '1', right: '-8%', top: '-35%', border: '1px solid rgba(255,255,255,.28)', borderRadius: '50%', boxShadow: '0 0 0 22px rgba(255,255,255,.06),0 0 0 50px rgba(255,255,255,.06)' } : undefined;
   const researchLabel = research ? { position: 'relative', color: '#fff', fontSize: 10, fontWeight: 700, lineHeight: 1.2, textTransform: 'uppercase', letterSpacing: '.08em', textShadow: '0 1px 2px #0008' } : undefined;
   const badgeStyle = { position: 'absolute', zIndex: 2, top: 9, left: 9, maxWidth: 'calc(100% - 18px)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', border: '1px solid #ffffff55', borderRadius: 6, padding: '4px 7px', color: '#fff', background: '#122136bb', fontSize: 10, lineHeight: 1.2, fontWeight: 650 };
-  return <span aria-hidden="true" className={'tax-card-visual ' + (newsArtwork ? 'is-news-art ' : '') + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c, ...researchRoot }}>
+  return <span aria-hidden="true" className={'tax-card-visual ' + (newsArtwork ? 'is-news-art ' : '') + (newsArtwork && showLabel ? 'has-category-art ' : '') + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c, ...researchRoot }}>
     <span className="tax-card-art" style={researchArt}><span className="tax-card-art-orbit" style={researchOrbit}/><span className="tax-card-art-icon" style={researchIcon}><Icon name={icon} size={compact ? 23 : 32}/></span>{showLabel && <span className="tax-card-art-label" style={researchLabel}>{artworkTitle}</span>}</span>
     <ImageLayer key={src} src={src} fit={fit} position={position} eager={eager} photoStyle={photoStyle}/>
     {research && source && !compact && <span className="tax-research-artwork-source" style={badgeStyle}>{source}</span>}

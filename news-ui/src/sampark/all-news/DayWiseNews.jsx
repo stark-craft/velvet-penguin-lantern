@@ -17,7 +17,7 @@ export default function DayWiseNews({ grouped, onOpen, onLike, onDislike, onFoll
   const remainingCards = safeGrouped.slice(visibleDays).reduce((n, [, its]) => n + its.length, 0);
   return (
     <div className="tsan-daywise">
-      {shown.map(([date, items])=>(
+      {shown.map(([date, items], groupIndex)=>(
         <section key={date} className="tsan-day-section" aria-label={`News for ${date}`}>
           <header className="tsan-day-header">
             <h3>News</h3>
@@ -26,7 +26,7 @@ export default function DayWiseNews({ grouped, onOpen, onLike, onDislike, onFoll
             <span className="tsan-day-count">({items.length} News)</span>
           </header>
           <div className="tsan-day-grid">
-            {items.map(item=> {
+            {items.map((item,index)=> {
               const key = articleKey(item);
               const v = votes?.[key] || item.reactions || {};
               const busyReaction = Boolean(busyMap?.[`${key}::reaction`]);
@@ -34,7 +34,7 @@ export default function DayWiseNews({ grouped, onOpen, onLike, onDislike, onFoll
               const busyHide = Boolean(busyMap?.[`${key}::hide`]);
               const reactionReady = Boolean(reactionsHydrated || votes[key] || item.reactions);
               const saveReady = Boolean(savedHydrated);
-              return <NewsCard key={key} variant="daywise" item={item} onOpen={onOpen} onLike={onLike} onDislike={onDislike} onFollow={onFollow} onHide={onHide} onSourceOpen={onSourceOpen} isFollowing={savedKeys?.has(key)} likeActive={v.viewer_reaction==='like'} dislikeActive={v.viewer_reaction==='dislike'} likeCount={Number(v.like_count || 0)} dislikeCount={Number(v.dislike_count || 0)} busyReaction={busyReaction} busySave={busySave} busyHide={busyHide} savedHydrated={saveReady} reactionsHydrated={reactionReady} reviewAllowed={reviewAllowed} workflowReady={workflowReady} checked={Boolean(checkedMap?.[key])} isSelected={selectedIds?.has(key)} isApproved={approvedIds?.has(key)} onCheck={onCheck} onSubmitForReview={onSubmitForReview} />;
+              return <NewsCard key={key} paletteIndex={shown.slice(0,groupIndex).reduce((n,[,rows])=>n+rows.length,0)+index} variant="daywise" item={item} onOpen={onOpen} onLike={onLike} onDislike={onDislike} onFollow={onFollow} onHide={onHide} onSourceOpen={onSourceOpen} isFollowing={savedKeys?.has(key)} likeActive={v.viewer_reaction==='like'} dislikeActive={v.viewer_reaction==='dislike'} likeCount={Number(v.like_count || 0)} dislikeCount={Number(v.dislike_count || 0)} busyReaction={busyReaction} busySave={busySave} busyHide={busyHide} savedHydrated={saveReady} reactionsHydrated={reactionReady} reviewAllowed={reviewAllowed} workflowReady={workflowReady} checked={Boolean(checkedMap?.[key])} isSelected={selectedIds?.has(key)} isApproved={approvedIds?.has(key)} onCheck={onCheck} onSubmitForReview={onSubmitForReview} />;
             })}
           </div>
         </section>

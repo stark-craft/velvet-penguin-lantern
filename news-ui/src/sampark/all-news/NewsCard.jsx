@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import SamparkTooltip from '../shared/SamparkTooltip.jsx';
 import { sanitizeExternalUrl } from '../shared/safeLink.js';
-import { imageOf, importanceSignals } from './allNewsModel.js';
+import { imageOf } from './allNewsModel.js';
 import CardVisual from '../shared/CardVisual.jsx';
 import { newsCategoryLabel } from '../shared/newsMetadata.js';
 import { requestCardShare, canShareArticle } from '../shared/cardShare.js';
 
-export default function NewsCard({ item, variant='default', onOpen, onLike, onDislike, onFollow, onHide, onSourceOpen, isFollowing, likeActive, dislikeActive, likeCount=0, dislikeCount=0, busy, busyReaction, busySave, busyHide, savedHydrated, reactionsHydrated, reviewAllowed=false, workflowReady=false, checked=false, isSelected=false, isApproved=false, onCheck, onSubmitForReview }){
+export default function NewsCard({ item, paletteIndex, variant='default', onOpen, onLike, onDislike, onFollow, onHide, onSourceOpen, isFollowing, likeActive, dislikeActive, likeCount=0, dislikeCount=0, busy, busyReaction, busySave, busyHide, savedHydrated, reactionsHydrated, reviewAllowed=false, workflowReady=false, checked=false, isSelected=false, isApproved=false, onCheck, onSubmitForReview }){
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const isImportant = variant === 'important';
@@ -42,8 +42,7 @@ export default function NewsCard({ item, variant='default', onOpen, onLike, onDi
   })();
   const region = regionDisplay;
   const category = newsCategoryLabel(item);
-  const importance = isImportant ? importanceSignals(item) : null;
-  const importantLabel = likeActive ? 'Liked by you' : likeCount > 0 && 5*likeCount > 2*((importance?.sourceCount || 1)-1) ? 'Employee interest' : (importance?.sourceCount || 1) >= 2 ? 'Multiple sources' : 'Employee interest';
+  const importantLabel = likeActive ? 'Liked by you' : likeCount > 0 ? 'Employee interest' : '';
   const sourceUrl = item?.link || item?.url || '';
   const safeUrl = sanitizeExternalUrl(sourceUrl);
   const hasRealSource = Boolean(safeUrl);
@@ -61,7 +60,7 @@ export default function NewsCard({ item, variant='default', onOpen, onLike, onDi
     <article className={`tsan-news-card${isLatest ? ' is-latest' : ''}${isImportant ? ' is-important' : ''}${isDayWise ? ' is-daywise' : ''}${reviewMarked ? ' is-picked' : ''}${menuOpen ? ' is-menu-open' : ''}`} style={{ minWidth: 0 }}>
       {isDayWise && reviewAllowed && onCheck && <input aria-label={reviewComplete ? `${isApproved ? 'Approved' : 'Already in Review Queue'}: ${item?.title || 'article'}` : `Select ${item?.title || 'article'} for review`} checked={reviewMarked} className="tsan-card-review-check" disabled={!workflowReady || reviewComplete} onChange={(event)=> onCheck(item, event.currentTarget.checked)} title={reviewComplete ? (isApproved ? 'Already approved' : 'Already in Review Queue') : 'Select for Review Queue'} type="checkbox" />}
       <button aria-label={`Open ${item?.title || 'article'}`} className="tsan-news-card-media" onClick={()=> onOpen?.(item)} type="button">
-        <CardVisual item={item} image={image}/>
+        <CardVisual item={item} image={image} paletteIndex={paletteIndex}/>
         {usesImageTags ? (
           <>
             <span className="tsan-news-card-image-tags">
@@ -74,10 +73,10 @@ export default function NewsCard({ item, variant='default', onOpen, onLike, onDi
       <div className="tsan-news-card-body">
         {!usesImageTags && <div className="tsan-news-card-meta">
           <span>{region}</span>
-          <span aria-hidden="true">·</span>
-          <span>{category}</span>
+          <span className="tax-news-category-separator" aria-hidden="true">·</span>
+          <span className="tax-news-category-tag">{category}</span>
         </div>}
-        {isImportant && <span className={"tsan-important-reason" + (likeActive ? " is-personal" : "")}><Icon name={likeActive ? "check" : importantLabel === "Multiple sources" ? "layers" : "thumbsUp"} size={12}/>{importantLabel}</span>}
+        {isImportant && importantLabel && <span className={"tsan-important-reason" + (likeActive ? " is-personal" : "")}><Icon name={likeActive ? "check" : "thumbsUp"} size={12}/>{importantLabel}</span>}
         <button className="tsan-news-card-title" onClick={()=> onOpen?.(item)} type="button">{item?.title || ''}</button>
         <div className={`tsan-news-card-footer${isLatest ? ' is-source-only' : ''}${isDayWise ? ' is-compact-actions' : ''}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <span className="tsan-news-card-source" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{src}</span>

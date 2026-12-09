@@ -236,11 +236,11 @@ function ForYouCardMenu({ item, saved, savedReady, isPending, onSave, onHide, on
 }
 
 // ========== Selected For You — full-image overlay cards (lead + 2×2), no white body ==========
-function SamparkForYouCard({ item, large, saved, savedReady, isPending, onOpen, onSave, onHide, onReact }) {
+function SamparkForYouCard({ item, paletteIndex, large, saved, savedReady, isPending, onOpen, onSave, onHide, onReact }) {
   const image = imageOf(item);
   return (
     <article className={large ? 'news-card-large fy-card-full fy-card-large' : 'news-card-small fy-card-full'}>
-      <CardVisual item={item} image={image} className="is-fill"/>
+      <CardVisual item={item} image={image} paletteIndex={paletteIndex} className="is-fill"/>
       <div className="card-overlay-full">
         <button className="fy-overlay-open" onClick={() => onOpen(item)} type="button" aria-label={`Open dossier for ${item.title}`}>
           <h4>{item.title}</h4>
@@ -256,12 +256,12 @@ function SamparkForYouCard({ item, large, saved, savedReady, isPending, onOpen, 
 }
 
 // ========== More For You — three-column editorial treatment with cropped top image ==========
-function SamparkMoreForYouCard({ item, saved, savedReady, isPending, onOpen, onSave, onHide, onReact }) {
+function SamparkMoreForYouCard({ item, paletteIndex, saved, savedReady, isPending, onOpen, onSave, onHide, onReact }) {
   const image = imageOf(item);
   return (
     <article className="research-card mfy-card">
       <button className="mfy-card-image" onClick={() => onOpen(item)} type="button" aria-label={`Open dossier for ${item.title}`}>
-        <CardVisual item={item} image={image}/>
+        <CardVisual item={item} image={image} paletteIndex={paletteIndex}/>
       </button>
       <div className="research-card-body">
         <span className="research-tag">{categoryOf(item)}</span>
@@ -874,6 +874,7 @@ export default function SamparkForYou({ active = true } = {}) {
               <AdaptiveFeaturedCard
                 isPending={isPending}
                 item={featured[0]}
+                paletteIndex={0}
                 large
                 onHide={hide}
                 onOpen={openDossier}
@@ -883,10 +884,11 @@ export default function SamparkForYou({ active = true } = {}) {
                 savedReady={savedState.status === 'ready'}
               />
               <div className="sampark-news-card-small-grid news-card-small-grid">
-                {featured.slice(1).map((item) => (
+                {featured.slice(1).map((item,index) => (
                   <AdaptiveFeaturedCard
                     isPending={isPending}
                     item={item}
+                    paletteIndex={index+1}
                     key={articleKey(item)}
                     onHide={hide}
                     onOpen={openDossier}
@@ -904,10 +906,11 @@ export default function SamparkForYou({ active = true } = {}) {
               <div className="sampark-for-you-remaining more-for-you">
                 <h3 className="sampark-section-title section-title">More For You</h3>
                 <div className="sampark-for-you-more-grid more-foryou-grid">
-                  {remaining.map((item) => (
+                  {remaining.map((item,index) => (
                     <AdaptiveMoreCard
                       isPending={isPending}
                       item={item}
+                      paletteIndex={featured.length+index}
                       key={articleKey(item)}
                       onHide={hide}
                       onOpen={openDossier}

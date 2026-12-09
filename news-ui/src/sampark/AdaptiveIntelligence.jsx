@@ -107,8 +107,8 @@ export function AdaptiveOnboarding({ open, options, initial, onClose, onSaved })
         {step === 0 ? (options?.worlds || []).map(w => <button aria-pressed={worlds.includes(w.id)} className={'tax-adaptive-choice' + (worlds.includes(w.id) ? ' is-selected' : '')} disabled={saving} key={w.id} onClick={() => toggleWorld(w.id)} type="button">
           <div className="tax-adaptive-choice-media"><CardVisual image={w.image} kind={w.id}/><span className="tax-adaptive-check" aria-hidden="true"><Icon name={worlds.includes(w.id) ? 'check' : 'plus'} size={16}/></span></div>
           <span className="tax-adaptive-choice-copy"><strong>{w.label}</strong><small>{WORLD_DESCRIPTIONS[w.id]}</small>{w.headline && <span className="tax-adaptive-example"><span>In the news</span><b>{w.headline}</b></span>}</span>
-        </button>) : stories.map(item => <button aria-pressed={ids.includes(item.article_id)} className={'tax-adaptive-choice' + (ids.includes(item.article_id) ? ' is-selected' : '')} disabled={saving} key={item.article_id} onClick={() => toggleStory(item.article_id)} type="button">
-          <div className="tax-adaptive-choice-media">{isResearch(item) ? <ResearchArtifactIdentity kind={item.content_type} source={item.source || item.src}/> : <CardVisual item={item}/>}<span className="tax-adaptive-check" aria-hidden="true"><Icon name={ids.includes(item.article_id) ? 'check' : 'plus'} size={16}/></span></div>
+        </button>) : stories.map((item,index) => <button aria-pressed={ids.includes(item.article_id)} className={'tax-adaptive-choice' + (ids.includes(item.article_id) ? ' is-selected' : '')} disabled={saving} key={item.article_id} onClick={() => toggleStory(item.article_id)} type="button">
+          <div className="tax-adaptive-choice-media">{isResearch(item) ? <ResearchArtifactIdentity kind={item.content_type} source={item.source || item.src}/> : <CardVisual item={item} paletteIndex={index}/>}<span className="tax-adaptive-check" aria-hidden="true"><Icon name={ids.includes(item.article_id) ? 'check' : 'plus'} size={16}/></span></div>
           <span className="tax-adaptive-choice-copy"><small className="tax-adaptive-story-kicker">{LABELS[item.content_type] || 'News'}{item.source || item.src ? ' · ' + (item.source || item.src) : ''}</small><strong>{item.title}</strong>{isResearch(item) && metricLine(item) && <small>{metricLine(item)}</small>}</span>
         </button>)}
 
@@ -143,12 +143,12 @@ function FollowExplanation({ item }) {
     {follow.kind === 'related' && <small>Matched by topic and headline similarity.</small>}
   </div>;
 }
-function EditionCard({ item, onOpen, lead = false, opened = false }) {
+function EditionCard({ item, onOpen, paletteIndex, lead = false, opened = false }) {
   const count = Number(item.source_count || 1);
   const summary = typeof item.summary_lead === 'string' ? item.summary_lead : typeof item.summary === 'string' ? item.summary : '';
   const source = typeof item.src === 'string' ? item.src : typeof item.source === 'string' ? item.source : 'TechAXis';
   return <button type="button" className={'tax-edition-story' + (lead ? ' is-lead' : '') + (opened ? ' is-explored' : '')} onClick={() => onOpen(item)}>
-    <CardVisual item={item} className="tax-edition-story-visual" label={isResearch(item)}/>
+    <CardVisual item={item} paletteIndex={paletteIndex} className="tax-edition-story-visual" label={isResearch(item)}/>
     <div className="tax-edition-story-copy">
       <span className="tax-edition-story-kicker">{LABELS[item.content_type] || 'News'} · {source}</span>
       <strong>{item.title}</strong>
@@ -231,9 +231,9 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
         {tabs.map(group=><button key={group.id} type="button" aria-pressed={selected===group.id} onClick={()=>setFilter(group.id)}><Icon name={group.icon} size={14}/>{group.title}<span>{group.id==='following'?followCount:(section[group.id]||[]).length}</span></button>)}
       </nav>
       </div>
-      <div className="tax-edition-groups">{groups.map(group=><section key={group.id} className={'tax-edition-group tone-'+group.tone}>
+      <div className="tax-edition-groups">{groups.map((group,groupIndex)=><section key={group.id} className={'tax-edition-group tone-'+group.tone}>
         <div className="tax-edition-group-head"><div className="tax-edition-group-icon"><Icon name={group.icon} size={20}/></div><div><h5>{group.title}</h5><p>{group.description}</p></div><span>{String(group.rows.length).padStart(2,'0')}</span></div>
-        <div className={'tax-edition-grid'+(group.id==='trending'?' is-editorial':'')}>{group.rows.map((item,index)=><EditionCard key={item.article_id || item.article_key || item.id || item.url} item={item} onOpen={openStory} opened={!edition.personalization_paused && isExplored(item)} lead={group.id==='trending' && index===0}/>)}</div>
+        <div className={'tax-edition-grid'+(group.id==='trending'?' is-editorial':'')}>{group.rows.map((item,index)=><EditionCard key={item.article_id || item.article_key || item.id || item.url} item={item} paletteIndex={groups.slice(0,groupIndex).reduce((n,g)=>n+g.rows.length,0)+index} onOpen={openStory} opened={!edition.personalization_paused && isExplored(item)} lead={group.id==='trending' && index===0}/>)}</div>
       </section>)}</div>
       {!edition.personalization_paused && <footer className="tax-edition-footer"><span>Following is private to you. Related stories are similarity-based, not verified event updates.</span>{onFollowing && <button type="button" onClick={onFollowing}>View all followed stories <Icon name="arrowRight" size={14}/></button>}</footer>}
     </div>}

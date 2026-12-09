@@ -95,7 +95,7 @@ function localStoryDate(item) {
     : { label: 'Date unavailable', iso: '' };
 }
 
-function SamsungStoryCard({ item, internal = false, showPublicationDate = false, showRegionTag = true, onOpen, nowMs }) {
+function SamsungStoryCard({ item, paletteIndex, internal = false, showPublicationDate = false, showRegionTag = true, onOpen, nowMs }) {
   const image = imageOf(item);
   const publicationDate = showPublicationDate ? localStoryDate(item) : null;
   const source = item?.src || item?.source || 'Samsung';
@@ -109,7 +109,7 @@ function SamsungStoryCard({ item, internal = false, showPublicationDate = false,
     <article className={`tsan-news-card is-latest samsung-news-card${internal ? ' is-srid' : ''}`}>
       <button aria-label={`Open ${item?.title || 'Samsung story'}`} className="tsan-news-card-media"
         onClick={() => onOpen?.(item)} type="button">
-        <CardVisual item={item} image={image} categoryLabel={category} fit={leadershipCard ? "contain" : "cover"} position={leadershipCard ? "center top" : "center"} className={leadershipCard ? "is-contain" : ""}/>
+        <CardVisual item={item} image={image} paletteIndex={paletteIndex} categoryLabel={category} fit={leadershipCard ? "contain" : "cover"} position={leadershipCard ? "center top" : "center"} className={leadershipCard ? "is-contain" : ""}/>
         <span className="tsan-news-card-image-tags">
           <span className="tsan-news-card-category-badge">{category}</span>
         </span>
@@ -311,12 +311,12 @@ export default function SamsungChannelContent({
           </div>
         ) : isCompactArchive ? (
           <div className="tsan-day-grid samsung-local-news-grid">
-            {archiveItems.map((item) => <SamsungStoryCard
+            {archiveItems.map((item,index) => <SamsungStoryCard paletteIndex={index}
               showPublicationDate showRegionTag={!hideScopeBadge} item={item} key={samsungItemKey(item)} onOpen={onOpen} />)}
           </div>
         ) : (
           <div className="tsan-daywise">
-            {visibleGroups.map((group) => (
+            {visibleGroups.map((group,groupIndex) => (
               <section aria-label={`${channel.label} news for ${group.date}`}
                 className="tsan-day-section" key={group.date}>
                 <header className="tsan-day-header">
@@ -325,7 +325,7 @@ export default function SamsungChannelContent({
                   <span className="tsan-day-count">({group.signals.length} News)</span>
                 </header>
                 <div className="tsan-day-grid">
-                  {group.signals.map((item) => <SamsungStoryCard
+                  {group.signals.map((item,index) => <SamsungStoryCard paletteIndex={visibleGroups.slice(0,groupIndex).reduce((n,g)=>n+g.signals.length,0)+index}
                     item={item} showRegionTag={!hideScopeBadge} key={samsungItemKey(item)} onOpen={onOpen} />)}
                 </div>
               </section>
