@@ -61,3 +61,32 @@ def reading_signals(store, viewer_key, state, articles, now):
                            for aid,ms in durations.items() if ms>=5000)
         day+=dt.timedelta(days=1)
     return results
+
+
+def recorded_news_reads(state, timing_rows=()):
+    """Private read markers using the same >=5s/source-open rule as activity.
+    Do not treat impressions, dossier opens, likes or research opens as reads.
+    Timing rows have already been scoped to the current viewer and candidates.
+    """
+    if state.get("personalization_paused"):
+        return set()
+    reads = set()
+
+    def qualifying_dwell(row):
+        try:
+            return float(row.get("active_ms") or 0) >= 5000
+        except (ValueError, TypeError, OverflowError):
+            return False
+
+    for event in state.get("events") or []:
+        if not isinstance(event, dict) or event.get("personalization_eligible") is False:
+            continue
+        aid = str(event.get("article_id") or "")
+        action = event.get("action")
+        if aid and (action == "source_open" or
+                    (action == "dossier_dwell" and qualifying_dwell(event))):
+            reads.add(aid)
+    for row in timing_rows or []:
+        if isinstance(row, dict) and row.get("article_id") and qualifying_dwell(row):
+            reads.add(str(row["article_id"]))
+    return reads

@@ -17,6 +17,7 @@ from .diversity import diversify
 from .hooks import ensure_article_hooks
 from .preferences import ViewerRepository
 from .scoring import score_candidates
+from .reading_signals import recorded_news_reads
 
 
 CURSOR_VERSION = "fy1"
@@ -140,6 +141,7 @@ class RecommendationService:
             cursor_reset = bool(cursor and not legacy_cursor)
         cache_key = (viewer_key, snapshot_id, preference_signature)
         cached = None
+        timing_read_ids = set()
         if self.ranking_v2 and snapshot:
             with self._cache_lock:
                 cached = self._snapshot_cache.get(cache_key)
@@ -148,7 +150,7 @@ class RecommendationService:
         if cached:
             # Keep the snapshot order and explanations, but use CURRENT
             # eligible article objects so hidden/removed content cannot leak.
-            metadata, diagnostics = cached
+            metadata, diagnostics, timing_read_ids = cached
             ranked = []
             for item in candidates:
                 rec = metadata.get(article_id(item))
@@ -164,6 +166,7 @@ class RecommendationService:
                                              state, candidates, dt.datetime.now(dt.timezone.utc))
                 except Exception:
                     pass  # Analytics is additive; legacy signals remain usable.
+            timing_read_ids = recorded_news_reads({}, timing)
             scored, diagnostics = score_v2(candidates, state, saved_items,
                 semantic_enabled=self.semantic_affinity_enabled, timing_rows=timing,
                 hidden_items=hidden_items, adaptive=adaptive)
@@ -197,19 +200,24 @@ class RecommendationService:
             with self._cache_lock:
                 self._snapshot_cache[(viewer_key, snapshot_id, preference_signature)] = (
                     {article_id(item): copy.deepcopy(item["recommendation"]) for item in ranked},
-                    dict(diagnostics))
+                    dict(diagnostics), frozenset(timing_read_ids))
                 self._snapshot_cache.move_to_end((viewer_key, snapshot_id, preference_signature))
                 while len(self._snapshot_cache)>16:
                     self._snapshot_cache.popitem(last=False)
         ranked_by_id = {article_id(item): item for item in ranked if article_id(item)}
         page: list[dict[str, Any]] = []
+        # Refresh event-derived markers on every page, independently of cached ranking.
+        read_ids = recorded_news_reads(state)
+        if not state.get("personalization_paused"):
+            read_ids.update(timing_read_ids)
         position = min(max(0, offset), len(snapshot_ids))
         while position < len(snapshot_ids) and len(page) < page_limit:
             identifier = str(snapshot_ids[position])
             position += 1
             item = ranked_by_id.get(identifier)
             if item is not None:
-                page.append(item)
+                page.append({**item, "viewer_read": bool(
+                    identifier in read_ids and item.get("content_type", "news") in (None, "", "news"))})
         next_cursor = encode_cursor(snapshot_id, position) if position < len(snapshot_ids) else None
         preferences = state.get("preferences") or {}
         meaningful = int(diagnostics.get("meaningful_events") or 0)
