@@ -553,6 +553,10 @@ def get_client_ip(request: Request = None):
     )
 
 
+def request_rate_identity(request: Request):
+    return get_private_viewer_key(request) if knox_enabled() else get_client_ip(request)
+
+
 def get_profile_for_request(request: Request = None):
     if UNIFIED_CORPUS_ENABLED and not LEGACY_PROFILE_ROUTING_ENABLED:
         return UNIFIED_PROFILE
@@ -4217,7 +4221,7 @@ def get_profile_settings_access(request: Request):
 @app.post("/export-ppt")
 async def export_ppt(http_request: Request, request: ExportRequest):
     REQUEST_LIMITER.check(
-        "export", get_client_ip(http_request), limit=20, window_seconds=60 * 60
+        "export", request_rate_identity(http_request), limit=20, window_seconds=60 * 60
     )
     if get_active_profile_name(http_request) == BROADCAST_PROFILE:
         raise HTTPException(
@@ -4345,7 +4349,7 @@ async def export_ppt(http_request: Request, request: ExportRequest):
 @app.post("/export-excel")
 async def export_excel(http_request: Request, request: ExportRequest):
     REQUEST_LIMITER.check(
-        "export", get_client_ip(http_request), limit=20, window_seconds=60 * 60
+        "export", request_rate_identity(http_request), limit=20, window_seconds=60 * 60
     )
     safe_filename = sanitize_filename(request.filename)
     wb = Workbook()
@@ -4413,7 +4417,7 @@ async def export_excel(http_request: Request, request: ExportRequest):
 @app.post("/export-word")
 async def export_word(http_request: Request, request: ExportRequest):
     REQUEST_LIMITER.check(
-        "export", get_client_ip(http_request), limit=20, window_seconds=60 * 60
+        "export", request_rate_identity(http_request), limit=20, window_seconds=60 * 60
     )
     safe_filename = sanitize_filename(request.filename)
     doc = Document()
@@ -5053,7 +5057,7 @@ def trigger_scheduler_run(request: Request):
     global scheduler_manual_requested
     capability_service.require_capability(request, "scheduler.control")
     REQUEST_LIMITER.check(
-        "scheduler.control", get_client_ip(request), limit=3, window_seconds=60 * 60,
+        "scheduler.control", request_rate_identity(request), limit=3, window_seconds=60 * 60,
     )
     with scheduler_lock:
         if scheduler_owner is None or not scheduler_owner.owned or scheduler_shutdown_event.is_set():
@@ -5801,7 +5805,7 @@ def search_employee_directory(request: Request, response: Response, payload: dic
         raise HTTPException(status_code=400, detail="Invalid search.")
     # POST body keeps employee names out of ordinary URL/access logs.
     # No activity, recommendation, analytics or recipient tracking.
-    REQUEST_LIMITER.check("employee_directory", get_client_ip(request), limit=180, window_seconds=60)
+    REQUEST_LIMITER.check("employee_directory", request_rate_identity(request), limit=180, window_seconds=60)
     try:
         return {"items": EMPLOYEE_DIRECTORY.search(query)}
     except Exception:
@@ -5984,7 +5988,8 @@ def _voc_label(request: Request, principal: str):
 
 def _voc_rate_limit(request: Request, principal: str):
     REQUEST_LIMITER.check("voc.submit", principal, limit=20, window_seconds=3600)
-    REQUEST_LIMITER.check("voc.submit.network", get_client_ip(request), limit=120, window_seconds=3600)
+    if not knox_enabled():
+        REQUEST_LIMITER.check("voc.submit.network", get_client_ip(request), limit=120, window_seconds=3600)
 
 
 app.include_router(create_voc_router(
@@ -6258,7 +6263,7 @@ def gatekeeper_retry(request: Request, payload: dict = Body(...)):
 def save_training_data(request: Request, data: VotePayload, background_tasks: BackgroundTasks):
     capability_service.require_capability(request, "model.train")
     REQUEST_LIMITER.check(
-        "model.train", get_client_ip(request), limit=10, window_seconds=60 * 60
+        "model.train", request_rate_identity(request), limit=10, window_seconds=60 * 60
     )
     profile = get_active_profile_name(request)
     total = save_training_vote(data.keywords, data.summary, data.vote, data.title or "", profile)
@@ -7652,7 +7657,7 @@ async def crawl(
 ):
     capability_service.require_capability(request, "crawl.run")
     REQUEST_LIMITER.check(
-        "crawl.run", get_client_ip(request), limit=3, window_seconds=60 * 60
+        "crawl.run", request_rate_identity(request), limit=3, window_seconds=60 * 60
     )
     sweep_orphan_runtime_files(
         NEWS_RUNTIME_DIR,

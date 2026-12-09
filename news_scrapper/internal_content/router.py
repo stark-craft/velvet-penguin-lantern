@@ -146,7 +146,7 @@ async def import_document(
             document.filename or "",
             document.content_type or "",
             data,
-            {"owner_name": owner_name, "content_type": content_type},
+            {"owner_name": request.state.knox_id if knox_enabled() else owner_name, "content_type": content_type},
         )
     except ContributionError as error:
         raise _fail(error) from error
@@ -158,7 +158,11 @@ async def import_document(
 def create_draft(request: Request, response: Response, payload: DraftUpdate):
     access.require_contributor_ip(request)
     try:
-        result = service.create_draft(_owner(request, response), payload.model_dump())
+        owner = _owner(request, response)
+        values = payload.model_dump()
+        if knox_enabled():
+            values["owner_name"] = request.state.knox_id
+        result = service.create_draft(owner, values)
         _activity(request, "contribution_create")
         return result
     except ContributionError as error:
@@ -281,7 +285,11 @@ def get_one(record_id: str, request: Request, response: Response):
 def update_one(record_id: str, request: Request, response: Response, payload: DraftUpdate):
     access.require_contributor_ip(request)
     try:
-        result = service.update_draft(_owner(request, response), record_id, payload.model_dump())
+        owner = _owner(request, response)
+        values = payload.model_dump()
+        if knox_enabled():
+            values["owner_name"] = request.state.knox_id
+        result = service.update_draft(owner, record_id, values)
         _activity(request, "contribution_update")
         return result
     except ContributionError as error:

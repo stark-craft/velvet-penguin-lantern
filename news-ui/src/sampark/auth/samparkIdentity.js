@@ -33,3 +33,14 @@ export function bindVerifiedPrincipal(profile) {
   }
 }
 export function expectedKnoxPrincipal() { return verifiedPrincipal; }
+
+export function viewerStorageNamespace(principal = expectedKnoxPrincipal()) {
+  const value = String(principal || '').trim();
+  // The Knox prefix is common to every employee; truncating to 8 characters
+  // would collapse identities into only 65,536 buckets.
+  return /^knox[0-9a-f]{64}$/.test(value) ? value : value.length >= 8 ? value.slice(0,8) : 'anon';
+}
+export function settingsStorageKey() {
+  const principal = expectedKnoxPrincipal();
+  return principal ? 'sampark-shell-settings-v1:' + principal : 'sampark-shell-settings-v1';
+}

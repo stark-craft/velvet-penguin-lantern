@@ -26,6 +26,7 @@ import { hideOptimistic, hideRollback, findNeighbors } from './shared/hideHelper
 import useAutoDismiss from './shared/useAutoDismiss.js';
 // per-article per-action optimistic with ref-based deduplication (no stale closure)
 import { readSamparkSettings } from './SamparkSettingsModal.jsx';
+import { expectedKnoxPrincipal } from './auth/samparkIdentity.js';
 import SamparkPreferencesModal from './AdvancedPersonalization.jsx';
 import { IntelligenceProfile, IntelligenceProfileBar } from './IntelligenceProfile.jsx';
 import { AdaptiveOnboarding, DailyIntelligence, ResearchFeedCard, isResearch } from './AdaptiveIntelligence.jsx';
@@ -557,6 +558,7 @@ export default function SamparkForYou({ active = true } = {}) {
   };
 
   const shouldRecordPassive = () => {
+    if (expectedKnoxPrincipal()) return status?.mode !== 'paused' && !feed?.personalization_paused;
     try {
       const s = readSamparkSettings();
       if (s.personalizedFeed === false) return false;

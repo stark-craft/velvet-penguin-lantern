@@ -6,6 +6,7 @@ import { useLanguage } from '../news-scrapper/translation/LanguageProvider.jsx';
 import { useSamparkAuth } from './auth/SamparkAuthContext.jsx';
 import SamparkSearchResults from './SamparkSearchResults.jsx';
 import SamparkSettingsModal, { readSamparkSettings } from './SamparkSettingsModal.jsx';
+import { viewerStorageNamespace, settingsStorageKey, isKnoxMode } from './auth/samparkIdentity.js';
 import SamparkForYou from './SamparkForYou.jsx';
 import SamparkAllNews from './all-news/AllNewsPage.jsx';
 import SamparkResearch from './SamparkResearch.jsx';
@@ -42,9 +43,7 @@ const LEGACY_SEARCH_HISTORY_KEY = 'sampark-search-history-v1';
 
 function getNamespacedHistoryKey(viewer) {
   const principal = String(viewer?.principal || '').trim();
-  // Use first 8 chars of principal hash (non-secret) as namespace, fallback to anon
-  if (principal && principal.length >= 8) return `${SEARCH_HISTORY_KEY}:${principal.slice(0, 8)}`;
-  return `${SEARCH_HISTORY_KEY}:anon`;
+  return `${SEARCH_HISTORY_KEY}:${viewerStorageNamespace(principal)}`;
 }
 
 function readSearchHistoryForViewer(viewer) {
@@ -200,6 +199,7 @@ export default function SamparkApp() {
   // Reload search history when viewer identity becomes known (per-viewer namespace)
   useEffect(() => {
     if (viewer?.principal) {
+      if (isKnoxMode(viewer.identity_mode)) setSettings(readSamparkSettings());
       setSearchHistory({ owner: viewer.principal, items: readSearchHistoryForViewer(viewer) });
     }
   }, [viewer?.principal]);
@@ -210,7 +210,13 @@ export default function SamparkApp() {
     let cancelled = false;
     getRecommendationStatus().then((result) => {
       if (cancelled) return;
-      setSettings((current) => ({ ...current, personalizedFeed: result?.mode !== 'paused' }));
+      setSettings((current) => {
+        const next = { ...current, personalizedFeed: result?.mode !== 'paused' };
+        if (isKnoxMode(viewer?.identity_mode)) {
+          try { window.localStorage.setItem(settingsStorageKey(), JSON.stringify(next)); } catch {}
+        }
+        return next;
+      });
     }).catch(() => { });
     getViewerPreferences().then((result) => {
       if (cancelled) return;
@@ -221,7 +227,7 @@ export default function SamparkApp() {
           if (current.saveSearchHistory === serverRemember) return current;
           const next = { ...current, saveSearchHistory: serverRemember };
           // localStorage is responsive cache, not authority
-          window.localStorage.setItem('sampark-shell-settings-v1', JSON.stringify(next));
+          window.localStorage.setItem(settingsStorageKey(), JSON.stringify(next));
           return next;
         });
         if (!serverRemember) {
@@ -377,7 +383,7 @@ export default function SamparkApp() {
       <nav aria-label="TechAXis sections" className="main-tabs"><NavLink className={tabClass('/for-you')} to="/for-you"><Icon name="sparkle" size={16} />For You</NavLink><NavLink className={tabClass('/all-news')} to="/all-news"><Icon name="globe" size={16} />All News</NavLink><NavLink className={tabClass('/research')} to="/research"><Icon name="file" size={16} />Research</NavLink><NavLink className={tabClass('/samsung-news')} to="/samsung-news"><Icon name="layers" size={16} />Samsung News</NavLink></nav>
       <main className="content-area" id="news-main-content" tabIndex={-1}>
         {!waitingForIdentity && <RetainedMainWorkspaces key={cacheScope} location={workspaceLocation} capabilities={workspaceCapabilities} viewerName={displayName} />}
-        {waitingForIdentity && (identityFailed ? <div className="tsan-error" role="alert"><p>Open TechAXis through your authenticated Sampark session.</p><button className="btn-secondary" type="button" onClick={() => auth.refresh()}>Retry identity verification</button></div> : <div className="tsan-loading" role="status"><span className="sampark-spinner" /> Preparing your workspace…</div>)}
+        {waitingForIdentity && (identityFailed ? <div className="tsan-error" role="alert"><p>Open TechAXis through your authenticated Sampark session.</p><button className="btn-secondary" type="button" onClick={() => window.location.reload()}>Retry identity verification</button></div> : <div className="tsan-loading" role="status"><span className="sampark-spinner" /> Preparing your workspace…</div>)}
         {!waitingForIdentity && !workspaceKey(workspaceLocation.pathname) && <Routes key={cacheScope} location={workspaceLocation}>
           <Route path="/" element={<Navigate replace to="/for-you" />} /><Route path="/index.html" element={<Navigate replace to="/for-you" />} /><Route path="/home" element={<Navigate replace to="/all-news" />} /><Route path="/samsung-internal" element={<Navigate replace to="/samsung-news" />} /><Route path="/create" element={<SamparkCreate />} /><Route path="/login" element={<SamparkLogin />} /><Route path="/following" element={<SamparkFollowing />} /><Route path="/hidden" element={<SamparkHidden />} /><Route path="/history" element={<SamparkHistory capabilities={capabilities} />} /><Route path="/voc" element={<SamparkVoc key={cacheScope} capabilities={capabilities} />} /><Route path="/review" element={<SamparkReview capabilities={capabilities} />} /><Route path="/approved" element={<SamparkApproved capabilities={capabilities} />} /><Route path="/gatekeeper" element={<SamparkGatekeeper capabilities={capabilities} />} /><Route path="/sources" element={<SamparkSources capabilities={capabilities} />} /><Route path="/scheduler" element={<SamparkScheduler capabilities={capabilities} />} /><Route path="/analytics" element={<SamparkAnalytics capabilities={capabilities} />} /><Route path="/access" element={<SamparkAccess capabilities={capabilities} onAccessChanged={refreshAccess} viewer={auth?.viewer || viewer} />} /><Route path="/search" element={<SamparkSearchResults key={viewer?.principal || 'pending'} query={query} />} /><Route path="*" element={<Navigate replace to="/for-you" />} />
         </Routes>}

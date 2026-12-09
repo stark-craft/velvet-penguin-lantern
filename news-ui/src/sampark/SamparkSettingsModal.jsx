@@ -4,7 +4,7 @@ import Icon from '../news-scrapper/components/Icon.jsx';
 import { applySamparkTheme, readSamparkTheme, saveSamparkTheme } from './theme.js';
 import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
 import AdvancedPersonalization from './AdvancedPersonalization.jsx';
-import { isKnoxMode } from './auth/samparkIdentity.js';
+import { isKnoxMode, viewerStorageNamespace, settingsStorageKey } from './auth/samparkIdentity.js';
 import {
   getViewerPreferences,
   logoutCapabilitySession,
@@ -33,7 +33,7 @@ export function readSamparkSettings() {
   try {
     return {
       ...DEFAULT_SAMPARK_SETTINGS,
-      ...withoutLegacyWorldExplorerSetting(JSON.parse(window.localStorage.getItem(SAMPARK_SETTINGS_KEY) || '{}')),
+      ...withoutLegacyWorldExplorerSetting(JSON.parse(window.localStorage.getItem(settingsStorageKey()) || '{}')),
     };
   } catch {
     return { ...DEFAULT_SAMPARK_SETTINGS };
@@ -196,7 +196,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
           window.localStorage.removeItem('sampark-search-history-v1');
           try {
             const principal = String(viewer?.principal || '').trim();
-            if (principal) window.localStorage.removeItem(`sampark-search-history-v1:${principal.slice(0,8)}`);
+            if (principal) window.localStorage.removeItem(`sampark-search-history-v1:${viewerStorageNamespace(principal)}`);
           } catch {}
         }
       } else {
@@ -206,7 +206,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
       themeSavedRef.current = true;
       saveSamparkTheme(theme);
       const sharedSettings = withoutLegacyWorldExplorerSetting(draft);
-      window.localStorage.setItem(SAMPARK_SETTINGS_KEY, JSON.stringify(sharedSettings));
+      window.localStorage.setItem(settingsStorageKey(), JSON.stringify(sharedSettings));
       // re-read server to ensure authoritative state
       try {
         const refreshed = await getViewerPreferences();
@@ -215,7 +215,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
         if (serverRemember !== null && serverRemember !== draft.saveSearchHistory) {
           const corrected = { ...draft, saveSearchHistory: serverRemember };
           const sharedCorrected = withoutLegacyWorldExplorerSetting(corrected);
-          window.localStorage.setItem(SAMPARK_SETTINGS_KEY, JSON.stringify(sharedCorrected));
+          window.localStorage.setItem(settingsStorageKey(), JSON.stringify(sharedCorrected));
           onSaved(corrected, nextViewer);
           onClose();
           return;

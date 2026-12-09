@@ -67,6 +67,21 @@ class AnalyticsReportingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(self.store,self.day_text,self.day_text,viewer_id=viewer,today=self.day)
 
+    def test_knox_scope_excludes_historical_browser_rows(self):
+        employee = self.seed("knox-example")
+        old = self.seed("pre-knox-browser")
+        result = report(self.store, self.day_text, self.day_text, today=self.day,
+                        include_viewers=True, current_viewer_ids={employee})
+        self.assertEqual(result["identity_scope"], "knox")
+        self.assertEqual(result["totals"]["viewers"], 1)
+        self.assertEqual(result["totals"]["events"], 4)
+        self.assertEqual(result["totals"]["active_ms"], 20000)
+        self.assertEqual(result["legacy"]["events"], 4)
+        self.assertEqual([row["viewer_id"] for row in result["viewers"]], [employee])
+        with self.assertRaises(ValueError):
+            report(self.store, self.day_text, self.day_text, today=self.day,
+                   viewer_id=old, include_viewers=True, current_viewer_ids={employee})
+
     def test_ranges_and_empty(self):
         with self.assertRaises(ValueError):
             date_range((self.day-timedelta(days=30)).isoformat(),self.day_text,today=self.day)
