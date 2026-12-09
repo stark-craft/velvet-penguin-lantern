@@ -34,7 +34,6 @@ export function IntelligenceProfile({ open, preferences, taxonomy, options, diag
   const topics = list(preferences?.topics);
   const outcomes = list(preferences?.outcomes);
   const families = list(preferences?.source_families);
-  const sampleTopics = list(preferences?.onboarding_topics);
   const sampleCount = list(preferences?.onboarding_story_ids).length;
   const learned = paused ? [] : list(diagnostics?.learned_topics).filter(row => row && typeof row.id === 'string' && Number.isFinite(row.affinity) && row.affinity >= .35 && row.affinity <= 1).slice(0,6);
   return <div className="sampark-modal-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
@@ -43,15 +42,23 @@ export function IntelligenceProfile({ open, preferences, taxonomy, options, diag
       <div className="tax-profile-body">
         <section className="tax-profile-section"><div className="tax-profile-section-head"><h3>Your professional interests</h3><span>Selected by you</span></div>
           {worlds.length ? <div className="tax-profile-worlds">{worlds.map(id => {const world = list(options?.worlds).find(w => w.id === id);return <div className="tax-profile-world" key={id}><div className="tax-profile-world-art"><CardVisual kind={id} image={world?.image}/></div><strong>{world?.label || WORLD_LABELS[id]}</strong></div>;})}</div> : <p className="tax-profile-empty">{topics.length || outcomes.length || families.length ? 'Your existing detailed preferences are still active. You can add professional interests whenever you like.' : 'No professional interests selected. Explore a balanced feed or refine your interests.'}</p>}
-          {sampleCount > 0 && <div className="tax-profile-samples"><strong>{sampleCount} intelligence examples selected</strong>{sampleTopics.length > 0 && <Tags values={sampleTopics} taxonomy={taxonomy} group="topics"/>}<small>Topics derived from the examples you picked, not from tracked activity.</small></div>}
         </section>
-        <section className="tax-profile-section"><div className="tax-profile-section-head"><h3>Interests emerging from your activity</h3><span>Learned signals</span></div>
-          {paused ? <p className="tax-profile-empty">Learning is paused. Saved preferences remain unchanged.</p> : learned.length ? <><div className="tax-profile-learned">{learned.map(row => <div key={row.id}><span>{labelFor(taxonomy,'topics',row.id)}</span><span className="tax-profile-affinity" role="img" aria-label={row.affinity >= .7 ? 'Stronger activity signal' : 'Emerging activity signal'}><i style={{width:Math.round(row.affinity*100)+'%'}}/></span></div>)}</div><small className="tax-profile-note">Based on recent activity signals, not explicit selections or probabilities.</small></> : <p className="tax-profile-empty">Not enough consistent activity to show learned interests yet. Your profile will evolve as you explore intelligence.</p>}
+        <section className="tax-profile-section tax-profile-explicit">
+          <div className="tax-profile-section-head"><h3>Existing detailed preferences</h3><button type="button" className="tax-profile-advanced" onClick={onAdvanced}><Icon name="settings" size={14}/> Advanced personalization <Icon name="chevR" size={12}/></button></div>
+          {topics.length > 0 && <><strong>Topics</strong><Tags values={topics} taxonomy={taxonomy} group="topics"/></>}
+          {outcomes.length > 0 && <><strong>Work outcomes</strong><Tags values={outcomes} taxonomy={taxonomy} group="outcomes"/></>}
+          {families.length > 0 && <><strong>Source types</strong><Tags values={families} taxonomy={taxonomy} group="source_families"/></>}
+          {!topics.length && !outcomes.length && !families.length && <p className="tax-profile-empty">No detailed preferences selected. Use Advanced personalization to configure them.</p>}
         </section>
-        {(topics.length || outcomes.length || families.length) > 0 && <details className="tax-profile-details"><summary>Existing detailed preferences <Icon name="chevR" size={13}/></summary><div>{topics.length > 0 && <><strong>Topics</strong><Tags values={topics} taxonomy={taxonomy} group="topics"/></>}{outcomes.length > 0 && <><strong>Work outcomes</strong><Tags values={outcomes} taxonomy={taxonomy} group="outcomes"/></>}{families.length > 0 && <><strong>Source types</strong><Tags values={families} taxonomy={taxonomy} group="source_families"/></>}</div></details>}
         <button type="button" className="tax-profile-follow" onClick={onFollowing}><span className="tax-profile-follow-icon"><Icon name="bookmark" size={18}/></span><span><strong>Stories you're following</strong><small>Private to your profile{followingCount == null ? '' : ' · '+followingCount+' followed'}</small></span><Icon name="chevR" size={16}/></button>
+        <details className="tax-profile-details tax-profile-learned-details">
+          <summary tabIndex={0}>Interests emerging from your activity <Icon name="chevR" size={14}/></summary>
+          <div className="tax-profile-learned-content">
+          {paused ? <p className="tax-profile-empty">Learning is paused. Saved preferences remain unchanged.</p> : learned.length ? <><div className="tax-profile-learned">{learned.map(row => <div key={row.id}><span>{labelFor(taxonomy,'topics',row.id)}</span><span className="tax-profile-affinity" role="img" aria-label={row.affinity >= .7 ? 'Stronger activity signal' : 'Emerging activity signal'}><i style={{width:Math.round(row.affinity*100)+'%'}}/></span></div>)}</div><small className="tax-profile-note">Based on recent activity signals, not explicit selections or probabilities.</small></> : <p className="tax-profile-empty">Not enough consistent activity to show learned interests yet. Your profile will evolve as you explore intelligence.</p>}
+          </div>
+        </details>
       </div>
-      <footer className="tax-profile-footer"><button type="button" className="tax-profile-advanced" onClick={onAdvanced}><Icon name="settings" size={15}/> Advanced personalization</button><button type="button" className="btn-primary" onClick={onRefine}>{worlds.length || sampleCount ? 'Refine my interests' : 'Discover my interests'} <Icon name="arrowRight" size={15}/></button></footer>
+      <footer className="tax-profile-footer"><button type="button" className="btn-primary" onClick={onRefine}>{worlds.length || sampleCount ? 'Refine my interests' : 'Discover my interests'} <Icon name="arrowRight" size={15}/></button></footer>
     </section>
   </div>;
 }

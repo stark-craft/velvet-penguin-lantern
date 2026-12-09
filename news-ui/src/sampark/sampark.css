@@ -963,3 +963,10 @@ html[data-theme="dark"] .mfy-action-btn:hover { color: var(--primary); }
 /* Retained main workspaces do not occupy hidden layout. */
 .sampark-retained-workspace[hidden] { display: none !important; }
 .sampark-workspace-refresh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+
+/* Briefing archive: scoped filter, independent of the All News filter panel. */
+.sampark-history-region-filter{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.sampark-history-region-filter label{display:grid;gap:5px;font-size:11px;font-weight:650;color:var(--muted)}
+.sampark-history-region-filter select{min-width:148px;max-width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);font-size:12px}
+.sampark-history-region-filter small{font-size:11px;color:var(--muted)}
+.sampark-history-more{margin-top:12px}

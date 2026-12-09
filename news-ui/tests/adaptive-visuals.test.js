@@ -102,3 +102,22 @@ test('category labels share a single source and numeric coverage is not repeated
   assert.match(read('shared/SamparkArticleDossier.jsx'),/Source Coverage \(\{view.sourceCount\}\)/);
   assert.doesNotMatch(read('shared/dossierModel.js'),/\$\{sourceCount\} source/);
 });
+
+test('news fallback art hides duplicate tags only when no successfully loaded photo exists',()=>{
+  const css=read('shared/cardVisual.css');
+  const visual=read('shared/CardVisual.jsx');
+  assert.match(visual,/has-category-art/);
+  assert.match(visual,/newsArtworkPalette\(paletteIndex, defaultPalette\)/);
+  assert.match(css,/has-category-art\):not\(:has\([^\n]+data-loaded="true"/);
+  assert.match(css,/\.tax-news-category-tag/);
+  assert.match(css,/\.research-tag/);
+  assert.doesNotMatch(read('all-news/NewsCard.jsx'),/Multiple sources/);
+  assert.doesNotMatch(read('all-news/LatestNews.jsx'),/tsan-important-icon/);
+  for (const path of ['all-news/DayWiseNews.jsx','all-news/LatestNews.jsx','all-news/FeaturedCarousel.jsx','SamparkForYou.jsx','samsung-news/SamsungChannelContent.jsx']) assert.match(read(path),/paletteIndex=\{/);
+});
+test('briefing archives filter before applying the display limit',()=>{
+  const history=read('SamparkHistory.jsx');
+  assert.match(history,/filterArchiveRegion\(items, regionFilter\)/);
+  assert.match(history,/filteredItems\.slice\(0, visibleCount\)/);
+  assert.match(history,/Filter briefing archive by region/);
+});

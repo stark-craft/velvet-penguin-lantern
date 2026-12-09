@@ -37,3 +37,17 @@ export const NEWS_ART_PALETTES = [
 export function newsArtworkPalette(index, fallback) {
   return Number.isInteger(index) && index >= 0 ? NEWS_ART_PALETTES[index % NEWS_ART_PALETTES.length] : fallback;
 }
+
+// Archives may contain older region metadata objects or strings. Do not
+// silently classify a missing region as Global.
+export function archiveRegionLabel(item) {
+  const raw = metadataText(item?.region);
+  if (!raw) return 'Unknown';
+  const key = raw.toLowerCase().replace(/\s+/g,' ').trim();
+  if (['local','india','india / local','local / india','india/local','local/india','local (india)','india (local)'].includes(key)) return 'Local';
+  if (key === 'global' || key === 'international' || key === 'worldwide') return 'Global';
+  return key === 'unknown' ? 'Unknown' : raw;
+}
+export function filterArchiveRegion(items, region = 'all') {
+  return region === 'all' ? items : items.filter(item => archiveRegionLabel(item) === region);
+}
