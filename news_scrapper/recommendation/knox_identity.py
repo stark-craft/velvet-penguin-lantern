@@ -84,6 +84,13 @@ def assertion_signature(knox_id: str, timestamp: str, secret: bytes) -> str:
     return hmac.new(secret, message.encode("ascii"), hashlib.sha256).hexdigest()
 
 
+def _verify_document_binding(request: Request, employee: str) -> str:
+    expected = request.headers.getlist("x-techaxis-expected-principal")
+    if expected and (len(expected) != 1 or expected[0] != knox_principal(employee)):
+        raise HTTPException(401, "Employee session changed. Reopen TechAXis.")
+    return employee
+
+
 def resolve_knox_id(request: Request, *, now: float | None = None) -> str:
     mode = identity_mode()
     if mode == "knox_development":
@@ -92,7 +99,7 @@ def resolve_knox_id(request: Request, *, now: float | None = None) -> str:
             peer = ipaddress.ip_address(request.client.host if request.client else "")
             if not peer.is_loopback:
                 raise ValueError("not loopback")
-            return normalize_knox_id(os.environ.get("TECHAXIS_DEV_KNOX_ID", ""))
+            return _verify_document_binding(request, normalize_knox_id(os.environ.get("TECHAXIS_DEV_KNOX_ID", "")))
         except (ValueError, RuntimeError):
             raise HTTPException(401, "Knox development identity is only available locally.")
     if mode != "sampark_sso":
@@ -118,4 +125,4 @@ def resolve_knox_id(request: Request, *, now: float | None = None) -> str:
             raise ValueError("frontend identity mismatch")
     except (ValueError, UnicodeError):
         raise HTTPException(401, "Verified Sampark SSO identity is required.")
-    return employee
+    return _verify_document_binding(request, employee)

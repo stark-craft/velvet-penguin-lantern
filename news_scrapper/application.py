@@ -4098,6 +4098,27 @@ if cors_allowed_origins:
 
 
 validate_identity_config()
+_verified_knox_profiles = set()
+
+
+def _register_knox_profile(request):
+    principal = request.state.private_viewer_key
+    if principal in _verified_knox_profiles:
+        return
+    employee = request.state.knox_id
+    with tracker_lock:
+        if principal in _verified_knox_profiles:
+            return
+        profiles = load_viewer_profiles()
+        source = "verified_knox" if identity_mode() == "sampark_sso" else "knox_development"
+        previous = profiles.get(principal) or {}
+        if previous.get("knox_id") != employee or previous.get("identity_source") != source:
+            profiles[principal] = {"knox_id": employee, "display_name": employee, "identity_source": source}
+            save_viewer_profiles(profiles)
+        if len(_verified_knox_profiles) >= 8192:
+            _verified_knox_profiles.clear()
+        _verified_knox_profiles.add(principal)
+
 
 @app.middleware("http")
 async def bind_private_viewer(request: Request, call_next):
@@ -4111,6 +4132,13 @@ async def bind_private_viewer(request: Request, call_next):
         except HTTPException as error:
             return JSONResponse({"detail": error.detail}, status_code=error.status_code,
                                 headers={"Cache-Control": "no-store"})
+        if knox_enabled():
+            # Enforce same-origin mutation policy at the application as well
+            # as at the trusted Sampark gateway.
+            if request.method not in {"GET", "HEAD", "OPTIONS"} and request.headers.get("sec-fetch-site") == "cross-site":
+                return JSONResponse({"detail": "Cross-site mutation denied."}, status_code=403,
+                                    headers={"Cache-Control": "no-store"})
+            _register_knox_profile(request)
         if identity[1]:
             # Reserve any IP-keyed legacy desk for the first browser identity
             # created on that IP. The individual Saved/Briefing stores move
@@ -4144,7 +4172,7 @@ def get_profile(request: Request):
     config = get_profile_config(profile)
     response = {
         "status": "success",
-        "ip": get_client_ip(request),
+        "ip": "" if knox_enabled() else get_client_ip(request),
         "profile": public_profile_name(profile),
         "label": config["label"],
         "is_broadcast": False if UNIFIED_CORPUS_ENABLED else profile == BROADCAST_PROFILE,
@@ -5940,7 +5968,7 @@ def _voc_principal(request: Request):
 
 def _voc_label(request: Request, principal: str):
     if knox_enabled():
-        return get_signed_viewer_display_name(request), "verified_knox"
+        return get_signed_viewer_display_name(request), "verified_knox" if identity_mode() == "sampark_sso" else "knox_development"
     # Browser-scoped labels are not verified employee identities.
     try:
         record = capability_service.principal_record(principal)
@@ -7373,14 +7401,7 @@ def read_viewer_profile(request: Request):
     if knox_enabled():
         principal = get_private_viewer_key(request)
         employee = request.state.knox_id
-        # Register verified identity for admin analytics labels; never claim IP data.
-        with tracker_lock:
-            profiles = load_viewer_profiles()
-            previous = profiles.get(principal) or {}
-            if previous.get("knox_id") != employee:
-                profiles[principal] = {"knox_id": employee, "display_name": employee,
-                                       "identity_source": "verified_knox"}
-                save_viewer_profiles(profiles)
+        _register_knox_profile(request)
         return {"status": "success", "principal": principal, "knox_id": employee,
                 "display_name": employee, "email": "", "identity_mode": identity_mode()}
     ip = get_client_ip(request)
@@ -7477,21 +7498,27 @@ def _analytics_v2_report(request, first, last, *, individual=False, viewer_id=No
     from news_scrapper.analytics_reporting import report
     from news_scrapper.activity_store import digest
     _analytics_v2_access(request, individual)
+    profiles = load_viewer_profiles()
+    current_ids = None
+    if knox_enabled():
+        current_ids = {"browser:" + digest(principal) for principal, profile in profiles.items()
+                       if is_knox_principal(principal) and isinstance(profile, dict) and profile.get("knox_id")}
     try:
         result = report(ACTIVITY_STORE, first, last, viewer_id=viewer_id,
-                        include_viewers=individual, limit=limit, offset=offset, action=action)
+                        include_viewers=individual, limit=limit, offset=offset, action=action,
+                        current_viewer_ids=current_ids)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     if individual:
         # Exact signed-principal matches only. Never join by IP or infer a person.
         names = {}
-        for principal, profile in load_viewer_profiles().items():
+        for principal, profile in profiles.items():
             if isinstance(profile, dict) and profile.get("display_name"):
-                names["browser:" + digest(principal)] = (str(profile["display_name"])[:200], "verified_knox" if profile.get("identity_source") == "verified_knox" else "self_reported")
+                names["browser:" + digest(principal)] = (str(profile["display_name"])[:200], profile.get("identity_source") or "self_reported")
         for record in capability_service.list_principals():
             if record.get("principal") and record.get("display_name"):
-                names["browser:" + digest(record["principal"])] = (
-                    str(record.get("knox_id") or record["display_name"])[:200], "verified_knox" if record.get("knox_id") else "administrator_label")
+                names.setdefault("browser:" + digest(record["principal"]), (
+                    str(record.get("knox_id") or record["display_name"])[:200], "administrator_label"))
         for row in result.get("viewers", []):
             label, provenance = names.get(row["viewer_id"], ("Browser " + row["viewer_id"].split(":")[-1][:8], "pseudonymous"))
             row.update(display_name=label, name_source=provenance)

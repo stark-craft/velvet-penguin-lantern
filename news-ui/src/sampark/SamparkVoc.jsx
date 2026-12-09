@@ -84,7 +84,7 @@ function SubmitForm({onMine}) {
           className={'voc2-rating-option'+(draft.rating===i+1?' active':'')} onClick={()=>change('rating',draft.rating===i+1?null:i+1)}>
           <Icon name="star" size={19}/><span>{i+1} · {name}</span></button>)}
       </div></div>
-      <p className="voc2-muted">Please do not include passwords, credentials or confidential documents. Feedback is linked to your current browser identity until Sampark SSO is available.</p>
+      <p className="voc2-muted">Please do not include passwords, credentials or confidential documents. Feedback is linked to your current authenticated account in Knox mode, or your private browser identity in legacy mode.</p>
       {error&&<p className="voc2-error" role="alert">{error}</p>}
       <div className="voc2-submit"><button className="btn-primary" type="submit" disabled={busy||!draft.subject.trim()||!draft.message.trim()}>
         {busy?'Submitting…':'Submit feedback'}</button></div>
@@ -132,7 +132,7 @@ function TicketDetail({reviewer,id,onClose,onUpdated}) {
       <div className="voc2-detail-head"><div><h3>{item.subject}</h3><small>{item.id}</small></div><Status value={item.status}/></div>
       <div className="voc2-meta"><span>{KINDS[item.kind]||item.kind}</span><span>{CATEGORIES[item.category]||item.category}</span>
         <span>Rating: {item.rating==null?'Not rated':item.rating+'/5'}</span><span>Submitted: {stamp(item.created_at)} IST</span></div>
-      {reviewer&&<p className="voc2-muted">Submitted by: {item.viewer_name||'Browser viewer'} · {String(item.label_source||'browser').replaceAll('_',' ')} · not SSO verified</p>}
+      {reviewer&&<p className="voc2-muted">Submitted by: {item.viewer_name||'Browser viewer'} · {String(item.label_source||'browser').replaceAll('_',' ')} · {item.label_source === 'verified_knox' ? 'SSO verified' : item.label_source === 'knox_development' ? 'Local development identity' : 'Not SSO verified'}</p>}
       <p className="voc2-message">{item.message}</p>
       {reviewer&&edit&&<form className="voc2-form voc2-review-form" onSubmit={save}>
         <h3>Triage and response</h3>
@@ -193,7 +193,7 @@ function TicketList({reviewer,selected='',onSelect}) {
       {name:'Submitted',value:data?.statuses?.open},{name:'Acknowledged / in progress',value:data?(data.statuses?.acknowledged||0)+(data.statuses?.in_progress||0):null},
       {name:'Resolved',value:data?.statuses?.resolved},...(reviewer?[{name:'Average rating',value:data?.average_rating,empty:'Not rated'}]:[])].map(m=>
       <div className="voc2-metric" key={m.name}><span>{m.name}</span><strong>{!data?'—':m.value??m.empty??0}</strong></div>)}</div>
-    <Panel title={reviewer?'Review inbox':'My feedback'} note={reviewer?'Review, categorize and resolve submissions. Counts cover all feedback.':'Check the status of feedback submitted from this browser.'}>
+    <Panel title={reviewer?'Review inbox':'My feedback'} note={reviewer?'Review, categorize and resolve submissions. Counts cover all feedback.':'Check the status of feedback submitted by your current identity.'}>
       <form className="voc2-search" onSubmit={e=>{e.preventDefault();setSearch(query.trim());setOffset(0);}}>
         <input aria-label="Search feedback" value={query} onChange={e=>setQuery(e.target.value)} maxLength={200} placeholder={reviewer?'Search receipt, subject, message or viewer':'Search your feedback'}/>
         <button className="btn-secondary" type="submit">Search</button><button className="btn-secondary" type="button" onClick={()=>{setQuery('');setSearch('');setFilters({status:'',category:'',priority:'',kind:''});setOffset(0);refresh();}}>Clear</button>

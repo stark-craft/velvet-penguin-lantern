@@ -23,3 +23,13 @@ export function verifyIdentityPair(profile, access) {
   }
   return profile;
 }
+
+// Document-lifetime binding is an anti-mixing guard, never authentication.
+let verifiedPrincipal = '';
+export function bindVerifiedPrincipal(profile) {
+  if (isKnoxMode(profile?.identity_mode) && /^knox[0-9a-f]{64}$/.test(profile?.principal || '')) {
+    if (verifiedPrincipal && verifiedPrincipal !== profile.principal) throw new Error('Employee session changed. Reload TechAXis.');
+    verifiedPrincipal = profile.principal;
+  }
+}
+export function expectedKnoxPrincipal() { return verifiedPrincipal; }

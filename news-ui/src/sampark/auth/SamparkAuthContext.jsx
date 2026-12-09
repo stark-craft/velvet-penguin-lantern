@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { clearApiReadCache, getAccessCapabilities, getViewerProfile, logoutCapabilitySession, unlockCapabilitySession } from '../../news-scrapper/api.js';
-import { isKnoxMode, verifyIdentityPair } from './samparkIdentity.js';
+import { isKnoxMode, verifyIdentityPair, bindVerifiedPrincipal } from './samparkIdentity.js';
 
 const SamparkAuthContext = createContext(null);
 
@@ -14,7 +14,9 @@ export function SamparkAuthProvider({ children }) {
     const ticket = ++generation.current;
     const run = (async () => {
       try {
-        const [profile, access] = await Promise.all([getViewerProfile(), getAccessCapabilities()]);
+        // Profile first: establish the legacy cookie before the second request.
+        const profile = await getViewerProfile();
+        const access = await getAccessCapabilities();
         if (ticket !== generation.current) return;
         const viewer = verifyIdentityPair(profile, access);
         if (activePrincipal.current && activePrincipal.current !== viewer.principal) {
@@ -26,6 +28,7 @@ export function SamparkAuthProvider({ children }) {
           return;
         }
         activePrincipal.current = viewer.principal;
+        bindVerifiedPrincipal(viewer);
         setSnapshot({ viewer, capabilities: Array.isArray(access?.capabilities) ? access.capabilities : [],
           privilegedSessionActive: Boolean(access?.privileged_session_active), sessionRole:String(access?.session_role || ''), loading:false, error:'' });
       } catch (error) {
@@ -53,6 +56,7 @@ export function SamparkAuthProvider({ children }) {
     refresh();
     window.addEventListener('focus', onFocus);
     window.addEventListener('pageshow', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
     window.addEventListener('techaxis:identity-invalid', invalid);
     window.addEventListener('techaxis:sampark-identity-changed', changed);
     return () => {
@@ -60,6 +64,7 @@ export function SamparkAuthProvider({ children }) {
       pending.current = null;
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('pageshow', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
       window.removeEventListener('techaxis:identity-invalid', invalid);
       window.removeEventListener('techaxis:sampark-identity-changed', changed);
     };

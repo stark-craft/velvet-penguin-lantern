@@ -87,9 +87,9 @@ function Users({ first,last,allowed,revision }) {
   if (!allowed) return <Panel title="Individual activity is restricted"><p className="sa2-note">Requires analytics.users.view in addition to analytics.view. Ask an authorized access administrator.</p></Panel>;
   const d=detail.data;
   return <>
-    <Panel title="Viewer directory" note="Signed browser identities, not verified employee accounts. Labels may be administrator-assigned or self-reported.">
+    <Panel title="Viewer directory" note="Current Knox accounts use their authenticated employee ID. Historical browser identities are not inferred to be employees.">
       <form className="sa2-filters" onSubmit={e=>{e.preventDefault();setSearch(query.trim());setOffset(0);setSelected(null);}}>
-        <input aria-label="Find viewer" placeholder="Find viewer or browser ID" value={query} onChange={e=>setQuery(e.target.value)} /><button type="submit">Search</button>
+        <input aria-label="Find viewer" placeholder="Find Knox ID or viewer" value={query} onChange={e=>setQuery(e.target.value)} /><button type="submit">Search</button>
       </form>
       <Status state={list}/>
       {list.data && <><Table headers={['Viewer','Identity label','Active time','Events','Days active','Last seen']}>{list.data.viewers.map(v=><tr key={v.viewer_id}>
@@ -145,7 +145,7 @@ export default function SamparkAnalytics({ capabilities=[] }) {
         {d&&<>
           <p className="sa2-note">Updated {istStamp(d.generated_at)} · Historical imports are separate. Active time is an estimate, not a measure of employee productivity.</p>
           {tab==='Overview'&&<>
-            <div className="sa2-metrics"><Metric label="Active viewers" value={number(d.totals.viewers)} note="Distinct observed browsers"/><Metric label="Total active time" value={duration(d.totals.active_ms)}/><Metric label="Recorded idle time" value={duration(d.totals.idle_ms)}/><Metric label="Interaction events" value={number(d.totals.events)}/><Metric label="Qualified read signals" value={number(d.totals.qualified_reads)} note="Distinct recorded viewer/article/day keys"/><Metric label="Sessions" value={number(d.totals.sessions)}/></div>
+            <div className="sa2-metrics"><Metric label="Active viewers" value={number(d.totals.viewers)} note={d.identity_scope === 'knox' ? 'Distinct Knox accounts' : 'Distinct observed browsers'}/><Metric label="Total active time" value={duration(d.totals.active_ms)}/><Metric label="Recorded idle time" value={duration(d.totals.idle_ms)}/><Metric label="Interaction events" value={number(d.totals.events)}/><Metric label="Qualified read signals" value={number(d.totals.qualified_reads)} note="Distinct recorded viewer/article/day keys"/><Metric label="Sessions" value={number(d.totals.sessions)}/></div>
             <Panel title="Daily active time" note="Hover each bar for date, duration and event count."><Daily daily={d.daily}/></Panel>
             <div className="sa2-columns"><Panel title="Workspace engagement"><Bars data={d.workspace_ms} time/></Panel><Panel title="Interaction breakdown"><Bars data={d.actions}/></Panel></div>
             <Panel title="Daily activity"><Table headers={['Day','Viewers','Events','Active','Idle']}>{d.daily.map(day=><tr key={day.day}><td>{day.day}</td><td>{day.viewers}</td><td>{number(day.events)}</td><td>{duration(day.active_ms)}</td><td>{duration(day.idle_ms)}</td></tr>)}</Table></Panel>
@@ -153,7 +153,7 @@ export default function SamparkAnalytics({ capabilities=[] }) {
           {tab==='Content'&&<><div className="sa2-metrics"><Metric label="Article opens" value={number(count(d,'dossier_open'))}/><Metric label="Likes" value={number(count(d,'like'))}/><Metric label="Dislikes" value={number(count(d,'dislike'))}/><Metric label="Follows" value={number(count(d,'save_for_later'))}/><Metric label="Research opens" value={number(count(d,'research_open'))}/><Metric label="Exports generated" value={number(count(d,'export_generated'))}/></div><Panel title="Top content" note="Up to 100 records, ordered by active time. *Read-event count includes dwell and source opens; it is not a unique-reader metric. Content aliases may remain separate."><ContentTable items={d.content}/></Panel></>}
           {tab==='Navigation'&&<div className="sa2-columns"><Panel title="Workspace active time"><Bars data={d.workspace_ms} time/></Panel><Panel title="Observed visits and Samsung newsroom navigation"><Bars data={d.navigation}/></Panel></div>}
           {tab==='For You'&&<><div className="sa2-metrics"><Metric label="Qualified impressions" value={number(d.for_you.qualified_impression)}/><Metric label="Dossier opens" value={number(d.for_you.dossier_open)}/><Metric label="Dwell events" value={number(d.for_you.dossier_dwell)}/><Metric label="Source opens" value={number(d.for_you.source_open)}/><Metric label="Active time" value={duration(d.workspace_ms.for_you)}/></div><Panel title="For You interaction signals" note="Accepted recommendation events with a For You surface. Counts are not a unique impression conversion funnel."><Bars data={d.for_you}/></Panel></>}
-          {tab==='Legacy'&&<Panel title="Imported activity" note="Historical device snapshots only. No inferred employee identities, reconstructed reading time or merger into new browser totals."><Metric label="Imported events in range" value={number(d.legacy.events)}/><Bars data={d.legacy.actions}/></Panel>}
+          {tab==='Legacy'&&<Panel title="Imported activity" note="Historical IP/device imports and pre-Knox browser events are retained separately. No inferred employee identity or reconstructed reading time."><Metric label="Imported events in range" value={number(d.legacy.events)}/><Bars data={d.legacy.actions}/></Panel>}
         </>}
       </>}
     </div>

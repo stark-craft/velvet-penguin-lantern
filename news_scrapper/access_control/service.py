@@ -337,8 +337,18 @@ def list_principals() -> list[dict]:
             continue
         record = dict(raw) if isinstance(raw, dict) else {}
         record["principal"] = principal
-        record["capabilities"] = sorted(dynamic_capabilities(principal))
+        record["capabilities"] = sorted(knox_capabilities(principal) if knox_enabled() else dynamic_capabilities(principal))
         records.append(record)
+    if knox_enabled():
+        existing = {record["principal"]: record for record in records}
+        for employee in configured_admin_ids():
+            principal = knox_principal(employee)
+            if principal not in existing:
+                record = {"principal": principal, "knox_id": employee, "display_name": employee,
+                          "capabilities": sorted(ALL_CAPABILITIES), "known_ips": [], "grant_by_ip": False}
+                records.append(record)
+                existing[principal] = record
+            existing[principal]["bootstrap_admin"] = True
     records.sort(key=lambda item: (str(item.get("display_name") or "").casefold(), item["principal"]))
     return records
 

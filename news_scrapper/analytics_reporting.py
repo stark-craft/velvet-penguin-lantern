@@ -53,12 +53,14 @@ def _safe_detail(action, raw):
 
 
 def report(store, first=None, last=None, *, viewer_id=None, include_viewers=False,
-           limit=100, offset=0, action=None, today=None):
+           limit=100, offset=0, action=None, today=None, current_viewer_ids=None):
     days, lower, upper = date_range(first, last, today=today)
     if viewer_id is not None and not VIEWER_RE.fullmatch(viewer_id):
         raise ValueError("Invalid viewer identifier.")
     if viewer_id and not include_viewers:
         raise ValueError("Individual activity is restricted.")
+    if viewer_id and current_viewer_ids is not None and viewer_id not in current_viewer_ids:
+        raise ValueError("That identity is not a current Knox employee record.")
     begin, end = _utc_stamp(lower), _utc_stamp(upper)
     daily = {day: {"day": day, "active_ms": 0, "idle_ms": 0, "events": 0,
                    "viewers": set()} for day in days}
@@ -82,6 +84,9 @@ def report(store, first=None, last=None, *, viewer_id=None, include_viewers=Fals
         ):
             day = _event_day(stamp)
             if day not in daily:
+                continue
+            if current_viewer_ids is not None and vid not in current_viewer_ids:
+                legacy_actions[event_action] += 1
                 continue
             v = viewers[vid]
             v["events"] += 1
@@ -124,6 +129,8 @@ def report(store, first=None, last=None, *, viewer_id=None, include_viewers=Fals
             "SELECT viewer_id,start_ms,end_ms,surface,state,article_id,title FROM engagement_intervals "
             "WHERE " + where_time + " ORDER BY viewer_id,start_ms", time_params)
         for vid, group in groupby(cursor, key=lambda r: r[0]):
+            if current_viewer_ids is not None and vid not in current_viewer_ids:
+                continue
             rows = [r[1:] for r in group]
             result = summarize_intervals(rows, lower, upper)
             v = viewers[vid]
@@ -185,6 +192,7 @@ def report(store, first=None, last=None, *, viewer_id=None, include_viewers=Fals
         workspace.update(v["workspace_ms"])
     output = {
         "from": days[0], "to": days[-1], "timezone": "Asia/Kolkata",
+        "identity_scope": "knox" if current_viewer_ids is not None else "legacy",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "totals": {"viewers": len(viewers), "active_ms": sum(v["active_ms"] for v in viewers.values()),
                    "idle_ms": sum(v["idle_ms"] for v in viewers.values()),

@@ -1,3 +1,5 @@
+import { expectedKnoxPrincipal } from '../../sampark/auth/samparkIdentity.js';
+
 export const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 export const UPLOAD_REQUEST_TIMEOUT_MS = 180_000;
 
@@ -36,7 +38,17 @@ export async function fetchWithTimeout(input, options = {}, timeoutMs = DEFAULT_
   }, duration);
 
   try {
-    return await fetch(input, { ...options, signal: controller.signal });
+    let requestOptions = options;
+    const expected = expectedKnoxPrincipal();
+    if (expected && typeof window !== 'undefined') {
+      const raw = typeof input === 'string' || input instanceof URL ? input : input.url;
+      if (new URL(raw, window.location.href).origin === window.location.origin) {
+        const headers = new Headers(options.headers || (input instanceof Request ? input.headers : undefined));
+        headers.set('X-TechAXis-Expected-Principal', expected);
+        requestOptions = { ...options, headers };
+      }
+    }
+    return await fetch(input, { ...requestOptions, signal: controller.signal });
   } catch (error) {
     if (timeoutError) throw timeoutError;
     throw error;

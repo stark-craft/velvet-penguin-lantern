@@ -108,7 +108,7 @@ export default function SamparkAccess({ capabilities = [], onAccessChanged, view
           <strong>{r.display_name || 'Unnamed viewer'}</strong>
           <small>{knoxMode ? `Knox ID: ${r.knox_id || 'New employee'}` : `Viewer: ${String(r.principal).slice(0, 12)}… · Network access: ${(r.known_ips || []).length ? r.known_ips.join(', ') + (r.grant_by_ip ? ' (grants access)' : ' (descriptive only)') : 'none'}`} · Capabilities: {(r.capabilities || []).length ? r.capabilities.join(', ') : 'none'}</small>
           {rowErrors[r.principal] && <div role="alert" style={{ color: '#b91c1c', fontSize: 12, marginTop: 6 }}>{rowErrors[r.principal]}</div>}
-          {editing === r.principal
+          {r.bootstrap_admin ? <p className="sampark-workspace-note">Bootstrap administrator · managed in server configuration</p> : editing === r.principal
             ? <RowEditor key={r.principal} knoxMode={knoxMode} record={r} busy={Boolean(rowBusy[r.principal])} error={null} saved={rowSaved[r.principal]} onSave={saveRow} onCancel={() => setEditing('')} />
             : <div style={{ marginTop: 6 }}><button className="btn-secondary" onClick={() => setEditing(r.principal)} type="button">Edit</button></div>}
         </article>
