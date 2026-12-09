@@ -4,6 +4,7 @@ import Icon from '../news-scrapper/components/Icon.jsx';
 import { applySamparkTheme, readSamparkTheme, saveSamparkTheme } from './theme.js';
 import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
 import AdvancedPersonalization from './AdvancedPersonalization.jsx';
+import { isKnoxMode } from './auth/samparkIdentity.js';
 import {
   getViewerPreferences,
   logoutCapabilitySession,
@@ -103,6 +104,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
 
   // Server-authoritative session truth: capabilities alone never prove a
   // privileged session (network/principal grants also contribute).
+  const knoxMode = isKnoxMode(viewer?.identity_mode);
   const hasPrivilegedSession = Boolean(privilegedSessionActive);
   const accessStatusLabel = hasPrivilegedSession ? `Privileged session active${sessionRole ? ` · ${sessionRole}` : ''}` : 'Standard access — IP/network permissions';
 
@@ -135,7 +137,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
       let nextViewer = viewer;
       const cleanName = name.trim();
       const cleanEmail = email.trim();
-      const profileChanged = cleanName !== String(viewer?.display_name || '').trim() || cleanEmail !== String(viewer?.email || '').trim();
+      const profileChanged = !knoxMode && (cleanName !== String(viewer?.display_name || '').trim() || cleanEmail !== String(viewer?.email || '').trim());
       // A view-only change must remain saveable even if the optional viewer
       // profile has not been filled in yet.
       if (profileChanged && cleanName.length < 2) {
@@ -255,9 +257,10 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
       <header className="modal-header"><h2 id="settings-title">Settings</h2><button aria-label="Close settings" onClick={cancelWithoutSave} type="button"><Icon name="x" size={18} /></button></header>
       <div className="modal-body">
         <section className="settings-section"><h3><Icon name="user" size={16} />Profile</h3>
+          {knoxMode ? <><p className="settings-note">Authenticated employee · {viewer?.identity_mode === 'knox_development' ? 'Local Knox development' : 'Sampark SSO'}</p><label className="settings-field"><span>Knox ID</span><input readOnly value={viewer?.knox_id || ''}/></label></> : <>
           <label className="settings-field"><span>Display name</span><input aria-describedby={fieldError ? 'display-name-error' : undefined} aria-invalid={Boolean(fieldError)} autoComplete="nickname" maxLength={80} onChange={(event) => { setName(event.target.value); if (fieldError) setFieldError(''); }} value={name} /></label>
           {fieldError && <p className="sampark-field-error" id="display-name-error" role="alert">⚠ {fieldError}</p>}
-          <label className="settings-field"><span>Email <small>optional</small></span><input autoComplete="email" onChange={(event) => setEmail(event.target.value)} type="email" value={email} /></label>
+          <label className="settings-field"><span>Email <small>optional</small></span><input autoComplete="email" onChange={(event) => setEmail(event.target.value)} type="email" value={email} /></label></>}
         </section>
         <section className="settings-section"><h3><Icon name="shield" size={16} />Privacy</h3>
           <ToggleRow checked={draft.saveSearchHistory} focusKey="remember_search_history" onChange={(value) => setOption('saveSearchHistory', value)}>Remember Search History</ToggleRow>
@@ -267,7 +270,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
           <div className="sampark-privacy-status" role="status"><strong>Privacy status</strong><span>{privacyStatus}</span></div>
         </section>
         <section className="settings-section"><h3><Icon name="layers" size={16} />Advanced Personalization</h3><p className="settings-note">Fine-tune intelligence topics, outcomes, sources and regions.</p><button className="btn-secondary" disabled={!advancedConfig?.taxonomy || Boolean(busy)} onClick={() => setAdvancedOpen(true)} type="button">Configure advanced preferences</button></section>
-        <section className="settings-section" data-no-translate><h3><Icon name="key" size={16} />Login & access</h3><p className="settings-note">Network permissions apply automatically. A role key adds protected tools. {accessStatusLabel}.</p><label className="settings-field"><span>Role to unlock</span><select onChange={(event) => setRole(event.target.value)} value={role}><option value="director">Director</option><option value="gatekeeper">Gatekeeper</option><option value="analytics">Analytics</option><option value="editor">Editor</option><option value="executive">Executive Control</option></select></label><label className="settings-field"><span>Access key</span><input autoComplete="current-password" onChange={(event) => setKey(event.target.value)} type="password" value={key} /></label><div className="settings-inline-actions"><button disabled={busy === 'access' || !key.trim()} onClick={() => changeAccess(false)} type="button">Log in</button><button disabled={busy === 'access'} onClick={() => changeAccess(true)} type="button">Log out role session</button></div><p className="settings-note">{capabilities?.length || 0} permissions active · {hasPrivilegedSession ? 'Privileged session' : 'Standard/network'}</p></section>
+        {knoxMode ? <section className="settings-section"><h3><Icon name="shield" size={16}/> Account access</h3><p className="settings-note">Access is assigned to your Knox ID. {capabilities?.length || 0} permissions active. Sign in or out through Sampark.</p></section> : <section className="settings-section" data-no-translate><h3><Icon name="key" size={16} />Login & access</h3><p className="settings-note">Network permissions apply automatically. A role key adds protected tools. {accessStatusLabel}.</p><label className="settings-field"><span>Role to unlock</span><select onChange={(event) => setRole(event.target.value)} value={role}><option value="director">Director</option><option value="gatekeeper">Gatekeeper</option><option value="analytics">Analytics</option><option value="editor">Editor</option><option value="executive">Executive Control</option></select></label><label className="settings-field"><span>Access key</span><input autoComplete="current-password" onChange={(event) => setKey(event.target.value)} type="password" value={key} /></label><div className="settings-inline-actions"><button disabled={busy === 'access' || !key.trim()} onClick={() => changeAccess(false)} type="button">Log in</button><button disabled={busy === 'access'} onClick={() => changeAccess(true)} type="button">Log out role session</button></div><p className="settings-note">{capabilities?.length || 0} permissions active · {hasPrivilegedSession ? 'Privileged session' : 'Standard/network'}</p></section>}
         <section className="settings-section"><h3><Icon name="layers" size={16} />Appearance</h3>
           <label className="settings-field"><span>Theme (preview now, keep with Save Settings)</span><select aria-label="Color theme" onChange={(event) => { const next = event.target.value; setTheme(next); applySamparkTheme(next); }} value={theme}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
           <p className="settings-note">Applies to dialogs, cards, tables, and controls on this browser. Choosing a theme previews it; Cancel restores the previous theme.</p>

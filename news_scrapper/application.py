@@ -6279,8 +6279,8 @@ def add_not_interested(request: Request, background_tasks: BackgroundTasks, payl
         "entities": payload.get("entities", {}),
         "profile": profile,
         "rejected_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "rejected_by": payload.get("rejected_by", "authorized kill switch"),
-        "rejected_by_ip": authorized_ip,
+        "rejected_by": get_signed_viewer_display_name(request) if knox_enabled() else payload.get("rejected_by", "authorized kill switch"),
+        **({"rejected_by_id": authorized_ip} if knox_enabled() else {"rejected_by_ip": authorized_ip}),
     }
     store_before = []
     store_changed = False
@@ -7604,10 +7604,8 @@ def get_analytics(request: Request, key: str = Query(None)):
         "known_team_member_count": known_count,
         "unknown_device_count": len(summary) - known_count,
         "date": today,
-        "viewer": {
-            "ip": ip,
-            "owner": get_team_owner_for_ip(ip) or "Unknown",
-        },
+        "viewer": ({"knox_id": get_signed_viewer_display_name(request), "owner": get_signed_viewer_display_name(request)}
+                   if knox_enabled() else {"ip": ip, "owner": get_team_owner_for_ip(ip) or "Unknown"}),
         "team_ip_map": {} if knox_enabled() else TEAM_IP_MAP,
         "devices": summary,
     }

@@ -1,0 +1,25 @@
+// Single Sampark integration seam. The host may set this runtime object
+// before mounting TechAXis. It is a display/routing hint, NOT a credential.
+// Server-side gateway authentication remains mandatory.
+export function samparkIdentityHint() {
+  if (typeof window === 'undefined') return '';
+  const value = window.__TECHAXIS_SAMPARK_IDENTITY__?.knoxId;
+  return typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(value.trim())
+    ? value.trim().toLowerCase() : '';
+}
+export function isKnoxMode(identityMode) {
+  return identityMode === 'knox_development' || identityMode === 'sampark_sso';
+}
+export function verifyIdentityPair(profile, access) {
+  if (!profile?.principal || profile.principal !== access?.principal) {
+    throw new Error('Employee session changed. Reopen TechAXis from Sampark.');
+  }
+  if (isKnoxMode(profile.identity_mode)) {
+    if (profile.identity_mode !== access.identity_mode || !profile.knox_id || profile.knox_id !== access.knox_id) {
+      throw new Error('Employee identity could not be verified.');
+    }
+    const hint = samparkIdentityHint();
+    if (hint && hint !== profile.knox_id) throw new Error('Sampark employee session does not match the verified identity.');
+  }
+  return profile;
+}

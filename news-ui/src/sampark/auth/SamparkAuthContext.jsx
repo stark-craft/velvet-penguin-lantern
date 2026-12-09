@@ -1,81 +1,91 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { getAccessCapabilities, getViewerProfile, logoutCapabilitySession, unlockCapabilitySession } from '../../news-scrapper/api.js';
-
-// Abstraction seam for current standalone auth vs future Sampark SSO.
-// Current provider uses existing capability session (role+key + HttpOnly cookie) + viewer profile.
-// Future SSO provider will replace unlock/logout with trusted Sampark identity without changing consumers.
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { clearApiReadCache, getAccessCapabilities, getViewerProfile, logoutCapabilitySession, unlockCapabilitySession } from '../../news-scrapper/api.js';
+import { isKnoxMode, verifyIdentityPair } from './samparkIdentity.js';
 
 const SamparkAuthContext = createContext(null);
 
 export function SamparkAuthProvider({ children }) {
-  const [viewer, setViewer] = useState(null);
-  const [viewerLoading, setViewerLoading] = useState(true);
-  const [capabilities, setCapabilities] = useState([]);
-  const [capabilitiesLoading, setCapabilitiesLoading] = useState(true);
-  const [privilegedSessionActive, setPrivilegedSessionActive] = useState(false);
-  const [sessionRole, setSessionRole] = useState('');
-  const [error, setError] = useState('');
-
+  const [snapshot, setSnapshot] = useState({ viewer: null, capabilities: [], privilegedSessionActive: false, sessionRole: '', loading: true, error: '' });
+  const activePrincipal = useRef('');
+  const generation = useRef(0);
+  const pending = useRef(null);
   const refresh = useCallback(async () => {
-    setCapabilitiesLoading(true);
-    try {
-      const cap = await getAccessCapabilities();
-      setCapabilities(Array.isArray(cap?.capabilities) ? cap.capabilities : []);
-      setPrivilegedSessionActive(Boolean(cap?.privileged_session_active));
-      setSessionRole(String(cap?.session_role || ''));
-      setError('');
-    } catch (e) {
-      setError(e?.message || 'Access could not be verified.');
-      setCapabilities([]);
-      setPrivilegedSessionActive(false);
-      setSessionRole('');
-    } finally {
-      setCapabilitiesLoading(false);
-    }
-    setViewerLoading(true);
-    try {
-      const prof = await getViewerProfile();
-      setViewer(prof);
-    } catch (e) {
-      setViewer(null);
-    } finally {
-      setViewerLoading(false);
-    }
+    if (pending.current) return pending.current;
+    const ticket = ++generation.current;
+    const run = (async () => {
+      try {
+        const [profile, access] = await Promise.all([getViewerProfile(), getAccessCapabilities()]);
+        if (ticket !== generation.current) return;
+        const viewer = verifyIdentityPair(profile, access);
+        if (activePrincipal.current && activePrincipal.current !== viewer.principal) {
+          // Drop all mounted views and in-flight caches before a new employee
+          // can use this document. Sampark must also reload on account changes.
+          clearApiReadCache();
+          setSnapshot({ viewer:null, capabilities:[], privilegedSessionActive:false, sessionRole:'', loading:true, error:'' });
+          window.location.reload();
+          return;
+        }
+        activePrincipal.current = viewer.principal;
+        setSnapshot({ viewer, capabilities: Array.isArray(access?.capabilities) ? access.capabilities : [],
+          privilegedSessionActive: Boolean(access?.privileged_session_active), sessionRole:String(access?.session_role || ''), loading:false, error:'' });
+      } catch (error) {
+        if (ticket !== generation.current) return;
+        clearApiReadCache();
+        setSnapshot({ viewer:null, capabilities:[], privilegedSessionActive:false, sessionRole:'', loading:false, error:error?.message || 'Access could not be verified.' });
+      }
+    })();
+    pending.current = run;
+    try { await run; } finally { if (pending.current === run) pending.current = null; }
   }, []);
 
   useEffect(() => {
+    const invalid = () => {
+      generation.current += 1;
+      pending.current = null;
+      clearApiReadCache();
+      setSnapshot({ viewer:null, capabilities:[], privilegedSessionActive:false, sessionRole:'', loading:false, error:'Employee session expired. Reopen TechAXis from Sampark.' });
+    };
+    const changed = () => {
+      invalid();
+      window.location.reload();
+    };
+    const onFocus = () => { if (document.visibilityState === 'visible') refresh(); };
     refresh();
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('pageshow', onFocus);
+    window.addEventListener('techaxis:identity-invalid', invalid);
+    window.addEventListener('techaxis:sampark-identity-changed', changed);
+    return () => {
+      generation.current += 1;
+      pending.current = null;
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pageshow', onFocus);
+      window.removeEventListener('techaxis:identity-invalid', invalid);
+      window.removeEventListener('techaxis:sampark-identity-changed', changed);
+    };
   }, [refresh]);
 
+  const ssoMode = isKnoxMode(snapshot.viewer?.identity_mode);
   const login = useCallback(async (role, key) => {
+    if (ssoMode) throw new Error('Permissions are managed by Knox ID.');
     const cleanKey = String(key || '').trim();
     if (!cleanKey) throw new Error('Enter an access key.');
     await unlockCapabilitySession(role, cleanKey);
     await refresh();
-  }, [refresh]);
-
+  }, [refresh, ssoMode]);
   const logout = useCallback(async () => {
+    if (ssoMode) throw new Error('Sign out through Sampark.');
     await logoutCapabilitySession();
     await refresh();
-  }, [refresh]);
+  }, [refresh, ssoMode]);
 
   const value = {
-    viewer,
-    viewerLoading,
-    capabilities,
-    capabilitiesLoading,
-    privilegedSessionActive,
-    sessionRole,
-    error,
-    isPrivileged: privilegedSessionActive,
-    refresh,
-    login,
-    logout,
-    // SSO seam: future provider will set ssoMode true and supply samparkPrincipal
-    ssoMode: false,
-    samparkPrincipal: null,
+    viewer:snapshot.viewer, capabilities:snapshot.capabilities,
+    viewerLoading:snapshot.loading, capabilitiesLoading:snapshot.loading,
+    privilegedSessionActive:snapshot.privilegedSessionActive, sessionRole:snapshot.sessionRole,
+    error:snapshot.error, isPrivileged:snapshot.privilegedSessionActive,
+    refresh, login, logout, ssoMode, samparkPrincipal:snapshot.viewer?.knox_id || null,
   };
-
   return <SamparkAuthContext.Provider value={value}>{children}</SamparkAuthContext.Provider>;
 }
 
@@ -84,5 +94,4 @@ export function useSamparkAuth() {
   if (!ctx) throw new Error('useSamparkAuth must be used within SamparkAuthProvider');
   return ctx;
 }
-
 export default SamparkAuthContext;

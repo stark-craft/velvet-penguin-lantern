@@ -206,6 +206,7 @@ export default function SamparkApp() {
 
   // Recommendation status remains viewer-specific, fetched once; also mirror server authoritative search history preference
   useEffect(() => {
+    if (!viewer?.principal) return undefined;
     let cancelled = false;
     getRecommendationStatus().then((result) => {
       if (cancelled) return;
@@ -339,7 +340,8 @@ export default function SamparkApp() {
   const workspaceCapabilities = auth?.capabilities || capabilities;
   const cacheScope = workspaceScope(auth ? auth.viewer : viewer, workspaceCapabilities,
     auth?.sessionRole, auth?.privilegedSessionActive);
-  const waitingForIdentity = Boolean(auth && !auth.viewer && (auth.viewerLoading || auth.capabilitiesLoading));
+  const waitingForIdentity = Boolean(auth && !auth.viewer);
+  const identityFailed = waitingForIdentity && !auth.viewerLoading && !auth.capabilitiesLoading;
   const openCreateNews = () => navigate('/create', { state: { backgroundLocation: location } });
   const sharedId = !backgroundLocation && ['/all-news','/samsung-news'].includes(location.pathname)
     ? new URLSearchParams(location.search).get('article') : null;
@@ -375,15 +377,15 @@ export default function SamparkApp() {
       <nav aria-label="TechAXis sections" className="main-tabs"><NavLink className={tabClass('/for-you')} to="/for-you"><Icon name="sparkle" size={16} />For You</NavLink><NavLink className={tabClass('/all-news')} to="/all-news"><Icon name="globe" size={16} />All News</NavLink><NavLink className={tabClass('/research')} to="/research"><Icon name="file" size={16} />Research</NavLink><NavLink className={tabClass('/samsung-news')} to="/samsung-news"><Icon name="layers" size={16} />Samsung News</NavLink></nav>
       <main className="content-area" id="news-main-content" tabIndex={-1}>
         {!waitingForIdentity && <RetainedMainWorkspaces key={cacheScope} location={workspaceLocation} capabilities={workspaceCapabilities} viewerName={displayName} />}
-        {waitingForIdentity && workspaceKey(workspaceLocation.pathname) && <div className="tsan-loading" role="status"><span className="sampark-spinner" /> Preparing your workspace…</div>}
-        {!workspaceKey(workspaceLocation.pathname) && <Routes location={workspaceLocation}>
-          <Route path="/" element={<Navigate replace to="/for-you" />} /><Route path="/index.html" element={<Navigate replace to="/for-you" />} /><Route path="/home" element={<Navigate replace to="/all-news" />} /><Route path="/samsung-internal" element={<Navigate replace to="/samsung-news" />} /><Route path="/create" element={<SamparkCreate />} /><Route path="/login" element={<SamparkLogin />} /><Route path="/following" element={<SamparkFollowing />} /><Route path="/hidden" element={<SamparkHidden />} /><Route path="/history" element={<SamparkHistory capabilities={capabilities} />} /><Route path="/voc" element={<SamparkVoc key={cacheScope} capabilities={capabilities} />} /><Route path="/review" element={<SamparkReview capabilities={capabilities} />} /><Route path="/approved" element={<SamparkApproved capabilities={capabilities} />} /><Route path="/gatekeeper" element={<SamparkGatekeeper capabilities={capabilities} />} /><Route path="/sources" element={<SamparkSources capabilities={capabilities} />} /><Route path="/scheduler" element={<SamparkScheduler capabilities={capabilities} />} /><Route path="/analytics" element={<SamparkAnalytics capabilities={capabilities} />} /><Route path="/access" element={<SamparkAccess capabilities={capabilities} onAccessChanged={refreshAccess} />} /><Route path="/search" element={<SamparkSearchResults key={viewer?.principal || 'pending'} query={query} />} /><Route path="*" element={<Navigate replace to="/for-you" />} />
+        {waitingForIdentity && (identityFailed ? <div className="tsan-error" role="alert"><p>Open TechAXis through your authenticated Sampark session.</p><button className="btn-secondary" type="button" onClick={() => auth.refresh()}>Retry identity verification</button></div> : <div className="tsan-loading" role="status"><span className="sampark-spinner" /> Preparing your workspace…</div>)}
+        {!waitingForIdentity && !workspaceKey(workspaceLocation.pathname) && <Routes key={cacheScope} location={workspaceLocation}>
+          <Route path="/" element={<Navigate replace to="/for-you" />} /><Route path="/index.html" element={<Navigate replace to="/for-you" />} /><Route path="/home" element={<Navigate replace to="/all-news" />} /><Route path="/samsung-internal" element={<Navigate replace to="/samsung-news" />} /><Route path="/create" element={<SamparkCreate />} /><Route path="/login" element={<SamparkLogin />} /><Route path="/following" element={<SamparkFollowing />} /><Route path="/hidden" element={<SamparkHidden />} /><Route path="/history" element={<SamparkHistory capabilities={capabilities} />} /><Route path="/voc" element={<SamparkVoc key={cacheScope} capabilities={capabilities} />} /><Route path="/review" element={<SamparkReview capabilities={capabilities} />} /><Route path="/approved" element={<SamparkApproved capabilities={capabilities} />} /><Route path="/gatekeeper" element={<SamparkGatekeeper capabilities={capabilities} />} /><Route path="/sources" element={<SamparkSources capabilities={capabilities} />} /><Route path="/scheduler" element={<SamparkScheduler capabilities={capabilities} />} /><Route path="/analytics" element={<SamparkAnalytics capabilities={capabilities} />} /><Route path="/access" element={<SamparkAccess capabilities={capabilities} onAccessChanged={refreshAccess} viewer={auth?.viewer || viewer} />} /><Route path="/search" element={<SamparkSearchResults key={viewer?.principal || 'pending'} query={query} />} /><Route path="*" element={<Navigate replace to="/for-you" />} />
         </Routes>}
         {!waitingForIdentity && sharedId !== null && <SharedArticleReader
           key={cacheScope+':'+sharedId+':'+location.pathname} shareId={sharedId}
           workspace={location.pathname.slice(1)} onClose={closeSharedArticle}
           onWorkspace={next=>navigate({pathname:'/'+next,search:location.search},{replace:true})}/>}
-        {backgroundLocation && (
+        {!waitingForIdentity && backgroundLocation && (
           <Routes>
             <Route path="/create" element={<SamparkCreateModal onClose={() => navigate(-1)} />} />
           </Routes>
@@ -395,6 +397,6 @@ export default function SamparkApp() {
       setSettings(nextSettings); setViewer(nextViewer); if (auth?.refresh) await auth.refresh(); if (!nextSettings.saveSearchHistory) { setSearchHistory({ owner: '', items: [] }); window.localStorage.removeItem(getNamespacedHistoryKey(nextViewer || viewer)); window.localStorage.removeItem(SEARCH_HISTORY_KEY); } else if (nextViewer?.principal) { // refresh namespaced history after viewer change
         setSearchHistory({ owner: nextViewer.principal, items: readSearchHistoryForViewer(nextViewer) });
       }
-    }} open={settingsOpen} settings={settings} viewer={viewer} />
+    }} open={!waitingForIdentity && settingsOpen} settings={settings} viewer={viewer} />
   </div>;
 }

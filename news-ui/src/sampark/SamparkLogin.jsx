@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { useNavigate, NavLink } from 'react-router-dom';
+import { useNavigate, NavLink, Navigate } from 'react-router-dom';
 import Icon from '../news-scrapper/components/Icon.jsx';
 import { useSamparkAuth } from './auth/SamparkAuthContext.jsx';
 
 export default function SamparkLogin() {
   const navigate = useNavigate();
-  const { capabilities, login } = useSamparkAuth();
+  const { capabilities, login, ssoMode } = useSamparkAuth();
   const [role, setRole] = useState('director');
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,6 +29,7 @@ export default function SamparkLogin() {
   };
 
   const isAuthed = capabilities.length > 0;
+  if (ssoMode) return <Navigate to="/for-you" replace/>;
 
   return (
     <div className="sampark-login-page">

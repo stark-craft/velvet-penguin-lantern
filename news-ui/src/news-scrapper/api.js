@@ -1,5 +1,6 @@
 // Thin API wrappers. In dev, vite proxies these paths to the backend.
 import { getFingerprint, getSessionId } from './utils/session.js';
+import { samparkIdentityHint } from '../sampark/auth/samparkIdentity.js';
 import { beginReactionWrite, endReactionWrite, publishReactionUpdate } from './utils/reactionSync.js';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
@@ -57,6 +58,7 @@ function notifyDataChange(url, method) {
 
 async function jsonFetch(url, opts = {}) {
   const profileOverride = selectedProfileOverride();
+  const knoxHint = samparkIdentityHint();
   const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...fetchOptions } = opts;
   const method = String(fetchOptions.method || 'GET').toUpperCase();
   // Coalesce key includes the resolved profile override and explicit headers
@@ -65,7 +67,7 @@ async function jsonFetch(url, opts = {}) {
   // cancel the shared underlying request for other callers.
   const { signal: callerSignal, ...sharedOptions } = fetchOptions;
   const cacheKey = method === 'GET'
-    ? `${method} ${url} ${profileOverride} ${JSON.stringify(sharedOptions.headers || {})}`
+    ? `${method} ${url} ${profileOverride} ${knoxHint} ${JSON.stringify(sharedOptions.headers || {})}`
     : '';
   if (cacheKey && JSON_IN_FLIGHT.has(cacheKey)) {
     return abortableSharedPromise(JSON_IN_FLIGHT.get(cacheKey).promise, callerSignal);
@@ -77,6 +79,7 @@ async function jsonFetch(url, opts = {}) {
       headers: {
         'Content-Type': 'application/json',
         ...(profileOverride ? { 'X-Sense-Profile': profileOverride } : {}),
+        ...(knoxHint ? { 'X-TechAXis-Knox-Hint': knoxHint } : {}),
         ...(sharedOptions.headers || {}),
       },
     }, timeoutMs);
@@ -121,7 +124,7 @@ function abortableSharedPromise(promise, signal) {
  */
 async function cachedJsonFetch(url, { staleMs = 30_000, maxStaleMs = 5 * 60_000, signal } = {}) {
   const now = Date.now();
-  const cacheKey = `${selectedProfileOverride()}|${url}`;
+  const cacheKey = `${samparkIdentityHint()}|${selectedProfileOverride()}|${url}`;
   const cached = GET_CACHE.get(cacheKey);
   const age = cached ? now - cached.savedAt : Number.POSITIVE_INFINITY;
   if (cached && age <= staleMs) return cached.data;
@@ -151,7 +154,7 @@ async function cachedJsonFetch(url, { staleMs = 30_000, maxStaleMs = 5 * 60_000,
     // A background refresh cannot update React consumers by itself. Await the
     // shared fresh read so mounted routes converge, but keep the last known
     // value as the resilient fallback when the refresh fails.
-    return abortableSharedPromise(refresh().catch(() => cached.data), signal);
+    return abortableSharedPromise(refresh().catch(error => { if (error?.status === 401 || error?.status === 403) throw error; return cached.data; }), signal);
   }
   return abortableSharedPromise(refresh(), signal);
 }
@@ -160,9 +163,10 @@ async function cachedJsonFetch(url, { staleMs = 30_000, maxStaleMs = 5 * 60_000,
 // form boundary; adding one manually would break the request.
 async function uploadFetch(url, formData, method = 'POST') {
   const profileOverride = selectedProfileOverride();
+  const knoxHint = samparkIdentityHint();
   const res = await fetchWithTimeout(BASE + url, {
     method,
-    headers: profileOverride ? { 'X-Sense-Profile': profileOverride } : undefined,
+    headers: { ...(profileOverride ? { 'X-Sense-Profile': profileOverride } : {}), ...(knoxHint ? { 'X-TechAXis-Knox-Hint': knoxHint } : {}) },
     body: formData,
   }, UPLOAD_REQUEST_TIMEOUT_MS);
   const body = await readApiResponse(res);
@@ -184,6 +188,10 @@ async function readApiResponse(res) {
       : rawDetail;
     const error = new Error(detail || `${res.status} ${res.statusText}`);
     error.status = res.status;
+    if (res.status === 401 && typeof window !== 'undefined') {
+      clearApiReadCache();
+      window.dispatchEvent(new Event('techaxis:identity-invalid'));
+    }
     error.payload = body;
     if (rawDetail && typeof rawDetail === 'object') {
       error.operation = rawDetail.operation;
@@ -563,7 +571,7 @@ export const sendEngagementIntervals = (principal, intervals, { keepalive = fals
 // ---------- Status ----------
 export const getStatus = () => cachedJsonFetch('/status', { staleMs: 10_000, maxStaleMs: 30_000 });
 export const getProfile = () => jsonFetch('/profile');
-export const getViewerProfile = () => cachedJsonFetch('/viewer/profile', { staleMs: 60_000 });
+export const getViewerProfile = () => jsonFetch('/viewer/profile', { cache: 'no-store' });
 export const updateViewerProfile = (profile) =>
   jsonFetch('/viewer/profile', {
     method: 'POST',

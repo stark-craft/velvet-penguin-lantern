@@ -113,6 +113,9 @@ def resolve_knox_id(request: Request, *, now: float | None = None) -> str:
             raise ValueError("invalid signature")
         if not hmac.compare_digest(signature, assertion_signature(employee, timestamp, secret)):
             raise ValueError("invalid assertion")
+        hints = request.headers.getlist("x-techaxis-knox-hint")
+        if hints and (len(hints) != 1 or normalize_knox_id(hints[0]) != employee):
+            raise ValueError("frontend identity mismatch")
     except (ValueError, UnicodeError):
         raise HTTPException(401, "Verified Sampark SSO identity is required.")
     return employee

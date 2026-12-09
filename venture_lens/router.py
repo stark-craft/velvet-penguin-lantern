@@ -11,6 +11,8 @@ from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Query, Requ
 from core.profile import client_ip
 from core.settings import VENTURE_LENS_RUNTIME_DIR
 from core.storage import JsonStore
+from news_scrapper.recommendation.knox_identity import knox_enabled
+from news_scrapper.recommendation.identity import bind_viewer_request
 from venture_lens.catalog import GITHUB_CATEGORIES, RESEARCH_CATEGORIES
 from venture_lens.discovery import venture_discovery_service
 from venture_lens.intelligence import VentureIntelligenceService
@@ -117,6 +119,8 @@ def _migrate_legacy_venture_viewer(request: Request, private_key: str) -> None:
 
 
 def _viewer_key(request: Request) -> str:
+    if knox_enabled():
+        return bind_viewer_request(request)[0]
     private = str(getattr(request.state, "private_viewer_key", "") or "").strip()
     if private:
         _migrate_legacy_venture_viewer(request, private)
