@@ -3,6 +3,7 @@ import { useWorkspaceActive } from '../shared/WorkspaceActivity.jsx';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { imageOf } from './allNewsModel.js';
 import CardVisual from '../shared/CardVisual.jsx';
+import { newsCategoryLabel } from '../shared/newsMetadata.js';
 
 export default function FeaturedCarousel({ items=[], onOpen, showRegionTag = true }){
   const workspaceActive = useWorkspaceActive();
@@ -45,10 +46,7 @@ export default function FeaturedCarousel({ items=[], onOpen, showRegionTag = tru
     : { objectPosition: 'center 35%' };
   const source = item?.src || item?.source || 'TechScout';
   const time = item?.date || 'Latest';
-  const sourceCount = Number(item?.source_count || item?.sources?.length || 1);
-  const category = typeof item?.category === 'object'
-    ? (item.category?.value || item.category?.name || 'News')
-    : (item?.category || 'News');
+  const category = newsCategoryLabel(item);
   const region = typeof item?.region === 'object'
     ? (item.region?.value || item.region?.name || 'Global')
     : (item?.region || 'Global');
@@ -61,7 +59,6 @@ export default function FeaturedCarousel({ items=[], onOpen, showRegionTag = tru
       <div className="tsan-featured-gradient" aria-hidden="true" />
       <div className="tsan-featured-overlay">
         <div className="tsan-featured-tags" aria-label="Story details">
-          <span>{sourceCount} Source{sourceCount === 1 ? '' : 's'}</span>
           <span>{category}</span>
           {showRegionTag && <span>{region}</span>}
         </div>

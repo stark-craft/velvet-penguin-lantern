@@ -30,6 +30,7 @@ import SamparkPreferencesModal from './AdvancedPersonalization.jsx';
 import { IntelligenceProfile, IntelligenceProfileBar } from './IntelligenceProfile.jsx';
 import { AdaptiveOnboarding, DailyIntelligence, ResearchFeedCard, isResearch } from './AdaptiveIntelligence.jsx';
 import CardVisual from './shared/CardVisual.jsx';
+import { newsCategoryLabel } from './shared/newsMetadata.js';
 import ForYouResearchDossier from './research/ForYouResearchDossier.jsx';
 
 function imageOf(item) {
@@ -62,7 +63,7 @@ function prefChipItems(status, preferences) {
 }
 
 function categoryOf(item) {
-  return item?.category || item?.vertical || item?.topic || item?.src || item?.source || 'Intelligence';
+  return newsCategoryLabel(item);
 }
 
 function summaryOf(item) {

@@ -9,6 +9,7 @@ import { groupSignalsByDate } from '../../news-scrapper/internal/samsungInternal
 import { samsungPageItems, SAMSUNG_NEWS_PAGE_SIZE } from './samsungPagination.js';
 import SamsungPageControls from './SamsungPageControls.jsx';
 import CardVisual from '../shared/CardVisual.jsx';
+import { newsCategoryLabel } from '../shared/newsMetadata.js';
 
 function imageOf(item) { return item?.image_url || item?.top_image || ''; }
 function localDateKey(date) {
@@ -99,10 +100,7 @@ function SamsungStoryCard({ item, internal = false, showPublicationDate = false,
   const publicationDate = showPublicationDate ? localStoryDate(item) : null;
   const source = item?.src || item?.source || 'Samsung';
   const region = regionOf(item);
-  const category = typeof item?.category === 'object'
-    ? item.category?.value || item.category?.name || 'Samsung News'
-    : item?.category || 'Samsung News';
-  const sourceCount = Math.max(1, Number(item?.source_count || item?.sources?.length || 1));
+  const category = internal ? contentTypeLabel(item) : newsCategoryLabel(item);
   const leadershipCard = internal && contentTypeKey(item) === 'leadership';
   const regionKey = String(region).trim().toLocaleLowerCase();
   const regionClass = regionKey === 'sri-d' ? 'is-internal'
@@ -111,12 +109,9 @@ function SamsungStoryCard({ item, internal = false, showPublicationDate = false,
     <article className={`tsan-news-card is-latest samsung-news-card${internal ? ' is-srid' : ''}`}>
       <button aria-label={`Open ${item?.title || 'Samsung story'}`} className="tsan-news-card-media"
         onClick={() => onOpen?.(item)} type="button">
-        <CardVisual item={item} image={image} fit={leadershipCard ? "contain" : "cover"} position={leadershipCard ? "center top" : "center"} className={leadershipCard ? "is-contain" : ""}/>
+        <CardVisual item={item} image={image} categoryLabel={category} fit={leadershipCard ? "contain" : "cover"} position={leadershipCard ? "center top" : "center"} className={leadershipCard ? "is-contain" : ""}/>
         <span className="tsan-news-card-image-tags">
-          {!internal && <span className="tsan-news-card-badge">
-            {sourceCount} Source{sourceCount === 1 ? '' : 's'}
-          </span>}
-          <span className="tsan-news-card-category-badge">{internal ? contentTypeLabel(item) : category}</span>
+          <span className="tsan-news-card-category-badge">{category}</span>
         </span>
         {showRegionTag && <span className={`tsan-news-card-region-tag ${regionClass}`}>{region}</span>}
         {internal && isRecentlyPublishedSamsungItem(item, nowMs) && (

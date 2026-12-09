@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import './cardVisual.css';
+import { newsCategoryLabel } from './newsMetadata.js';
 
 export const RESEARCH_ICONS = { repository: 'terminal', paper: 'file', model: 'layers', dataset: 'server', patent: 'note', technology: 'radar', social: 'globe' };
 const WORLDS = {
@@ -61,7 +62,7 @@ function ImageLayer({ src, fit, position, eager, photoStyle }) {
   const [loaded, setLoaded] = useState(false);
   return src && !failed ? <img className="tax-card-photo" alt="" loading={eager ? 'eager' : 'lazy'} src={src} data-loaded={loaded ? 'true' : undefined} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} style={{ objectFit: fit, objectPosition: position, ...photoStyle }} /> : null;
 }
-export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false, localPreview = false, photoStyle, source = '', starter = false, compact = false }) {
+export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false, localPreview = false, photoStyle, source = '', starter = false, compact = false, categoryLabel }) {
   const type = knownWorld(kind) ? kind : classify(item);
   const [typeIcon, title, a, b, c] = WORLDS[type];
   // Keep category palettes, but use an editorial icon for ordinary news.
@@ -72,7 +73,7 @@ export default function CardVisual({ item, image, kind, className = '', fit = 'c
   // The label belongs to the artwork underneath the photo, never a photo overlay.
   // Keep it ready for missing, invalid and failed images alike.
   const showLabel = label || (newsArtwork && !compact);
-  const artworkTitle = newsArtwork && type === 'explore' ? 'General Intelligence' : title;
+  const artworkTitle = newsArtwork ? (categoryLabel || newsCategoryLabel(item)) : title;
   const src = research ? '' : safeImage(image, localPreview) || safeImage(imageOf(item));
   // Research artwork must remain a single sized visual surface, even when
   // an older stylesheet is cached. Avoid nested percentage-height wrappers.

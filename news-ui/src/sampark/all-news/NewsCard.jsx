@@ -4,6 +4,7 @@ import SamparkTooltip from '../shared/SamparkTooltip.jsx';
 import { sanitizeExternalUrl } from '../shared/safeLink.js';
 import { imageOf, importanceSignals } from './allNewsModel.js';
 import CardVisual from '../shared/CardVisual.jsx';
+import { newsCategoryLabel } from '../shared/newsMetadata.js';
 import { requestCardShare, canShareArticle } from '../shared/cardShare.js';
 
 export default function NewsCard({ item, variant='default', onOpen, onLike, onDislike, onFollow, onHide, onSourceOpen, isFollowing, likeActive, dislikeActive, likeCount=0, dislikeCount=0, busy, busyReaction, busySave, busyHide, savedHydrated, reactionsHydrated, reviewAllowed=false, workflowReady=false, checked=false, isSelected=false, isApproved=false, onCheck, onSubmitForReview }){
@@ -40,8 +41,7 @@ export default function NewsCard({ item, variant='default', onOpen, onLike, onDi
     return String(r);
   })();
   const region = regionDisplay;
-  const category = item?.category || 'News';
-  const count = item?.source_count || 1;
+  const category = newsCategoryLabel(item);
   const importance = isImportant ? importanceSignals(item) : null;
   const importantLabel = likeActive ? 'Liked by you' : likeCount > 0 && 5*likeCount > 2*((importance?.sourceCount || 1)-1) ? 'Employee interest' : (importance?.sourceCount || 1) >= 2 ? 'Multiple sources' : 'Employee interest';
   const sourceUrl = item?.link || item?.url || '';
@@ -65,12 +65,11 @@ export default function NewsCard({ item, variant='default', onOpen, onLike, onDi
         {usesImageTags ? (
           <>
             <span className="tsan-news-card-image-tags">
-              <span className="tsan-news-card-badge">{count} Source{count===1?'':'s'}</span>
               <span className="tsan-news-card-category-badge">{category}</span>
             </span>
             <span className={`tsan-news-card-region-tag ${regionClass}`}>{region}</span>
           </>
-        ) : <span className="tsan-news-card-badge">{count} Source{count===1?'':'s'}</span>}
+        ) : null}
       </button>
       <div className="tsan-news-card-body">
         {!usesImageTags && <div className="tsan-news-card-meta">

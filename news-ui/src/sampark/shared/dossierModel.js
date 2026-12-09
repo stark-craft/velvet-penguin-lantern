@@ -2,6 +2,7 @@
 // Tested behaviorally: same article exposes the same information on every
 // surface, and absent fields stay absent (never fabricated).
 import { sanitizeExternalUrl } from './safeLink.js';
+import { newsCategoryLabel, newsSourceCount } from './newsMetadata.js';
 
 export function safeText(value) {
   if (value === null || value === undefined) return '';
@@ -296,9 +297,9 @@ export function resolveDossierView(item) {
   const region = resolveRegion(item);
   const learnedRegion = resolveLearnedRegion(item);
   const date = safeText(item?.date || item?.archive_date || item?.published_at);
-  const category = safeText(item?.category);
-  const sourceCount = Number(item?.source_count);
+  const category = newsCategoryLabel(item);
   const sourceList = resolveSources(item);
+  const sourceCount = newsSourceCount(item, sourceList);
   const fallbackSource = safeText(item?.src) || safeText(item?.source);
   const sourceNames = sourceList.length
     ? sourceList.map((s) => s.name).filter(Boolean).join(', ')
@@ -319,7 +320,6 @@ export function resolveDossierView(item) {
     image: resolveImage(item),
     kicker: [category, sourceNames, date,
       score !== null ? `Score ${score}` : '',
-      Number.isFinite(sourceCount) && sourceCount > 0 ? `${sourceCount} source${sourceCount === 1 ? '' : 's'}` : '',
     ].filter(Boolean).join(' · ') || '',
     subtitle: [region, learnedRegion ? `Learned: ${learnedRegion}` : '',
       item?.region_correction ? `Correction: ${safeText(item.region_correction)}` : '',
@@ -342,6 +342,7 @@ export function resolveDossierView(item) {
     keywords: resolveKeywords(item),
     entities: resolveEntities(item),
     correction: item?.region && typeof item.region === 'object' ? safeText(item.region.correct) : '',
+    sourceCount,
     sourceList: dedupedSources,
     sourceNames,
     externalLink,

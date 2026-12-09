@@ -76,7 +76,8 @@ test('news fallback artwork shows a category and respects the stored category be
   const visual=read('shared/CardVisual.jsx');
   assert.match(visual,/worldFromText\(item\?\.category\) \|\| worldFromText\(item\?\.vertical\) \|\| worldFromText\(item\?\.title\)/);
   assert.match(visual,/const showLabel = label \|\| \(newsArtwork && !compact\)/);
-  assert.match(visual,/General Intelligence/);
+  assert.match(visual,/newsCategoryLabel\(item\)/);
+  assert.match(read('shared/newsMetadata.js'),/General Intelligence/);
   assert.match(visual,/\{showLabel && <span className="tax-card-art-label"/);
   assert.match(visual,/onLoad=\{\(\) => setLoaded\(true\)\}/);
   const css=read('shared/cardVisual.css');
@@ -90,4 +91,14 @@ test('TechAXis news dossiers reuse CardVisual and preserve legacy and document v
   assert.match(dossier,/<CardVisual item=\{item\} image=\{view.image\} eager fit="contain"/);
   assert.doesNotMatch(dossier,/sampark-dossier-media is-placeholder/);
   assert.match(read('shared/cardVisual.css'),/\.dossier--for-you \.dossier-hero\.tax-dossier-visual:not\(:has\(> img\.tax-card-photo\)\)/);
+});
+
+test('category labels share a single source and numeric coverage is not repeated on card images',()=>{
+  const visual=read('shared/CardVisual.jsx');
+  assert.match(visual,/newsArtwork \? \(categoryLabel \|\| newsCategoryLabel\(item\)\) : title/);
+  for (const path of ['SamparkForYou.jsx','all-news/NewsCard.jsx','all-news/FeaturedCarousel.jsx','samsung-news/SamsungChannelContent.jsx']) assert.match(read(path),/newsCategoryLabel\(item\)/);
+  for (const path of ['all-news/NewsCard.jsx','all-news/FeaturedCarousel.jsx','samsung-news/SamsungChannelContent.jsx']) assert.doesNotMatch(read(path),/\{(?:count|sourceCount)\} Source/);
+  assert.match(read('../news-scrapper/components/modals/ArticleModal.jsx'),/Source Coverage \(\$\{coverageCount\}\)/);
+  assert.match(read('shared/SamparkArticleDossier.jsx'),/Source Coverage \(\{view.sourceCount\}\)/);
+  assert.doesNotMatch(read('shared/dossierModel.js'),/\$\{sourceCount\} source/);
 });

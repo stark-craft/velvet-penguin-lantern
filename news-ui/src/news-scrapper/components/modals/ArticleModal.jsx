@@ -6,6 +6,7 @@ import { getInsight } from '../../api.js';
 import { scoreOf, sourceList } from '../../utils/intelligence.js';
 import { SignalVisual } from '../ArticleCard.jsx';
 import CardVisual from '../../../sampark/shared/CardVisual.jsx';
+import { newsCategoryLabel, newsSourceCount } from '../../../sampark/shared/newsMetadata.js';
 import useModalFocus from './useModalFocus.js';
 import { useDossierTiming } from '../../utils/dossierTiming.js';
 import ArticleShareDialog from '../../../sampark/shared/ArticleShareDialog.jsx';
@@ -368,6 +369,7 @@ export default function ArticleModal({
 
   const score = scoreOf(item);
   const sources = sourceList(item);
+  const coverageCount = newsSourceCount(item, sources);
   const visibleSources = expanded ? sources : sources.slice(0, 5);
   const summaryLead = item.summary_lead || item.summary || 'No summary available.';
   const summaryPoints = Array.isArray(item.summary_points)
@@ -415,10 +417,10 @@ export default function ArticleModal({
           <div className="dossier-reading overflow-y-auto p-5 sm:p-6">
             {isForYou || isAllBriefings ? <CardVisual item={item} eager className="dossier-hero tax-dossier-visual h-72 rounded-[24px]" /> : <SignalVisual item={item} className="dossier-hero h-72 rounded-[24px]" />}
             <div className="mt-6 flex flex-wrap gap-2">
-              <span className="signal-chip">{item.category || (isDocument ? 'Internal Document' : 'News')}</span>
+              <span className="signal-chip">{isForYou || isAllBriefings ? newsCategoryLabel(item) : (item.category || (isDocument ? 'Internal Document' : 'News'))}</span>
               {!isDocument && <span className="signal-chip">{item.region || 'Global'}</span>}
               {!isStreamlined && <span className="signal-chip">Score {score}</span>}
-              {!isDocument && <span className="signal-chip">{item.source_count || sources.length || 1} sources</span>}
+              {!isStreamlined && <span className="signal-chip">{item.source_count || sources.length || 1} sources</span>}
             </div>
             <h2 className="dossier-title mt-5 text-3xl font-semibold leading-tight text-white sm:text-4xl">{item.title}</h2>
             <div className="mt-3 text-sm text-slate-500">
@@ -502,7 +504,7 @@ export default function ArticleModal({
                   onClick={() => setSourcesExpanded((value) => !value)}
                   type="button"
                 >
-                  <strong>Source Coverage</strong>
+                  <strong>{isDocument ? 'Source Coverage' : `Source Coverage (${coverageCount})`}</strong>
                   <Icon name={sourcesExpanded ? 'up' : 'down'} size={18} />
                 </button>
               ) : (
