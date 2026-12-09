@@ -5,6 +5,7 @@ import Bouncer from '../Bouncer.jsx';
 import { getInsight } from '../../api.js';
 import { scoreOf, sourceList } from '../../utils/intelligence.js';
 import { SignalVisual } from '../ArticleCard.jsx';
+import CardVisual from '../../../sampark/shared/CardVisual.jsx';
 import useModalFocus from './useModalFocus.js';
 import { useDossierTiming } from '../../utils/dossierTiming.js';
 import ArticleShareDialog from '../../../sampark/shared/ArticleShareDialog.jsx';
@@ -412,7 +413,7 @@ export default function ArticleModal({
         {canShare && shareOpen && <ArticleShareDialog key={item.share_id} item={item} onClose={()=>setShareOpen(false)}/>}
         <div className="dossier-layout grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="dossier-reading overflow-y-auto p-5 sm:p-6">
-            <SignalVisual item={item} className="dossier-hero h-72 rounded-[24px]" />
+            {isForYou || isAllBriefings ? <CardVisual item={item} eager className="dossier-hero tax-dossier-visual h-72 rounded-[24px]" /> : <SignalVisual item={item} className="dossier-hero h-72 rounded-[24px]" />}
             <div className="mt-6 flex flex-wrap gap-2">
               <span className="signal-chip">{item.category || (isDocument ? 'Internal Document' : 'News')}</span>
               {!isDocument && <span className="signal-chip">{item.region || 'Global'}</span>}

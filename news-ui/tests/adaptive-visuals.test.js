@@ -71,3 +71,23 @@ test('research artwork uses a single visual root and critical artwork has a loca
   assert.match(visual,/style=\{researchIcon\}/);
   assert.match(css,/\.tax-adaptive-research-media > \.tax-card-visual\.tax-research-artwork/);
 });
+
+test('news fallback artwork shows a category and respects the stored category before the headline',()=>{
+  const visual=read('shared/CardVisual.jsx');
+  assert.match(visual,/worldFromText\(item\?\.category\) \|\| worldFromText\(item\?\.vertical\) \|\| worldFromText\(item\?\.title\)/);
+  assert.match(visual,/const showLabel = label \|\| \(newsArtwork && !compact\)/);
+  assert.match(visual,/General Intelligence/);
+  assert.match(visual,/\{showLabel && <span className="tax-card-art-label"/);
+  assert.match(visual,/onLoad=\{\(\) => setLoaded\(true\)\}/);
+  const css=read('shared/cardVisual.css');
+  assert.match(css,/\.is-news-art:has\(> img\.tax-card-photo\[data-loaded="true"\]\) > \.tax-card-art \{ visibility:hidden; \}/);
+});
+test('TechAXis news dossiers reuse CardVisual and preserve legacy and document variants',()=>{
+  const modal=read('../news-scrapper/components/modals/ArticleModal.jsx');
+  assert.match(modal,/isForYou \|\| isAllBriefings \? <CardVisual item=\{item\} eager className="dossier-hero tax-dossier-visual/);
+  assert.match(modal,/: <SignalVisual item=\{item\}/);
+  const dossier=read('shared/SamparkArticleDossier.jsx');
+  assert.match(dossier,/<CardVisual item=\{item\} image=\{view.image\} eager fit="contain"/);
+  assert.doesNotMatch(dossier,/sampark-dossier-media is-placeholder/);
+  assert.match(read('shared/cardVisual.css'),/\.dossier--for-you \.dossier-hero\.tax-dossier-visual:not\(:has\(> img\.tax-card-photo\)\)/);
+});

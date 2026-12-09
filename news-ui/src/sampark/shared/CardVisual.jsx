@@ -23,19 +23,28 @@ const WORLDS = {
   document: ['file', 'Document', '#223955', '#5279a8', '#9fbad2'],
   announcement: ['megaphone', 'Announcement', '#24385f', '#5977a6', '#85b7b1'],
 };
+function worldFromText(value) {
+  const text = typeof value === 'object' && value ? value.name || value.label || value.value || value.id : value;
+  if (typeof text !== 'string') return '';
+  const raw = text.toLowerCase().replace(/[_-]+/g, ' ');
+  if (/semiconductor|\bchips?\b|\bgpus?\b|oled|display|hardware|processor|electronics/.test(raw)) return 'hardware';
+  if (/\bai\b|artificial intelligence|machine learning|llm|neural|agent|deep learning/.test(raw)) return 'ai_research';
+  if (/developer|software|compiler|programming|cloud|security|cybersecurity/.test(raw)) return 'software';
+  if (/workforce|talent|hiring|employee|recruitment|skills|human resources/.test(raw)) return 'people';
+  if (/manufacturing|robot|factory|automation|production|quality/.test(raw)) return 'manufacturing';
+  if (/finance|financial|revenue|supply chain|procurement|operations/.test(raw)) return 'finance';
+  if (/product|design|mobile|device|consumer/.test(raw)) return 'product_design';
+  if (/market|business|strategy|investment|regulation|policy|competition/.test(raw)) return 'strategy';
+  return '';
+}
+function knownWorld(kind) {
+  return typeof kind === 'string' && Object.prototype.hasOwnProperty.call(WORLDS, kind);
+}
 function classify(item) {
   const kind = item?.content_type || item?.kind;
-  if (WORLDS[kind]) return kind;
-  const raw = [item?.category, item?.vertical, item?.title].map(x => typeof x === 'object' ? x?.name || x?.value : x).join(' ').toLowerCase();
-  if (/semiconductor|\bchip\b|\bgpu\b|oled|display|hardware|processor/.test(raw)) return 'hardware';
-  if (/\bai\b|artificial intelligence|machine learning|llm|neural|agent/.test(raw)) return 'ai_research';
-  if (/developer|software|compiler|programming|cloud|security/.test(raw)) return 'software';
-  if (/workforce|talent|hiring|employee|recruitment|skills/.test(raw)) return 'people';
-  if (/manufacturing|robot|factory|automation|production/.test(raw)) return 'manufacturing';
-  if (/finance|financial|revenue|supply chain|procurement/.test(raw)) return 'finance';
-  if (/product|design|mobile|device|consumer/.test(raw)) return 'product_design';
-  if (/market|business|strategy|investment|regulation/.test(raw)) return 'strategy';
-  return 'explore';
+  if (knownWorld(kind)) return kind;
+  // The stored category has precedence over vertical and headline heuristics.
+  return worldFromText(item?.category) || worldFromText(item?.vertical) || worldFromText(item?.title) || 'explore';
 }
 function safeImage(value, localPreview = false) {
   if (typeof value !== 'string') return '';
@@ -45,19 +54,25 @@ function safeImage(value, localPreview = false) {
   try { const url = new URL(value, window.location.origin); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
 }
 function imageOf(item) {
-  return [item?.image_url, item?.image, item?.top_image, item?.imageUrl, item?.thumbnail_url, item?.og_image, item?.thumbnail].find(x => safeImage(x)) || '';
+  return [item?.image_url, item?.image, item?.top_image, item?.imageUrl, item?.thumbnail_url, item?.og_image, item?.thumbnail, item?.media_url].find(x => safeImage(x)) || '';
 }
 function ImageLayer({ src, fit, position, eager, photoStyle }) {
   const [failed, setFailed] = useState(false);
-  return src && !failed ? <img className="tax-card-photo" alt="" loading={eager ? 'eager' : 'lazy'} src={src} onError={() => setFailed(true)} style={{ objectFit: fit, objectPosition: position, ...photoStyle }} /> : null;
+  const [loaded, setLoaded] = useState(false);
+  return src && !failed ? <img className="tax-card-photo" alt="" loading={eager ? 'eager' : 'lazy'} src={src} data-loaded={loaded ? 'true' : undefined} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} style={{ objectFit: fit, objectPosition: position, ...photoStyle }} /> : null;
 }
 export default function CardVisual({ item, image, kind, className = '', fit = 'cover', position = 'center', eager = false, label = false, localPreview = false, photoStyle, source = '', starter = false, compact = false }) {
-  const type = WORLDS[kind] ? kind : classify(item);
+  const type = knownWorld(kind) ? kind : classify(item);
   const [typeIcon, title, a, b, c] = WORLDS[type];
   // Keep category palettes, but use an editorial icon for ordinary news.
   // Explicit research/document artwork retains its type-specific icon.
   const icon = item && !RESEARCH_ICONS[type] && type !== 'document' && type !== 'announcement' ? 'newspaper' : typeIcon;
   const research = Object.prototype.hasOwnProperty.call(RESEARCH_ICONS, type);
+  const newsArtwork = Boolean(item && !research && type !== 'document' && type !== 'announcement');
+  // The label belongs to the artwork underneath the photo, never a photo overlay.
+  // Keep it ready for missing, invalid and failed images alike.
+  const showLabel = label || (newsArtwork && !compact);
+  const artworkTitle = newsArtwork && type === 'explore' ? 'General Intelligence' : title;
   const src = research ? '' : safeImage(image, localPreview) || safeImage(imageOf(item));
   // Research artwork must remain a single sized visual surface, even when
   // an older stylesheet is cached. Avoid nested percentage-height wrappers.
@@ -68,8 +83,8 @@ export default function CardVisual({ item, image, kind, className = '', fit = 'c
   const researchOrbit = research ? { position: 'absolute', width: '55%', aspectRatio: '1', right: '-8%', top: '-35%', border: '1px solid rgba(255,255,255,.28)', borderRadius: '50%', boxShadow: '0 0 0 22px rgba(255,255,255,.06),0 0 0 50px rgba(255,255,255,.06)' } : undefined;
   const researchLabel = research ? { position: 'relative', color: '#fff', fontSize: 10, fontWeight: 700, lineHeight: 1.2, textTransform: 'uppercase', letterSpacing: '.08em', textShadow: '0 1px 2px #0008' } : undefined;
   const badgeStyle = { position: 'absolute', zIndex: 2, top: 9, left: 9, maxWidth: 'calc(100% - 18px)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', border: '1px solid #ffffff55', borderRadius: 6, padding: '4px 7px', color: '#fff', background: '#122136bb', fontSize: 10, lineHeight: 1.2, fontWeight: 650 };
-  return <span aria-hidden="true" className={'tax-card-visual ' + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c, ...researchRoot }}>
-    <span className="tax-card-art" style={researchArt}><span className="tax-card-art-orbit" style={researchOrbit}/><span className="tax-card-art-icon" style={researchIcon}><Icon name={icon} size={compact ? 23 : 32}/></span>{label && <span className="tax-card-art-label" style={researchLabel}>{title}</span>}</span>
+  return <span aria-hidden="true" className={'tax-card-visual ' + (newsArtwork ? 'is-news-art ' : '') + className} style={{ '--tax-media-a': a, '--tax-media-b': b, '--tax-media-c': c, ...researchRoot }}>
+    <span className="tax-card-art" style={researchArt}><span className="tax-card-art-orbit" style={researchOrbit}/><span className="tax-card-art-icon" style={researchIcon}><Icon name={icon} size={compact ? 23 : 32}/></span>{showLabel && <span className="tax-card-art-label" style={researchLabel}>{artworkTitle}</span>}</span>
     <ImageLayer key={src} src={src} fit={fit} position={position} eager={eager} photoStyle={photoStyle}/>
     {research && source && !compact && <span className="tax-research-artwork-source" style={badgeStyle}>{source}</span>}
     {research && starter && !compact && <span className="tax-research-artwork-starter" style={{...badgeStyle, top: 'auto', left: 'auto', bottom: 8, right: 8}}>Starter</span>}

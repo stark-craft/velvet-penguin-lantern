@@ -3,6 +3,7 @@ import Icon from '../../news-scrapper/components/Icon.jsx';
 import useModalFocus from '../../news-scrapper/components/modals/useModalFocus.js';
 import { articleKey } from '../../news-scrapper/utils/intelligence.js';
 import { resolveDossierView } from './dossierModel.js';
+import CardVisual from './CardVisual.jsx';
 import { correctRegion } from '../../news-scrapper/api.js';
 
 // Shared Sampark news/article dossier (All News, For You, Search, Following,
@@ -59,7 +60,7 @@ export default function SamparkArticleDossier({
           <button aria-label="Close dossier" className="sampark-dossier-close" onClick={onClose} type="button"><Icon name="x" size={18} /></button>
         </header>
         <div className="sampark-dossier-scroll">
-          {view.image ? <div className="sampark-dossier-media"><img alt="" className="sampark-dossier-img" src={view.image} style={{ maxWidth: '100%' }} /></div> : <div className="sampark-dossier-media is-placeholder"><Icon name="globe" size={42} /></div>}
+          <CardVisual item={item} image={view.image} eager fit="contain" className="sampark-dossier-media tax-dossier-visual"/>
           <div className="sampark-dossier-body" style={{ overflowWrap: 'anywhere' }}>
             <h2 id={titleId} className="sampark-dossier-title">{view.title}</h2>
             {view.dateLine && <p style={{ fontSize: 12, color: 'var(--muted)' }}>{view.dateLine}{view.sourceNames ? ` · ${view.sourceNames}` : ''}</p>}
