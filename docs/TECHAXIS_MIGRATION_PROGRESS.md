@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; two source catalog files missing. Step 6.5 copy missing source catalogs pending. No .env, runtime seed, launcher or new scheduler startup confirmed.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; two source catalog files missing. Step 6.5 catalog copy output unexpected (config, 12479 bytes); guarded destination repair and hash verification pending. No .env, runtime seed, launcher or new scheduler startup confirmed.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -34,7 +34,7 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 6.1/6.2: verify dev source and SSH availability | COMPLETE | Dev HEAD differs, ten tracked modifications; traction SSH not detected |
 | Step 6.3: stage local dev backend directly | COMPLETE | Destination source listing verified; two missing catalogs tracked separately |
 | Step 6.4: verify copied backend | COMPLETE WITH GAPS | 107 Python files parsed; sites.json and sites_broadcast.json absent |
-| Step 6.5: copy missing source catalogs | PENDING | Commands below; original portal untouched |
+| Step 6.5: copy missing source catalogs | PENDING | Output showed config, 12479 bytes instead of two expected files; verify/repair destination only |
 | Implement/test scheduler-only role and startup | NOT STARTED | Engineering required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
@@ -342,7 +342,7 @@ Expected: required source/model paths True, actual .env and both runtime directo
 
 Owner pasted traction PowerShell results. C:\TechAXis_Worker\backend contains core, model_weights, news_scrapper, venture_lens, main.py, requirements.txt. All checked required source/model paths True including recommendation\knox_identity.py, except news_scrapper\config\sites.json and news_scrapper\config\sites_broadcast.json (both False). .env, news_scrapper\runtime and venture_lens\runtime all False. AST parsed 107 Python source files successfully with copied Python; no application imports/launch. This is syntax only, not exact source revision, dependency or behavioral verification. No private runtime copied based on checked paths. Do not repeat backend transfer.
 
-## EXACT NEXT STEP — Step 6.5 copy missing source catalogs
+## Step 6.5 initial catalog copy attempt
 
 Use existing production traction source catalogs so worker retains established source configuration. Read/validate JSON from original and copy to worker only. If source missing or parsing fails, report error rather than inventing catalogs. No original portal modification.
 
@@ -373,6 +373,49 @@ Use existing production traction source catalogs so worker retains established s
 
 After owner confirms output, prepare separate worker .env using authorized credentials and corrected independent paths, initially automatic scheduler off. Do not paste or commit secrets. Role controls, launcher, model imports, consistent scheduler/corpus seed and publication are still pending; no application start until isolation guards are engineered and verified. No duplicate scheduler.
 
+## EXACT NEXT STEP — Step 6.5 catalog repair and verification
+
+Owner returned a single row Name=config, Length=12479 after copy instruction. This suggests config might be a file rather than a directory, but cause not yet verified. Do not mark catalogs copied. On traction PC only, validate original catalog JSON, preserve any mistaken destination file as config.unexpected-file.bak, create directory if absent, copy to explicit filenames and compare SHA256. No original deployment modification.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $src = 'C:\App_Portable\backend\news_scrapper\config'
+    $dst = 'C:\TechAXis_Worker\backend\news_scrapper\config'
+
+    foreach ($name in @('sites.json','sites_broadcast.json')) {
+        Get-Content -LiteralPath (Join-Path $src $name) -Raw |
+            ConvertFrom-Json | Out-Null
+    }
+
+    if (Test-Path -LiteralPath $dst -PathType Leaf) {
+        $backup = "$dst.unexpected-file.bak"
+        if (Test-Path -LiteralPath $backup) {
+            throw "Backup already exists; stop and inspect."
+        }
+        Move-Item -LiteralPath $dst -Destination $backup
+    }
+
+    if (-not (Test-Path -LiteralPath $dst -PathType Container)) {
+        New-Item -ItemType Directory -Path $dst | Out-Null
+    }
+
+    foreach ($name in @('sites.json','sites_broadcast.json')) {
+        $from = Join-Path $src $name
+        $to = Join-Path $dst $name
+        Copy-Item -LiteralPath $from -Destination $to
+        [PSCustomObject]@{
+            Name = $name
+            Bytes = (Get-Item -LiteralPath $to).Length
+            Match = ((Get-FileHash -LiteralPath $from).Hash -eq
+                     (Get-FileHash -LiteralPath $to).Hash)
+        }
+    }
+}
+```
+
+Expected two rows named sites.json and sites_broadcast.json, Match=True for each. If error/mismatch, stop and report. Then prepare worker .env; no new backend startup. The backup, if created, stays in worker for inspection.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -395,3 +438,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Owner reported direct source copy done; Step 6.4 destination/source syntax verification requested. No application code changes or scheduler activation.
 
 - 2026-12-10: Step 6.4 destination source verified, 107 Python files AST-parse successfully; two source catalogs missing, env/runtime absent. Step 6.5 selective configuration copy requested. No backend startup.
+
+- 2026-12-10: Step 6.5 initial copy output unexpected (config, 12479 bytes). Guarded worker-only repair and hash verification requested; catalogs not verified. No scheduler activation.
