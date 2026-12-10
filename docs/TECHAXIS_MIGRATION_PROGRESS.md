@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; two source catalog files missing. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 initial consistent intelligence SQLite backup pending. No runtime seed, launcher or new scheduler startup confirmed.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 initial essential Gatekeeper learning snapshot pending. No launcher or new scheduler startup confirmed.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -36,7 +36,8 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 6.4: verify copied backend | COMPLETE WITH GAPS | 107 Python files parsed; sites.json and sites_broadcast.json absent |
 | Step 6.5: copy missing source catalogs | COMPLETE | Both catalog hashes verified by Step 7 output |
 | Step 7: prepare isolated worker .env | COMPLETE | Owner supplied safe overrides and worker .env creation output |
-| Step 8: seed authoritative intelligence DB via online backup | PENDING | Script below; initial test seed only |
+| Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
+| Step 9: initial Gatekeeper learning snapshot | PENDING | Guarded selective copy below |
 | Implement/test scheduler-only role and startup | NOT STARTED | Engineering required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
@@ -511,7 +512,7 @@ Expected two catalog verified lines, worker .env created, safe override table on
 
 Owner supplied "Catalog verified: sites.json", "Catalog verified: sites_broadcast.json", and "Worker .env created: C:\TechAXis_Worker\backend\.env". Safe override table confirmed production, legacy compatibility identity (not Sampark SSO), blank dev/admin Knox values, independent SENSE_MODEL_ROOT, NEWSSCRAPPER_RUNTIME_DIR, VENTURE_LENS_RUNTIME_DIR, NEWSSCRAPPER_FRONTEND_DIST and KOREAN_TRANSLATION_MODEL_PATH under worker backend, SCHEDULER_ENABLED=false, UNIFIED_CORPUS_ENABLED=true, INTELLIGENCE_SQLITE_AUTHORITATIVE=true, INTELLIGENCE_SQLITE_SHADOW_ENABLED=false, FOR_YOU_ADAPTIVE_ENABLED=false, FOR_YOU_ENABLED=false, TECHAXIS_DIRECTORY_ENABLED=false, TECHSCOUT_ACTIVITY_STORE_ENABLED=false, JIRA_NEWS_ENABLED=false, WEB_CONCURRENCY=1 and UVICORN_WORKERS=1. Credentials not inspected or committed. Preparation only; role isolation and effective inherited env checks still pending. Worker .env uses original production settings locally, with known path overrides; no additional active App_Portable refs were reported by guard.
 
-## EXACT NEXT STEP — Step 8 seed worker intelligence database
+## Step 8 executed — seed worker intelligence database
 
 Source is verified SQLite-authoritative configured and live corpus previously reported healthy serving, not yet integrity-tested. Phoenix intelligence_store.py confirms activation marker is an intelligence_metadata row with key='authoritative'; backup preserves it, canonical article/share IDs and complete committed snapshot. Use standard sqlite3 online backup with source mode=ro, to new staging file in worker runtime. No ordinary copying of live DB/WAL/SHM. Validate destination quick_check, foreign_key_check, marker, nonempty latest and membership counts (matching code health semantics) before rename. Only target corpus transferred; no personal stores, training, caches, pending runs or locks. Original may remain online; SQLite backup may hold brief normal read locks. Bounded backup attempt; if fails, preserve staging, inspect before retry. Snapshot is provisional for validation, must reconcile latest corpus and scheduler state at actual approved ownership transfer. No new worker starts.
 
@@ -567,6 +568,70 @@ print("Bytes:", dst.stat().st_size)
 
 Run on traction PC only; report complete output (no article content). Expected integrity ok, foreign key errors 0, authoritative True, positive briefings/occurrences, membership mismatches 0 and a latest tuple. Do not launch app. If failed or existing destination, stop; no deletion/overwrite. Next review scheduler role implementation and consistent scheduler learning state transfer, independent launcher, model import/fixture validation. No production scheduler enablement until sync and single-owner cutover approved.
 
+## Step 8 verified evidence — 2026-12-10
+
+Owner ran online backup successfully. Destination C:\TechAXis_Worker\backend\news_scrapper\runtime\intelligence_store\intelligence.db, 182157312 bytes. Integrity ok, foreign key errors 0, authoritative True, 192 briefings, 25162 article occurrences, membership mismatches 0, latest ('briefing_2026-12-10_07-19-03.json', 168). These are occurrences not unique article count. Prior /briefing/meta reported 109 for same filename, possible visibility/filtering difference to verify later; not backup integrity failure. Initial snapshot only; reconcile fresh corpus before ownership transfer. No personal DBs copied or app startup.
+
+## EXACT NEXT STEP — Step 9 initial essential Gatekeeper learning snapshot
+
+Code audit: train_bouncer uses unified trainingData.json and bouncer_model.pkl; learner.py training_dataset.csv is archive/audit, not classifier input. semantic_clustering uses seen_registry.json. gatekeeper_training_applied.json stores applied training digest if present; needs_training uses digest or mtime, so preserve timestamps. Copy only these essential shared learning files as an initial snapshot with source/destination hash verification. Trusted existing model artifact only; do not unpickle during copy. Do not copy broadcast rollback data, scheduler owner locks, private records, audit CSV, pending restore jobs, scheduler state or entire cache now. Review shared not_interested rules, dropped history, region learning, restore queue, approved provider caches and scheduler completion state at later consistent cutover. Snapshot may become stale and does not freeze the running portal. Reconcile at actual ownership transfer. User must not interrupt scheduler; if status busy/incomplete or hash changes, stop and report, no deletion/overwrite. Source training data is existing shared Gatekeeper feedback, not transfer of entire employee reaction/activity stores; confirm approved scope before actual production transfer. Use only local traction machine. No imports of application/models, no live scheduler trigger. Script stages on worker before promoting files, preserves source timestamps and verifies source remained stable during copy. Existing portal keeps running.
+
+```powershell
+@'
+from pathlib import Path
+import hashlib
+import json
+import shutil
+import urllib.request
+
+src = Path(r"C:\App_Portable\backend\news_scrapper\runtime")
+dst = Path(r"C:\TechAXis_Worker\backend\news_scrapper\runtime")
+stage = dst / "learning_seed_staging"
+
+def check_idle():
+    with urllib.request.urlopen("http://127.0.0.1/status", timeout=10) as response:
+        status = json.load(response)
+    training = status.get("gatekeeper_training")
+    if (status.get("is_active") is not False or
+        status.get("run_queued") is not False or
+        status.get("active_manual_jobs") != 0 or
+        not isinstance(training, dict) or
+        any(training.get(k) != 0 for k in ("queued", "running_or_waiting", "dirty"))):
+        raise SystemExit("Existing portal is busy or status is incomplete. Stop without interfering.")
+    print("Existing scheduler and trainer idle.")
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+names = ["bouncer_model.pkl", "trainingData.json", "seen_registry.json"]
+optional = "gatekeeper_training_applied.json"
+if (src / optional).is_file():
+    names.append(optional)
+
+check_idle()
+if stage.exists() or any((dst / n).exists() for n in names):
+    raise SystemExit("Destination or staging already exists. Stop.")
+before = {n: digest(src / n) for n in names}
+stage.mkdir()
+for n in names:
+    shutil.copy2(src / n, stage / n)
+    if n.endswith(".json"):
+        with (stage / n).open(encoding="utf-8-sig") as f:
+            json.load(f)
+check_idle()
+for n in names:
+    if digest(src / n) != before[n] or digest(stage / n) != before[n]:
+        raise SystemExit("Source changed or copy mismatch. Staging retained; do not launch.")
+for n in names:
+    (stage / n).rename(dst / n)
+    print(n, (dst / n).stat().st_size, "bytes | Match=True")
+stage.rmdir()
+print("Initial learning snapshot ready.")
+'@ | & 'C:\TechAXis_Worker\python_embed\python.exe' -B -
+```
+
+Expected idle status twice and Match=True for each required file, optional digest only if present. If an error occurs stop, retain staging and inspect. Do not rerun blindly. Next implement explicit worker/application role controls and dedicated launcher; verify imported model/dependencies and no duplicate run. Existing .env SCHEDULER_ENABLED=false does not block startup retraining or manual scheduling; do not start application until new execution controls tested. No production cutover prior to publication/synchronization and legacy continuity.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -595,3 +660,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: owner reported catalog repair done; Step 7 isolated .env procedure issued with catalog hash recheck. No startup or environment creation confirmed.
 
 - 2026-12-10: Step 7 verified complete including both catalog hashes and independent .env. Step 8 initial online SQLite corpus backup issued; execution pending. No startup.
+
+- 2026-12-10: Step 8 online SQLite backup verified (192 briefings, 25162 occurrences, 182157312 bytes, activated, zero integrity membership/FK failures). Step 9 selective learning snapshot requested; no new scheduler startup.
