@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 checkpoint confirmed absent from both original and worker; locate compatible dev checkpoint next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 checkpoint absent from original and worker; owner reports absent on dev too; acquire consistent Google FLAN-T5 Small bundle next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -874,7 +874,7 @@ Report complete inventory. Determine whether weights are missing in both, nested
 
 Owner supplied complete recursive file listings of both C:\App_Portable\backend\model_weights and C:\TechAXis_Worker\backend\model_weights. Every listed filename and byte size matched between deployments (not a hash comparison). FLAN-T5 in BOTH has only config.json (1401 B), generation_config.json (147 B), special_tokens_map.json (2201 B), spiece.model (791656 B), tokenizer.json (2424064 B), tokenizer_config.json (2539 B). No checkpoint in either. Existing source limitation, not evidence of transfer failure. Other four model directories contain model.safetensors: MiniLM 90868376 B, DistilBART 1222284424 B, DistilBERT 267832558 B, OPUS-MT 418346322 B. MiniLM already inference-validated; other three checkpoint presence only. FLAN-T5 is optional strategic insight fallback; Samsung Chat primary and deterministic fallback exist, but do not silently accept degraded behavior without owner decision.
 
-## Step 10.5.2 EXACT NEXT STEP — locate compatible FLAN-T5 source
+## Step 10.5.2 historical procedure — locate compatible FLAN-T5 source
 
 Read-only on Windows DEV PC, not traction. Inspect only two known candidate paths (modern and legacy), show file names/sizes and selected nonsecret config fields. No downloads, file transfer or modifications.
 
@@ -914,6 +914,10 @@ Get-FileHash -LiteralPath $config -Algorithm SHA256 | Select-Object Hash
 ~~~
 
 If dev has a compatible complete trusted checkpoint, propose worker-only selective transfer and validate; if absent, determine exact variant and seek approval for approved model acquisition or explicitly defer optional fallback while validating remaining models. Do not touch App_Portable. No scheduler activation.
+
+## Step 10.5.2 result and 10.5.3 EXACT NEXT STEP — acquire consistent FLAN-T5 bundle
+
+Owner reports FLAN-T5 not available on Windows dev PC either and requests Hugging Face download links and destination. No dev inventory output or exact original config variant supplied. Recommend explicit selection of Google FLAN-T5 Small for CPU fallback (not claim of original variant). Use complete matching bundle, not mixed old config/new weights. Official Apache-2.0 repository https://huggingface.co/google/flan-t5-small/tree/main ; files from https://huggingface.co/google/flan-t5-small/resolve/main/ : model.safetensors (308 MB, published SHA256 495fa51e204676f1a857a9fc13c4c89f3f5ba9f480b898cebca02add25e6d749), config.json, generation_config.json, special_tokens_map.json, spiece.model, tokenizer.json, tokenizer_config.json. Download from approved corporate source/network only; no bypass. No need for other framework weight files. Preserve existing incomplete worker folder as backup and place complete bundle directly at C:\TechAXis_Worker\backend\model_weights\flan-t5-local (no nested folder). Verify hash of weights matches published SHA256; then rerun Step 10.5 offline inference script. No download or copy verified yet. No GitHub model weight upload, no App_Portable modifications, no scheduler activation. If acquisition blocked, record optional fallback deferral with owner approval and continue remaining models.
 
 ## Linux evidence and follow-up
 
@@ -957,3 +961,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 10.5 failed during FLAN-T5 checkpoint resolution; tokenizer load succeeded. Read-only comparison of source and worker model inventory requested. No model repairs, downloads or activation.
 
 - 2026-12-10: Step 10.5.1 verified matching source/worker model file names and sizes; FLAN-T5 checkpoint absent in both, four other model weights present. Next inspect dev source and worker config for exact variant. No model changes or activation.
+
+- 2026-12-10: owner reports FLAN-T5 unavailable on dev PC and requests download instructions; official Google FLAN-T5 Small complete bundle recommended for isolated CPU fallback. Acquisition and inference pending; no model or production changes performed by assistant.
