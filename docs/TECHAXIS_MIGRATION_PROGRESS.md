@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 checkpoint originally absent in all deployments; owner reports Google FLAN-T5 Small bundle installed on worker with matching checksum; offline inference retest next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline summarization next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -39,7 +39,7 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
 | Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
 | Step 10: headless worker role / launcher | PREFLIGHT AND UNIT TESTS PASSED | Owner reports file transfer/env complete; launcher verified 192 briefings, 25162 occurrences; no host activation |
-| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM and classifier inference passed; remaining model and fixture validation required |
+| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM, classifier and FLAN-T5 inference passed; remaining model and fixture validation required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
 
@@ -923,9 +923,79 @@ Owner reports FLAN-T5 not available on Windows dev PC either and requests Huggin
 
 Owner reports all seven files installed in worker FLAN-T5 directory and SHA256 matches expected model.safetensors checksum. No raw hash output supplied; record as owner-confirmed rather than independent hash inspection. No change to original App_Portable requested. The selected Small variant is a new explicit fallback choice, not verified as the original variant.
 
-## Step 10.5.4 EXACT NEXT STEP — retest offline FLAN-T5 inference
+## Step 10.5.4 historical procedure — retest offline FLAN-T5 inference
 
 Rerun the exact Step 10.5 historical offline inference script above, using the newly installed worker bundle. Expected T5ForConditionalGeneration, nonempty generated text and FLAN-T5 OFFLINE INFERENCE PASSED. Keep the read-only idle guard, offline flags, CPU and thread limits. No application import, no Samsung calls, no scheduler startup. If busy, defer until naturally idle. If error, record traceback before attempting changes. Only after inference passes mark FLAN-T5 validated; then proceed to DistilBART and other remaining models.
+
+## Step 10.5.4 verified — FLAN-T5 fallback repaired
+
+Owner supplied exact output:
+~~~text
+Model: T5ForConditionalGeneration
+Generated: The technology is a key tool for a more efficient memory architecture.
+FLAN-T5 OFFLINE INFERENCE PASSED
+~~~
+New worker FLAN-T5 Small loads and generates nonempty text offline. Existing App_Portable not modified. Synthetic smoke test, not quality or end-to-end pipeline certification.
+
+## Step 10.6 EXACT NEXT STEP — DistilBART offline summarization
+
+Phoenix semantic_clustering.py uses local distilbart-cnn-12-6 via AutoTokenizer and AutoModelForSeq2SeqLM. Validate directly without app import, scheduler, training or Samsung calls. Existing checkpoint 1222284424 bytes. CPU, two threads, bounded generation, idle guard and worker-scoped caches. Stop if existing portal busy; no interruption. Run on Windows traction PC:
+
+~~~powershell
+@'
+import os
+import json
+import urllib.request
+from pathlib import Path
+
+root = Path(r"C:\TechAXis_Worker")
+with urllib.request.urlopen("http://127.0.0.1/status", timeout=10) as response:
+    status = json.load(response)
+training = status.get("gatekeeper_training", {})
+if (status.get("is_active") is not False or
+    status.get("run_queued") is not False or
+    status.get("active_manual_jobs") != 0 or
+    any(training.get(k) != 0 for k in ("queued", "running_or_waiting", "dirty"))):
+    raise SystemExit("Existing portal busy or status incomplete. Stop.")
+
+cache = root / "logs" / "model_validation_cache"
+os.environ.update({
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "HF_HOME": str(cache),
+    "TORCH_HOME": str(cache / "torch"),
+    "OMP_NUM_THREADS": "2",
+    "MKL_NUM_THREADS": "2",
+    "TOKENIZERS_PARALLELISM": "false"
+})
+import torch
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
+
+torch.set_num_threads(2)
+torch.set_num_interop_threads(1)
+path = (root / "backend" / "model_weights" / "distilbart-cnn-12-6").resolve(strict=True)
+assert path.is_relative_to(root.resolve())
+tokenizer = AutoTokenizer.from_pretrained(str(path), local_files_only=True)
+model = AutoModelForSeq2SeqLM.from_pretrained(str(path), local_files_only=True)
+model.to("cpu").eval()
+print("Model:", type(model).__name__)
+article = ("Researchers have developed a new semiconductor memory architecture "
+           "designed to reduce energy consumption during data transfers. "
+           "The prototype uses an improved memory controller to reduce redundant "
+           "operations. Further testing is required to determine whether the "
+           "design can be manufactured at commercial scale.")
+inputs = tokenizer(article, return_tensors="pt", max_length=512, truncation=True)
+with torch.inference_mode():
+    outputs = model.generate(**inputs, max_new_tokens=48, num_beams=2, do_sample=False)
+summary = tokenizer.decode(outputs[0], skip_special_tokens=True).strip()
+assert summary, "Empty summary"
+print("Summary:", summary)
+print("DISTILBART OFFLINE INFERENCE PASSED")
+'@ | & 'C:\TechAXis_Worker\python_embed\python.exe' -B -
+~~~
+
+Expected BartForConditionalGeneration, nonempty summary, PASS. Bounded smoke test, not production generation settings or quality benchmark. Report warnings/errors/output. Remaining DistilBERT and OPUS-MT inference, dependency and fixture/lifecycle validation pending. No --run or old portal changes.
 
 ## Linux evidence and follow-up
 
@@ -973,3 +1043,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: owner reports FLAN-T5 unavailable on dev PC and requests download instructions; official Google FLAN-T5 Small complete bundle recommended for isolated CPU fallback. Acquisition and inference pending; no model or production changes performed by assistant.
 
 - 2026-12-10: owner reports FLAN-T5 Small installation complete and checksum matches; Step 10.5.4 offline inference retest pending. No scheduler activation or original portal changes requested.
+
+- 2026-12-10: FLAN-T5 Small offline inference PASSED, T5ForConditionalGeneration and nonempty text; Step 10.6 DistilBART offline inference next. No activation.
