@@ -121,6 +121,31 @@ class ForYouV2Tests(unittest.TestCase):
             self.assertEqual(reading_signals(store,"unknown",{},self.articles,now),[])
             self.assertEqual(reading_signals(store,"a",{"personalization_paused":True},self.articles,now),[])
 
+    def test_opened_indicator_is_viewer_scoped_and_not_an_impression(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = ViewerRepository(Path(directory))
+            service = RecommendationService(repo, ranking_v2=True)
+            original_read = repo.read
+            opened = {"events": [
+                event(self.ai, "dossier_open", ms=0),
+                event(self.chip, "impression"),
+                {**event(self.other, "source_open"), "personalization_eligible": False},
+            ]}
+            def viewer_state(key):
+                state = original_read(key)
+                return {**state, **opened} if key == "a" else state
+            with patch.object(repo, "read", side_effect=viewer_state):
+                first = service.build_feed("a", self.articles, [], limit=1)
+                second = service.build_feed("a", self.articles, [], cursor=first["cursor"], limit=2)
+                rows = first["items"] + second["items"]
+                self.assertEqual({article_id(row) for row in rows if row["viewer_opened"]},
+                                 {article_id(self.ai)})
+                other = service.build_feed("b", self.articles, [], limit=3)
+                self.assertFalse(any(row["viewer_opened"] for row in other["items"]))
+                opened["personalization_paused"] = True
+                paused = service.build_feed("a", self.articles, [], limit=3)
+                self.assertFalse(any(row["viewer_opened"] for row in paused["items"]))
+
     def test_snapshot_and_privacy_invalidation(self):
         with tempfile.TemporaryDirectory() as directory:
             repo=ViewerRepository(Path(directory))

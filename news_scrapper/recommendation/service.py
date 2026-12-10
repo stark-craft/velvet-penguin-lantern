@@ -203,13 +203,21 @@ class RecommendationService:
                     self._snapshot_cache.popitem(last=False)
         ranked_by_id = {article_id(item): item for item in ranked if article_id(item)}
         page: list[dict[str, Any]] = []
+        # "Opened" is a viewer-specific dossier visit, not a measured read.
+        # Recompute from current events even when using a cached ranking snapshot.
+        opened_ids = set()
+        if not state.get("personalization_paused"):
+            opened_ids = {str(event.get("article_id") or "") for event in state.get("events") or []
+                          if isinstance(event, dict) and event.get("personalization_eligible") is not False
+                          and event.get("action") in {"dossier_open", "dossier_dwell", "source_open"}}
         position = min(max(0, offset), len(snapshot_ids))
         while position < len(snapshot_ids) and len(page) < page_limit:
             identifier = str(snapshot_ids[position])
             position += 1
             item = ranked_by_id.get(identifier)
             if item is not None:
-                page.append(item)
+                page.append({**item, "viewer_opened": bool(identifier in opened_ids and
+                    item.get("content_type", "news") in (None, "", "news"))})
         next_cursor = encode_cursor(snapshot_id, position) if position < len(snapshot_ids) else None
         preferences = state.get("preferences") or {}
         meaningful = int(diagnostics.get("meaningful_events") or 0)

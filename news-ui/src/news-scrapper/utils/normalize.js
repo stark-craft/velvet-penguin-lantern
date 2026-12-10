@@ -252,6 +252,7 @@ export function normalizeArticle(raw, idx = 0) {
     archive_date:  raw.archive_date || dateStr,
     search_scope:  decodeHtmlEntities(raw.search_scope || ''),
     // private viewer-specific ranking metadata returned by the backend
+    viewer_opened: raw.viewer_opened === true,
     personal_rank_score: Number(raw.personal_rank_score || 0),
     personalization: raw.personalization && typeof raw.personalization === 'object'
       ? {
