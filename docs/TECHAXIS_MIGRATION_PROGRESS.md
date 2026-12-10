@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency imports and version review next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated idle lifecycle fixture next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -39,7 +39,7 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
 | Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
 | Step 10: headless worker role / launcher | PREFLIGHT AND UNIT TESTS PASSED | Owner reports file transfer/env complete; launcher verified 192 briefings, 25162 occurrences; no host activation |
-| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM, classifier, FLAN-T5, DistilBART and DistilBERT inference passed; OPUS-MT also owner-confirmed passed; dependency and fixture/lifecycle validation required |
+| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM, classifier, FLAN-T5, DistilBART and DistilBERT inference passed; OPUS-MT also owner-confirmed passed; dependency imports/version check owner-confirmed passed; isolated fixture/lifecycle validation required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
 
@@ -1138,7 +1138,7 @@ Expected Korean output for both inputs, MarianMTModel and final PASS. Smoke test
 
 Owner reports "Passed" after actual KoreanTranslator offline validation script. Exact Korean translations and model type output not supplied; record owner-confirmed pass, not independent assessment of translation quality. All five neural model families plus trusted Gatekeeper classifier have passed individual offline checks. No end-to-end scheduler/lifecycle validation yet.
 
-## Step 10.9 EXACT NEXT STEP — backend dependency import and version validation
+## Step 10.9 historical procedure — backend dependency import and version validation
 
 Audit Phoenix requirements.txt and application imports, including Samsung adapters and crawler dependencies. Check real third-party imports, not find_spec, under worker embedded interpreter. Check worker-local requirements against installed metadata; local source snapshot not pinned to Phoenix, so local requirement checks are not proof of exact Phoenix compatibility. No pip install, no app/main imports, no adapter calls, no new HTTP listener. Idle guard, worker-scoped cache and CPU thread limits. Run on Windows traction PC:
 
@@ -1235,6 +1235,164 @@ print("BACKEND DEPENDENCY VALIDATION PASSED")
 
 Expected 28 imports passed, no version issues and final PASS. A version mismatch is a review item, not automatic instruction to upgrade/downgrade. If any failure report output; no pip changes or network downloads without owner approval. Further actual application imports, dependency symbol and fixture/lifecycle validation still required; do not start scheduler. No old deployment changes.
 
+## Step 10.9 completed — backend dependency validation
+
+Owner reports "Validation passed" after third-party import and local requirements version test. No raw package/version listing supplied; record owner-confirmed pass, not a pinned environment manifest. All individual model/dependency checks complete. Application lifecycle and real pipeline not yet tested.
+
+## Step 10.10 EXACT NEXT STEP — isolated idle lifecycle fixture
+
+Phoenix application.py lifespan starts an idle scheduler thread when it owns a runtime even if SCHEDULER_ENABLED=false; startup training is independent. Test actual application with a separate code-only snapshot and synthetic activated SQLite database, not the seeded worker corpus or production locks. Use verified trusted classifier copied from worker, existing worker model weights read-only, no real .env/credentials, forced CPU/offline flags, disable startup training via fixture-only needs_training stub and fail if training or cycle is requested. Block socket connect/bind/DNS and process spawning using Python audit hook after event loop construction (Windows loop may create internal sockets). This is a bounded idle lifecycle smoke test, not a complete production cycle or a security sandbox. No --run, no live API, no production activation. If existing portal busy, stop before copying. Run on traction PC:
+
+~~~powershell
+Set-Location C:\TechAXis_Worker\backend
+@'
+import os, sys, json, shutil, tempfile, asyncio
+import urllib.request
+from pathlib import Path
+from unittest.mock import patch
+
+root = Path(r"C:\TechAXis_Worker").resolve()
+backend = root / "backend"
+with urllib.request.urlopen("http://127.0.0.1/status", timeout=10) as r:
+    status = json.load(r)
+training = status.get("gatekeeper_training", {})
+if (status.get("is_active") is not False or
+    status.get("run_queued") is not False or
+    status.get("active_manual_jobs") != 0 or
+    any(training.get(k) != 0 for k in ("queued", "running_or_waiting", "dirty"))):
+    raise SystemExit("Existing portal busy or status incomplete. Stop.")
+
+fixture = Path(tempfile.mkdtemp(prefix="lifecycle_", dir=root / "logs"))
+runtime = fixture / "news_scrapper" / "runtime"
+print("Fixture:", fixture, flush=True)
+
+for package in ("core", "news_scrapper", "venture_lens"):
+    base = backend / package
+    for p in base.rglob("*.py"):
+        rel = p.relative_to(backend)
+        if any(x in ("runtime", "__pycache__", ".venv") for x in rel.parts):
+            continue
+        assert p.resolve().is_relative_to(backend)
+        target = fixture / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(p, target)
+for name in ("sites.json", "sites_broadcast.json"):
+    rel = Path("news_scrapper/config") / name
+    (fixture / rel).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(backend / rel, fixture / rel)
+runtime.mkdir(parents=True, exist_ok=True)
+(runtime / "trainingData.json").write_text("[]", encoding="utf-8")
+shutil.copyfile(backend / "news_scrapper/runtime/bouncer_model.pkl",
+                runtime / "bouncer_model.pkl")
+(runtime / "seen_registry.json").write_text("{}", encoding="utf-8")
+
+# Do not load real .env; process-only fixture settings.
+keep = {"SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "COMSPEC",
+        "SYSTEMDRIVE", "OS", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+        "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
+        "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS"}
+for key in list(os.environ):
+    if key.upper() not in keep:
+        del os.environ[key]
+cache = fixture / "cache"
+cache.mkdir()
+os.environ.update({
+    "TEMP": str(cache), "TMP": str(cache),
+    "HF_HOME": str(cache / "hf"), "TORCH_HOME": str(cache / "torch"),
+    "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_DISABLE_TELEMETRY": "1", "SENSE_OFFLINE_ONLY": "1",
+    "OMP_NUM_THREADS": "2", "MKL_NUM_THREADS": "2",
+    "TOKENIZERS_PARALLELISM": "false",
+    "TECHAXIS_DEPLOYMENT_ROLE": "scheduler_worker",
+    "TECHAXIS_WORKER_CUTOVER_APPROVED": "false",
+    "TECHAXIS_IDENTITY_MODE": "legacy",
+    "NEWSSCRAPPER_ENV": "production",
+    "NEWSSCRAPPER_IP_HASH_SECRET": "fixture-only-not-a-production-secret",
+    "DIRECTOR_KEY": "fixture-only", "ANALYTICS_KEY": "fixture-only",
+    "GATEKEEPER_KEY": "fixture-only",
+    "SENSE_MODEL_ROOT": str(backend / "model_weights"),
+    "NEWSSCRAPPER_RUNTIME_DIR": str(runtime),
+    "VENTURE_LENS_RUNTIME_DIR": str(fixture / "venture_lens/runtime"),
+    "NEWSSCRAPPER_FRONTEND_DIST": str(fixture / "frontend/dist"),
+    "SCHEDULER_ENABLED": "false", "UNIFIED_CORPUS_ENABLED": "true",
+    "INTELLIGENCE_SQLITE_AUTHORITATIVE": "true",
+    "INTELLIGENCE_SQLITE_SHADOW_ENABLED": "false",
+    "FOR_YOU_ENABLED": "false", "FOR_YOU_ADAPTIVE_ENABLED": "false",
+    "TECHAXIS_DIRECTORY_ENABLED": "false",
+    "TECHSCOUT_ACTIVITY_STORE_ENABLED": "false", "JIRA_NEWS_ENABLED": "false",
+    "WEB_CONCURRENCY": "1", "UVICORN_WORKERS": "1",
+    "SAMSUNG_PIPELINE_ENABLED": "true"
+})
+os.chdir(fixture)
+sys.path[:] = [str(fixture)] + [
+    p for p in sys.path if p and Path(p).resolve() != backend
+]
+loop = asyncio.new_event_loop()
+asyncio.set_event_loop(loop)
+blocked = []
+def audit(event, args):
+    if event in {"socket.connect", "socket.bind", "socket.getaddrinfo",
+                 "socket.gethostbyname", "socket.gethostbyaddr",
+                 "subprocess.Popen", "os.system", "os.spawn", "os.exec"}:
+        blocked.append(event)
+        raise RuntimeError("Fixture blocked: " + event)
+sys.addaudithook(audit)
+
+import torch
+torch.set_num_threads(2)
+torch.set_num_interop_threads(1)
+from news_scrapper.intelligence_store import IntelligenceStore
+history = runtime / "intelligence_store/unified/history"
+history.mkdir(parents=True)
+edition = history / "briefing_2026-12-10_00-00-00.json"
+edition.write_text(json.dumps([{"title": "Synthetic lifecycle fixture",
+                                "link": "https://example.invalid/fixture",
+                                "summary": "Synthetic test only."}]), encoding="utf-8")
+db = IntelligenceStore(runtime / "intelligence_store/intelligence.db")
+db.import_file(edition)
+db.activate(history)
+assert db.health()["ok"]
+from core.deployment_role import authorize_worker_entry
+authorize_worker_entry()
+from news_scrapper import application as engine
+assert Path(engine.__file__).resolve().is_relative_to(fixture)
+assert engine.NEWS_RUNTIME_DIR.resolve() == runtime.resolve()
+assert engine.SCHEDULER_ONLY and not engine.SCHEDULER_ENABLED
+assert engine.bouncer_model is not None and engine.bouncer_embedder is not None
+
+async def test():
+    engine.UNIFIED_MIGRATION_REPORT["model_needs_retrain"] = False
+    with patch.object(engine, "needs_training", return_value=False), \
+         patch.object(engine, "enqueue_bouncer_retrain",
+                      side_effect=AssertionError("Unexpected retraining")) as train, \
+         patch.object(engine, "run_morning_briefing",
+                      side_effect=AssertionError("Unexpected scan")) as scan:
+        async with engine.lifespan(engine.app):
+            assert engine.SCHEDULER_STATUS["scheduler_owner"]
+            assert not engine.SCHEDULER_STATUS["automatic_enabled"]
+            assert engine.scheduler_due_at is None
+            assert engine.scheduler_worker.is_alive()
+            await asyncio.sleep(2)
+            assert not engine.SCHEDULER_STATUS["is_active"]
+            train.assert_not_called()
+            scan.assert_not_called()
+            print("Fixture scheduler owns only its runtime and stays idle.")
+        assert not engine.scheduler_worker.is_alive()
+        assert not engine.scheduler_owner.owned
+        train.assert_not_called()
+        scan.assert_not_called()
+    assert not blocked, blocked
+    print("ISOLATED IDLE LIFECYCLE PASSED")
+
+try:
+    loop.run_until_complete(test())
+finally:
+    loop.close()
+'@ | & 'C:\TechAXis_Worker\python_embed\python.exe' -B -
+~~~
+
+Expected synthetic DB health, idle scheduler thread, ownership released, no blocked operations, final PASS. Fixture left under worker logs for inspection. This directly exercises application lifespan, not launcher --run/interlock, actual retraining, a real scan, publication or Linux. Test explicitly stubs retraining eligibility; does not certify startup retraining disabled in production. Report full output or traceback; do not repair original portal. Next review actual ownership/fixture cycle and publication integration before production cutover.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -1289,3 +1447,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: owner reports DistilBERT offline sentiment test passed; no raw scores supplied. Step 10.8 actual KoreanTranslator offline validation next. No activation.
 
 - 2026-12-10: owner reports OPUS-MT actual translation service test passed; all five model families and Gatekeeper classifier individually validated. Step 10.9 backend third-party imports and local requirement version review next. No activation.
+
+- 2026-12-10: owner reports dependency validation passed; next isolated synthetic idle lifecycle fixture. Startup training eligibility explicitly stubbed only within fixture. No activation or production modifications.
