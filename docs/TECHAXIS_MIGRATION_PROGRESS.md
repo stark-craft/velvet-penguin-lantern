@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated idle lifecycle fixture blocked by stripped Windows username during Dynamo initialization; corrected fixture retest next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated idle lifecycle fixture retest stopped at original portal status connection refused; read-only portal availability diagnostics next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -1408,6 +1408,93 @@ Owner supplied traceback from C:\TechAXis_Worker\logs\lifecycle_x2ej7chj. Platfo
 
 Correct the existing Step 10.10 fixture environment dictionary by adding USERNAME="techaxis_fixture" and TORCHINDUCTOR_CACHE_DIR=str(cache / "inductor") immediately after TEMP/TMP. Both are synthetic process-local settings. Preserve the previous platform.uname() warmup and all audit restrictions. Rerun entire script with a fresh fixture. No pip install, no restoration of production environment, no application changes, no scheduler activation. Report new output.
 
+## Step 10.10.3 current blocker — existing portal status endpoint refused connection
+
+Owner supplied WinError 10061 / urllib.error.URLError at line 11 of the full corrected fixture script while opening http://127.0.0.1/status. This occurs before fixture creation, environment changes, torch/application import or lifespan. Prior Windows fixture corrections remain untested beyond this guard. Portal status unknown; refusal does not prove scheduler stopped. Do not bypass guard, restart production or activate worker. Read-only diagnostics on Windows traction PC:
+
+~~~powershell
+Get-NetTCPConnection -State Listen -LocalPort 80 -ErrorAction SilentlyContinue |
+    Select-Object LocalAddress, LocalPort, OwningProcess |
+    Format-Table -AutoSize
+
+Get-CimInstance Win32_Process |
+    Where-Object { $_.Name -match '^(pythonw?|uvicorn)(\.exe)?
+
+The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
+
+## Change log
+
+- 2026-12-10: roadmap and recovery prompt committed to Phoenix; no application changes.
+- 2026-12-10: traction inventory Steps 1 and 2 completed from owner-provided outputs; Step 3 requested. This checkpoint created before Step 3 results. No operational changes.
+
+- 2026-12-10: Step 3 complete; sizes, Docling cache, runtime inventory and safe env flags recorded. Step 4 read-only preflight requested. No operational changes.
+
+- 2026-12-10: Step 4 completed. Relative Python paths, ten discoverable packages, absent worker destination, 182157312-byte intelligence.db and live scheduler/briefing metadata verified. Step 5 isolated asset copy commands issued; execution pending. No host changes confirmed.
+
+- 2026-12-10: Step 5 completed; both asset copies verified, new Python paths isolated, original status GET responded. Step 6 source and transfer preflight issued. No application code changes or new worker startup.
+
+- 2026-12-10: Step 6.1/6.2 completed. Traction hostname/IP confirmed, SSH service/listener not detected. Dev checkout has different HEAD and ten tracked modified files, missing .env.example. Step 6.3 pinned Git archive staging requested; no code transferred or worker started. Preserve dev working tree.
+
+- 2026-12-10: Git archive attempt stopped on missing commit object / PowerShell NativeCommandError. Owner requested direct local source copy instead of Git. Step 6.3 updated to stage local code-only folder and use existing approved transfer. No transfer confirmed; no application changes.
+
+- 2026-12-10: Owner reported direct source copy done; Step 6.4 destination/source syntax verification requested. No application code changes or scheduler activation.
+
+- 2026-12-10: Step 6.4 destination source verified, 107 Python files AST-parse successfully; two source catalogs missing, env/runtime absent. Step 6.5 selective configuration copy requested. No backend startup.
+
+- 2026-12-10: Step 6.5 initial copy output unexpected (config, 12479 bytes). Guarded worker-only repair and hash verification requested; catalogs not verified. No scheduler activation.
+
+- 2026-12-10: owner reported catalog repair done; Step 7 isolated .env procedure issued with catalog hash recheck. No startup or environment creation confirmed.
+
+- 2026-12-10: Step 7 verified complete including both catalog hashes and independent .env. Step 8 initial online SQLite corpus backup issued; execution pending. No startup.
+
+- 2026-12-10: Step 8 online SQLite backup verified (192 briefings, 25162 occurrences, 182157312 bytes, activated, zero integrity membership/FK failures). Step 9 selective learning snapshot requested; no new scheduler startup.
+
+- 2026-12-10: Step 9 verified three essential learning files, both idle checks. Step 10 headless worker code and launcher committed, host transfer/tests pending. No scheduler activation.
+
+- 2026-12-10: owner reports Step 10 files/env installed; launcher PRECHECK PASSED verified from terminal (192 briefings, 25162 occurrences, no server/scheduler/trainer/live API). Unit-test output remains pending. No new production scheduler started.
+
+- 2026-12-10: owner supplied Ran 5 tests / OK; Step 10.3 complete. Next Step 10.4 offline MiniLM + trusted Gatekeeper classifier inference. No scheduler activation.
+
+- 2026-12-10: Step 10.4 verified Gatekeeper offline inference, PyTorch 2.10.0+cpu, sklearn 1.6.1, 384-dimensional MiniLM embeddings, LogisticRegression binary probabilities valid. Step 10.5 FLAN-T5 offline fallback inference next. No activation.
+
+- 2026-12-10: Step 10.5 failed during FLAN-T5 checkpoint resolution; tokenizer load succeeded. Read-only comparison of source and worker model inventory requested. No model repairs, downloads or activation.
+
+- 2026-12-10: Step 10.5.1 verified matching source/worker model file names and sizes; FLAN-T5 checkpoint absent in both, four other model weights present. Next inspect dev source and worker config for exact variant. No model changes or activation.
+
+- 2026-12-10: owner reports FLAN-T5 unavailable on dev PC and requests download instructions; official Google FLAN-T5 Small complete bundle recommended for isolated CPU fallback. Acquisition and inference pending; no model or production changes performed by assistant.
+
+- 2026-12-10: owner reports FLAN-T5 Small installation complete and checksum matches; Step 10.5.4 offline inference retest pending. No scheduler activation or original portal changes requested.
+
+- 2026-12-10: FLAN-T5 Small offline inference PASSED, T5ForConditionalGeneration and nonempty text; Step 10.6 DistilBART offline inference next. No activation.
+
+- 2026-12-10: DistilBART offline inference PASSED with min_length=56 vs bounded max_length=49 warning; no model changes needed for this smoke test. Step 10.7 DistilBERT sentiment inference next. No activation.
+
+- 2026-12-10: owner reports DistilBERT offline sentiment test passed; no raw scores supplied. Step 10.8 actual KoreanTranslator offline validation next. No activation.
+
+- 2026-12-10: owner reports OPUS-MT actual translation service test passed; all five model families and Gatekeeper classifier individually validated. Step 10.9 backend third-party imports and local requirement version review next. No activation.
+
+- 2026-12-10: owner reports dependency validation passed; next isolated synthetic idle lifecycle fixture. Startup training eligibility explicitly stubbed only within fixture. No activation or production modifications.
+
+- 2026-12-10: Step 10.10 fixture stopped during PyTorch import when Windows platform detection attempted a subprocess. Added narrowly scoped pre-hook platform.uname() warmup to recorded fixture; all audit restrictions remain. Retest pending. No scheduler started.
+
+- 2026-12-10: Step 10.10.1 retest passed platform detection but failed during Transformers/Dynamo lazy import because stripped Windows USERNAME caused getpass to attempt Unix-only pwd. Step 10.10.2 adds synthetic USERNAME and fixture-local TORCHINDUCTOR_CACHE_DIR. Retest pending; no lifespan entered or production activation.
+ } |
+    Select-Object ProcessId, ParentProcessId, Name, ExecutablePath |
+    Format-Table -AutoSize
+
+foreach ($url in @('http://127.0.0.1/status','http://107.109.202.178/status')) {
+    Write-Host ("=== " + $url + " ===")
+    try {
+        $s = Invoke-RestMethod -Uri $url -TimeoutSec 5 -ErrorAction Stop
+        $s | Select-Object is_active, mode, run_queued, scheduler_owner, automatic_enabled, active_manual_jobs, gatekeeper_training | ConvertTo-Json -Depth 5
+    } catch {
+        Write-Host $_.Exception.Message
+    }
+}
+~~~
+
+Use endpoint/listener/process evidence to determine whether original portal is still serving; do not infer ownership solely from absent listener. If portal stopped unexpectedly, investigate independently before any restart or fixture retest. No service or process changes.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -1468,3 +1555,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 10.10 fixture stopped during PyTorch import when Windows platform detection attempted a subprocess. Added narrowly scoped pre-hook platform.uname() warmup to recorded fixture; all audit restrictions remain. Retest pending. No scheduler started.
 
 - 2026-12-10: Step 10.10.1 retest passed platform detection but failed during Transformers/Dynamo lazy import because stripped Windows USERNAME caused getpass to attempt Unix-only pwd. Step 10.10.2 adds synthetic USERNAME and fixture-local TORCHINDUCTOR_CACHE_DIR. Retest pending; no lifespan entered or production activation.
+
+- 2026-12-10: corrected fixture retry stopped before fixture creation at localhost /status WinError 10061. Original portal availability/ownership unknown. Read-only listener/process/status diagnostics next; do not bypass guard or restart/activate schedulers.
