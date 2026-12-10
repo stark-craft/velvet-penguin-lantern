@@ -126,8 +126,6 @@ def _viewer_key(request: Request) -> str:
         _migrate_legacy_venture_viewer(request, private)
         return private
     try:
-        from news_scrapper.recommendation.identity import bind_viewer_request
-
         key, _created, _token = bind_viewer_request(request)
         if key:
             _migrate_legacy_venture_viewer(request, key)

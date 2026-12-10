@@ -75,6 +75,32 @@ class KnoxIdentityTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     validate_identity_config()
 
+    def test_venture_viewer_key_resolves_knox_without_legacy_migration(self):
+        from importlib import import_module
+        venture = import_module("venture_lens.router")
+        with patch.dict(os.environ, {"TECHAXIS_IDENTITY_MODE": "knox_development",
+                                     "NEWSSCRAPPER_ENV": "development",
+                                     "TECHAXIS_DEV_KNOX_ID": "a.b"}):
+            with patch.object(venture, "_migrate_legacy_venture_viewer",
+                              side_effect=AssertionError("Legacy migration in Knox mode")):
+                self.assertEqual(venture._viewer_key(request()), knox_principal("a.b"))
+                with patch.dict(os.environ, {"TECHAXIS_DEV_KNOX_ID": "b.b"}):
+                    self.assertEqual(venture._viewer_key(request()), knox_principal("b.b"))
+                with self.assertRaises(HTTPException):
+                    venture._viewer_key(request("192.0.2.20"))
+
+    def test_venture_viewer_key_requires_verified_sso(self):
+        from importlib import import_module
+        venture = import_module("venture_lens.router")
+        with patch("news_scrapper.recommendation.knox_identity.time.time", return_value=NOW):
+            with patch.object(venture, "_migrate_legacy_venture_viewer",
+                              side_effect=AssertionError("Legacy migration in Knox mode")):
+                self.assertEqual(venture._viewer_key(request("192.0.2.20", signed("a.b"))),
+                                 knox_principal("a.b"))
+                with self.assertRaises(HTTPException) as denied:
+                    venture._viewer_key(request(headers={"x-techaxis-knox-id": "a.b"}))
+                self.assertEqual(denied.exception.status_code, 401)
+
     def test_knox_permissions_never_include_ip_or_role_grants(self):
         with patch.dict(os.environ,{"TECHAXIS_IDENTITY_MODE":"knox_development",
                  "NEWSSCRAPPER_ENV":"development","TECHAXIS_DEV_KNOX_ID":"a.b",
