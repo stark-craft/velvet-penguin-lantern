@@ -1778,3 +1778,8 @@ Owner reports Linux destination validation passed: SQLite integrity, foreign key
 ### Step 5.4 — initial corpus activation owner-confirmed (2026-12-10)
 
 Owner reports completion of controlled Linux corpus switch/restart. Prior validated incoming snapshot has 193 briefings, 25,320 occurrences, latest briefing_2026-12-10_12-35-05.json. No post-switch startup logs or PID supplied; treat activation as owner-reported, not independently verified. Existing employee databases remain separate by design. Next automated publication: use committed read-only SQLite snapshots, transactional receiver applying source IDs/revisions/deletions/retention in place, no routine backend restart or raw live DB replacement. Existing Traxon-to-Linux SCP prompted password, so unattended transport requires approved service authentication (prefer restricted SSH key/forced command if permitted), not storing employee password. Keep original Traxon authority until explicit scheduler transfer; no Sampark gateway dependency for synchronization.
+
+
+### Step 6 — SSH transport capability check (2026-12-10)
+
+Owner ran SSH authentication-method negotiation from Traxon to Linux with BatchMode=yes and PreferredAuthentications=none. Server advertised publickey,password; permission denied was expected. This confirms public-key authentication is advertised, not that unattended service keys are authorized or that a key has been installed. Prefer approved restricted service key/forced receiver command over storing employee password; no unrestricted key, SSH server configuration change, or network port addition. Receiver/publication implementation and corporate approval for unattended service identity remain pending. Manual SCP remains available.
