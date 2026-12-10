@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation validation next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency imports and version review next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -39,7 +39,7 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
 | Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
 | Step 10: headless worker role / launcher | PREFLIGHT AND UNIT TESTS PASSED | Owner reports file transfer/env complete; launcher verified 192 briefings, 25162 occurrences; no host activation |
-| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM, classifier, FLAN-T5, DistilBART and DistilBERT inference passed; remaining OPUS-MT and fixture validation required |
+| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM, classifier, FLAN-T5, DistilBART and DistilBERT inference passed; OPUS-MT also owner-confirmed passed; dependency and fixture/lifecycle validation required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
 
@@ -1064,7 +1064,7 @@ Expected DistilBertForSequenceClassification and positive/negative results with 
 
 Owner reports "Passed" after requested DistilBERT offline sentiment test. No exact scores or full stdout supplied; record owner-confirmed pass, not independently inspected scores. Four of five neural model families now validated, plus trained Gatekeeper classifier.
 
-## Step 10.8 EXACT NEXT STEP — OPUS-MT Korean translation
+## Step 10.8 historical procedure — OPUS-MT Korean translation
 
 Phoenix news_scrapper/translation.py uses custom Marian separate-vocabulary tokenizer built from source.spm and target.spm; generic AutoTokenizer alone is insufficient. Test actual KoreanTranslator service directly, not main/application or HTTP server. Its tokenizer writes a derived cache; direct it to a worker-only validation runtime under logs, not the intelligence runtime. Explicit env overrides before imports, CPU, offline, bounded synthetic texts, idle guard. On Windows traction PC:
 
@@ -1134,6 +1134,107 @@ print("OPUS-MT OFFLINE TRANSLATION PASSED")
 
 Expected Korean output for both inputs, MarianMTModel and final PASS. Smoke test, not translation quality benchmark. Cache writes limited to worker logs validation runtime; no real article data or HTTP server. OPUS-MT primarily application/employee-facing feature, not a scheduler requirement; test supports future Linux role planning but does not certify Linux. Next dependency and isolated fixture/lifecycle tests, then publication/replication and ownership work. No --run, no old deployment changes.
 
+## Step 10.8 completed — OPUS-MT translation
+
+Owner reports "Passed" after actual KoreanTranslator offline validation script. Exact Korean translations and model type output not supplied; record owner-confirmed pass, not independent assessment of translation quality. All five neural model families plus trusted Gatekeeper classifier have passed individual offline checks. No end-to-end scheduler/lifecycle validation yet.
+
+## Step 10.9 EXACT NEXT STEP — backend dependency import and version validation
+
+Audit Phoenix requirements.txt and application imports, including Samsung adapters and crawler dependencies. Check real third-party imports, not find_spec, under worker embedded interpreter. Check worker-local requirements against installed metadata; local source snapshot not pinned to Phoenix, so local requirement checks are not proof of exact Phoenix compatibility. No pip install, no app/main imports, no adapter calls, no new HTTP listener. Idle guard, worker-scoped cache and CPU thread limits. Run on Windows traction PC:
+
+~~~powershell
+Set-Location C:\TechAXis_Worker\backend
+@'
+import os
+import json
+import urllib.request
+from pathlib import Path
+
+root = Path(r"C:\TechAXis_Worker").resolve()
+with urllib.request.urlopen("http://127.0.0.1/status", timeout=10) as response:
+    status = json.load(response)
+training = status.get("gatekeeper_training", {})
+if (status.get("is_active") is not False or
+    status.get("run_queued") is not False or
+    status.get("active_manual_jobs") != 0 or
+    any(training.get(k) != 0 for k in ("queued", "running_or_waiting", "dirty"))):
+    raise SystemExit("Existing portal busy or status incomplete. Stop.")
+
+cache = root / "logs" / "model_validation_cache"
+os.environ.update({
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "HF_HOME": str(cache),
+    "TORCH_HOME": str(cache / "torch"),
+    "OMP_NUM_THREADS": "2",
+    "MKL_NUM_THREADS": "2",
+    "TOKENIZERS_PARALLELISM": "false"
+})
+import sys
+import importlib
+from importlib.metadata import version
+from packaging.requirements import Requirement
+
+assert Path(sys.executable).resolve().is_relative_to(root)
+assert not any("app_portable" in p.lower() for p in sys.path)
+modules = {
+    "apscheduler": "apscheduler", "fastapi": "fastapi",
+    "numpy": "numpy", "newspaper3k": "newspaper",
+    "openpyxl": "openpyxl", "pandas": "pandas", "pillow": "PIL",
+    "python-docx": "docx", "pypdf": "pypdf",
+    "python-dateutil": "dateutil", "python-dotenv": "dotenv",
+    "python-multipart": "python_multipart", "python-pptx": "pptx",
+    "requests": "requests", "sacremoses": "sacremoses",
+    "sentencepiece": "sentencepiece", "lxml-html-clean": "lxml_html_clean",
+    "scikit-learn": "sklearn", "scipy": "scipy", "scrapy": "scrapy",
+    "sentence-transformers": "sentence_transformers", "torch": "torch",
+    "transformers": "transformers", "truststore": "truststore",
+    "urllib3": "urllib3", "uvicorn": "uvicorn",
+    "beautifulsoup4": "bs4", "reportlab": "reportlab"
+}
+failures = []
+for dist, name in modules.items():
+    try:
+        mod = importlib.import_module(name)
+        origin = getattr(mod, "__file__", None)
+        if origin and not Path(origin).resolve().is_relative_to(root):
+            raise RuntimeError("Import outside worker")
+        print("OK", dist, version(dist), flush=True)
+    except Exception as e:
+        failures.append(dist)
+        print("FAIL", dist, type(e).__name__, str(e), flush=True)
+
+from pathlib import Path
+reqfile = root / "backend" / "requirements.txt"
+version_issues = []
+for line in reqfile.read_text(encoding="utf-8-sig").splitlines():
+    line = line.strip()
+    if not line or line.startswith("#"):
+        continue
+    try:
+        req = Requirement(line)
+        if req.marker and not req.marker.evaluate():
+            continue
+        actual = version(req.name)
+        if req.specifier and actual not in req.specifier:
+            version_issues.append(req.name)
+            print("VERSION MISMATCH", req.name, actual, str(req.specifier))
+    except Exception as e:
+        version_issues.append(line)
+        print("REQUIREMENT CHECK FAILED", line, type(e).__name__)
+
+print("Imports passed:", len(modules) - len(failures), "/", len(modules))
+print("Import failures:", failures)
+print("Version issues:", version_issues)
+if failures or version_issues:
+    raise SystemExit("DEPENDENCY VALIDATION NEEDS REVIEW")
+print("BACKEND DEPENDENCY VALIDATION PASSED")
+'@ | & 'C:\TechAXis_Worker\python_embed\python.exe' -B -
+~~~
+
+Expected 28 imports passed, no version issues and final PASS. A version mismatch is a review item, not automatic instruction to upgrade/downgrade. If any failure report output; no pip changes or network downloads without owner approval. Further actual application imports, dependency symbol and fixture/lifecycle validation still required; do not start scheduler. No old deployment changes.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -1186,3 +1287,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: DistilBART offline inference PASSED with min_length=56 vs bounded max_length=49 warning; no model changes needed for this smoke test. Step 10.7 DistilBERT sentiment inference next. No activation.
 
 - 2026-12-10: owner reports DistilBERT offline sentiment test passed; no raw scores supplied. Step 10.8 actual KoreanTranslator offline validation next. No activation.
+
+- 2026-12-10: owner reports OPUS-MT actual translation service test passed; all five model families and Gatekeeper classifier individually validated. Step 10.9 backend third-party imports and local requirement version review next. No activation.
