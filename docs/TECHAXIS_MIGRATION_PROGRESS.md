@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 fallback inference next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 fallback inference blocked by missing/unrecognized checkpoint; read-only model inventory next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -779,7 +779,7 @@ GATEKEEPER OFFLINE INFERENCE PASSED
 
 MiniLM load and CPU embedding, trusted classifier load and binary predict_proba contract verified. Synthetic examples only; no accuracy claim, no retraining, no application import or new scheduler activation.
 
-## Step 10.5 EXACT NEXT STEP — offline FLAN-T5 fallback inference
+## Step 10.5 historical procedure — offline FLAN-T5 fallback inference
 
 Phoenix application.py initializes FLAN-T5 only if Samsung pipeline disabled or lazily when Chat fails; uses local AutoTokenizer and AutoModelForSeq2SeqLM, same bounded prompt and max_new_tokens=40. Validate directly without importing application, calling Samsung or touching old deployment. CPU and offline cache under worker only, limit threads; defer if old portal busy. Run on Windows traction PC:
 
@@ -836,6 +836,40 @@ print("FLAN-T5 OFFLINE INFERENCE PASSED")
 
 Expected model type T5ForConditionalGeneration and nonempty text, final PASS. No particular semantic quality threshold. If busy, stop and retry at natural idle without interruption. Report warnings/errors as well as output. Remaining BART, sentiment, Korean translation and actual pipeline dependencies to be validated according to role requirements. No --run, no old portal modifications, no production ownership change. 
 
+## Step 10.5 blocked — FLAN-T5 checkpoint not found
+
+Owner supplied traceback on 2026-12-10: AutoModelForSeq2SeqLM.from_pretrained raised OSError: no file named pytorch_model.bin, model.safetensors, tf_model.h5, model.ckpt.index or flax_model.msgpack found in C:\TechAXis_Worker\backend\model_weights\flan-t5-local. Tokenizer loading had completed. Model generation not reached. MiniLM and Gatekeeper results remain valid. Earlier model asset copy matched aggregate bytes/file counts, not individual hashes; source may also lack usable weights, but this is not yet established. Samsung Chat primary path may mask missing FLAN-T5; deterministic insight fallback exists in application.py. Do not download, install or modify model assets yet.
+
+## Step 10.5.1 EXACT NEXT STEP — read-only model directory inventory
+
+Run on Windows traction PC; compare original and worker directories recursively, including hidden files, filenames and byte sizes. Inspect all five model folders for checkpoint candidates in one read-only inventory. Do not print file contents, change original deployment or start scheduler.
+
+~~~powershell
+$roots = @(
+    'C:\App_Portable\backend\model_weights',
+    'C:\TechAXis_Worker\backend\model_weights'
+)
+
+foreach ($root in $roots) {
+    Write-Host "\n=== $root ==="
+    foreach ($name in @('all-MiniLM-L6-v2','flan-t5-local',
+                        'distilbart-cnn-12-6','distilbert-sst-2',
+                        'opus-mt-tc-big-en-ko')) {
+        $dir = Join-Path $root $name
+        Write-Host "\n--- $name ---"
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+            Write-Host 'DIRECTORY MISSING'
+            continue
+        }
+        Get-ChildItem -LiteralPath $dir -Recurse -File -Force |
+            Select-Object @{Name='File';Expression={$_.FullName.Substring($dir.Length + 1)}}, Length |
+            Format-Table -AutoSize
+    }
+}
+~~~
+
+Report complete inventory. Determine whether weights are missing in both, nested, misnamed, incomplete or absent only in worker; choose repair only after evidence and owner approval. No external downloads or production changes. Step 10.5 remains blocked; do not activate scheduler.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -874,3 +908,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: owner supplied Ran 5 tests / OK; Step 10.3 complete. Next Step 10.4 offline MiniLM + trusted Gatekeeper classifier inference. No scheduler activation.
 
 - 2026-12-10: Step 10.4 verified Gatekeeper offline inference, PyTorch 2.10.0+cpu, sklearn 1.6.1, 384-dimensional MiniLM embeddings, LogisticRegression binary probabilities valid. Step 10.5 FLAN-T5 offline fallback inference next. No activation.
+
+- 2026-12-10: Step 10.5 failed during FLAN-T5 checkpoint resolution; tokenizer load succeeded. Read-only comparison of source and worker model inventory requested. No model repairs, downloads or activation.
