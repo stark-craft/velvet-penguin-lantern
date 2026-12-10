@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline Gatekeeper inference validation next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 fallback inference next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -39,7 +39,7 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
 | Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
 | Step 10: headless worker role / launcher | PREFLIGHT AND UNIT TESTS PASSED | Owner reports file transfer/env complete; launcher verified 192 briefings, 25162 occurrences; no host activation |
-| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight and five unit tests passed; offline inference and fixture validation required |
+| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM and classifier inference passed; remaining model and fixture validation required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
 
@@ -687,7 +687,7 @@ Set-Location C:\TechAXis_Worker\backend
 
 Expected five tests and OK (role guard, preparation/activation gates, wrong runtime rejection, missing legacy lock anchor, legacy lock conflict). Stop if any failure; do not launch or enable scheduler. After verified results, prepare separate offline model/import validation without importing the application composition root or consuming Samsung API quota. Existing C:\App_Portable remains sole production generator; no --run, no Linux modification, no cutover until separately approved.
 
-## Step 10.4 EXACT NEXT STEP — offline Gatekeeper inference
+## Step 10.4 historical procedure — offline Gatekeeper inference
 
 Owner supplied "Ran 5 tests / OK" for the five tests in test_scheduler_worker.py. Together with the verified launcher output, Step 10.3 is complete. Actual Windows imports, classifier deserialization and inference remain unverified. Phoenix application.py loads SentenceTransformer from all-MiniLM-L6-v2, loads the trusted local bouncer_model.pkl and calls predict_proba on encoded text. Test this contract without application imports, training, scheduler startup or Samsung calls. Use only the previously hash-verified worker pickle; never unpickle an untrusted model. Force CPU, offline model libraries and limited threads. Cache paths scoped to the worker. Read-only legacy status probe; if the existing scheduler/trainer is busy or status is incomplete, stop and retry at a naturally idle point, without interrupting it.
 
@@ -763,6 +763,79 @@ print("GATEKEEPER OFFLINE INFERENCE PASSED")
 
 Expected shape (2, 384), binary classes and finite normalized probability rows, final PASS. No particular classification decision required for these synthetic inputs. Report errors/warnings and output. If successful, validate remaining required model families and actual pipeline dependencies in separate bounded offline steps; lifecycle fixture, publication and ownership transfer are still pending. Do not run START_SCHEDULER.bat --run. No changes to App_Portable.
 
+## Step 10.4 verified offline Gatekeeper inference — 2026-12-10
+
+Owner pasted exact output:
+
+~~~text
+PyTorch: 2.10.0+cpu
+scikit-learn: 1.6.1
+MiniLM embedding shape: (2, 384)
+Classifier: LogisticRegression
+Classes: [0 1]
+Probabilities: [[0.5667927693585009, 0.43320723064149913], [0.6364806917155728, 0.3635193082844273]]
+GATEKEEPER OFFLINE INFERENCE PASSED
+~~~
+
+MiniLM load and CPU embedding, trusted classifier load and binary predict_proba contract verified. Synthetic examples only; no accuracy claim, no retraining, no application import or new scheduler activation.
+
+## Step 10.5 EXACT NEXT STEP — offline FLAN-T5 fallback inference
+
+Phoenix application.py initializes FLAN-T5 only if Samsung pipeline disabled or lazily when Chat fails; uses local AutoTokenizer and AutoModelForSeq2SeqLM, same bounded prompt and max_new_tokens=40. Validate directly without importing application, calling Samsung or touching old deployment. CPU and offline cache under worker only, limit threads; defer if old portal busy. Run on Windows traction PC:
+
+~~~powershell
+@'
+import os
+import json
+import urllib.request
+from pathlib import Path
+
+root = Path(r"C:\TechAXis_Worker")
+with urllib.request.urlopen("http://127.0.0.1/status", timeout=10) as response:
+    status = json.load(response)
+training = status.get("gatekeeper_training", {})
+if (status.get("is_active") is not False or
+    status.get("run_queued") is not False or
+    status.get("active_manual_jobs") != 0 or
+    any(training.get(k) != 0 for k in ("queued", "running_or_waiting", "dirty"))):
+    raise SystemExit("Existing portal busy or status incomplete. Stop.")
+
+cache = root / "logs" / "model_validation_cache"
+os.environ.update({
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "HF_HOME": str(cache),
+    "TORCH_HOME": str(cache / "torch"),
+    "OMP_NUM_THREADS": "2",
+    "MKL_NUM_THREADS": "2",
+    "TOKENIZERS_PARALLELISM": "false"
+})
+import torch
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
+
+torch.set_num_threads(2)
+torch.set_num_interop_threads(1)
+path = (root / "backend" / "model_weights" / "flan-t5-local").resolve(strict=True)
+assert path.is_relative_to(root.resolve())
+tokenizer = AutoTokenizer.from_pretrained(str(path), local_files_only=True)
+model = AutoModelForSeq2SeqLM.from_pretrained(str(path), local_files_only=True)
+model.to("cpu").eval()
+print("Model:", type(model).__name__)
+prompt = ("Briefly analyze this news and give a one-sentence professional opinion: "
+          "Researchers developed a more energy-efficient semiconductor memory architecture.")
+inputs = tokenizer(prompt, return_tensors="pt", max_length=512, truncation=True)
+with torch.inference_mode():
+    outputs = model.generate(**inputs, max_new_tokens=40, do_sample=False)
+text = tokenizer.decode(outputs[0], skip_special_tokens=True).strip()
+assert text, "Empty generated output"
+print("Generated:", text)
+print("FLAN-T5 OFFLINE INFERENCE PASSED")
+'@ | & 'C:\TechAXis_Worker\python_embed\python.exe' -B -
+~~~
+
+Expected model type T5ForConditionalGeneration and nonempty text, final PASS. No particular semantic quality threshold. If busy, stop and retry at natural idle without interruption. Report warnings/errors as well as output. Remaining BART, sentiment, Korean translation and actual pipeline dependencies to be validated according to role requirements. No --run, no old portal modifications, no production ownership change. 
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -799,3 +872,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: owner reports Step 10 files/env installed; launcher PRECHECK PASSED verified from terminal (192 briefings, 25162 occurrences, no server/scheduler/trainer/live API). Unit-test output remains pending. No new production scheduler started.
 
 - 2026-12-10: owner supplied Ran 5 tests / OK; Step 10.3 complete. Next Step 10.4 offline MiniLM + trusted Gatekeeper classifier inference. No scheduler activation.
+
+- 2026-12-10: Step 10.4 verified Gatekeeper offline inference, PyTorch 2.10.0+cpu, sklearn 1.6.1, 384-dimensional MiniLM embeddings, LogisticRegression binary probabilities valid. Step 10.5 FLAN-T5 offline fallback inference next. No activation.
