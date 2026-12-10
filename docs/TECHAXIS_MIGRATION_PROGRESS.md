@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); full isolated idle lifecycle and isolation audit PASSED (fixture lifecycle_vwsqlgdy); Windows worker preparation/idle validation complete. Next Stage 2.1 Linux recovery report, then application-only role design. No production worker activation or ownership transfer.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); full isolated idle lifecycle and isolation audit PASSED (fixture lifecycle_vwsqlgdy); Windows worker preparation/idle validation complete. Stage 2.1 Linux recovery report received and reconciled; consolidated Linux reuse preflight next, then application-only role design. No production worker activation or ownership transfer.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -40,7 +40,7 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
 | Step 10: headless worker role / launcher | PREPARATION VALIDATED | Launcher preflight, five unit tests, all model checks, dependency checks and isolated idle application lifecycle passed; production activation deferred |
 | Full model/dependency and scheduler-only idle lifecycle validation | COMPLETE | All individual model checks, dependency validation and synthetic isolated lifecycle PASSED; expected denied IPv6 probe only, zero unexpected audit events; no real cycle tested |
-| Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
+| Linux recovery and application migration | RECOVERY REPORT RECEIVED | Prior feasibility confirmed historically; native asset and listener verification next |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
 
 ## Verified evidence — traction PC, 2026-12-10
@@ -1436,7 +1436,7 @@ Get-NetTCPConnection -State Listen -LocalPort 80 -ErrorAction SilentlyContinue |
 Get-CimInstance Win32_Process |
     Where-Object { $_.Name -match '^(pythonw?|uvicorn)(\.exe)?
 
-The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
+The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Historical host/IP/service/runtime paths recovered from [report](TECHAXIS_LINUX_MIGRATION_RECOVERY_REPORT.md); current state requires read-only verification. Preserve prior work and reconcile it with Knox target before Linux modifications.
 
 ## Change log
 
@@ -1549,9 +1549,61 @@ ISOLATED IDLE LIFECYCLE PASSED
 ~~~
 Samsung credentials intentionally absent, Samsung Chat selected for opinion generation so FLAN-T5 was not loaded inside application (separate offline test passed). All lifecycle and final audit assertions passed. No real scan, trainer, HTTP listener, live API, production lock or seeded production DB exercised. This completes Windows worker preparation/idle validation; do not repeat completed smoke tests. Worker production source exact Phoenix parity, actual live cycle, publication, cross-host operations, interlock at cutover and refresh of initial corpus/learning snapshot remain later gates. The original portal was intentionally stopped by owner; no independent verification of current process state and no retirement or ownership transfer approved.
 
-## EXACT NEXT STEP — Stage 2.1 Linux recovery
+## Historical step — Stage 2.1 Linux recovery
 
 Per master roadmap, move to recovery of the existing Linux feasibility deployment before writing any new Linux deployment commands. Owner should bring back the read-only report using docs/TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md in the prior Linux migration conversation. Existing prompt's target description predates Windows worker preparation: override it with the current checkpoint (worker prepared and validated, not activated; original portal intentionally stopped by owner at fixture test, current serving state not reverified). Recover exact host, deployment roots, native venv, service/proxy, source revision, runtime/corpus, model assets, functional tests and unresolved network restrictions. Do not repeat Windows tests, deploy, change application code, start new worker or modify original portal. After report, design hard Linux application-only role and isolated release, then publication/replication before cutover. If original IP portal is still required, owner may restore it via existing launcher while new worker remains disabled; that is a separate owner operation, not a transfer.
+
+## Stage 2.1 recovery report received and reconciled — 2026-12-10
+
+Read full docs/TECHAXIS_LINUX_MIGRATION_RECOVERY_REPORT.md (blob d0eee9127240dc16707929182cb8ea1c8ec919b3). Prior Tenacity 3.0 completed Linux feasibility using DEV state and legacy identity; stopped at old Stage 14.3 before canonical production snapshot installation or automated sync. Reported host Dell-R660xs-189, 107.108.92.189, Ubuntu 22.04.5, account s.vineet, 56 physical cores/112 threads, 251 GiB RAM, user quota 60 GiB, no general sudo. Previous root /data/AUTO/s.vineet/techaxis, native venv, wheelhouse and models reusable after checks; backend and frontend old source revision unknown, preserve. Separate historical /data/AUTO/s.vineet/sense also preserve. Prior feasibility service loopback 18080, old services 8080/8090; live process state unknown. Historical Linux-to-Traxon connectivity verified Dec 9, not proof of Sampark reachability. Prior local application-only changes prevented ownership and selected engine routes; integrate equivalent or stronger role on Phoenix, not blind overwrite. DEV database and employee state remain isolated. Missing template.pptx, live Research, Jira, report AI, remote delegation, Docling and production SSO unvalidated. Dec 9 source DB 190 editions / 24811 occurrences superseded by Dec 10 worker seed 192 / 25162; refresh before cutover. Filtered briefing endpoints not authoritative replication. No Linux deployment commands executed yet.
+
+## Stage 2.1.1 EXACT NEXT STEP — consolidated Linux reuse preflight
+
+One read-only block on existing Linux SSH shell. Do not install, start/stop services, print full env, or copy data. Verify existing native assets, ports and quota. Paths below from report, not new guesses.
+
+~~~bash
+ROOT=/data/AUTO/s.vineet/techaxis
+printf '\n=== HOST / CAPACITY ===\n'
+hostname
+whoami
+uname -m
+free -h
+df -h "$ROOT"
+quota -s 2>/dev/null || true
+
+printf '\n=== EXISTING DEPLOYMENT ===\n'
+for p in backend frontend/dist venv wheelhouse model_weights runtime backups requirements-linux-resolved.txt backend/template.pptx; do
+    if [ -e "$ROOT/$p" ]; then
+        du -sh "$ROOT/$p"
+    else
+        printf 'MISSING: %s\n' "$p"
+    fi
+done
+
+printf '\n=== LISTENERS ===\n'
+ss -ltnp | grep -E ':(18080|8080|8090)[[:space:]]' || true
+
+printf '\n=== NATIVE PYTHON ===\n'
+if [ -x "$ROOT/venv/bin/python" ]; then
+    "$ROOT/venv/bin/python" -B --version
+    "$ROOT/venv/bin/python" -B -m pip check
+    "$ROOT/venv/bin/python" -B -m pip show torch transformers sentence-transformers scikit-learn fastapi uvicorn | grep -E '^(Name|Version):'
+else
+    echo 'VENV PYTHON MISSING'
+fi
+
+printf '\n=== MODEL CHECKPOINTS ===\n'
+for m in "$ROOT"/model_weights/*; do
+    [ -d "$m" ] || continue
+    printf '%s\n' "$(basename "$m")"
+    find "$m" -maxdepth 2 -type f \( -name '*.safetensors' -o -name 'pytorch_model*.bin' -o -name '*.index.json' \) -printf '  %P | %s bytes\n'
+done
+
+printf '\n=== SAFE ROLE FLAGS ===\n'
+grep -E '^(TECHAXIS_DEPLOYMENT_ROLE|TECHAXIS_APPLICATION_ONLY|TECHAXIS_IDENTITY_MODE|SCHEDULER_ENABLED|SAMSUNG_PIPELINE_ENABLED|INTELLIGENCE_SQLITE_AUTHORITATIVE|INTELLIGENCE_SQLITE_SHADOW_ENABLED|UNIFIED_CORPUS_ENABLED)=' "$ROOT/backend/.env" || true
+~~~
+
+Report output; use it to select new isolated release path and native asset reuse; no production code edits without owner approval. Next audit/design Phoenix hard Linux application-only role, avoiding automatic scheduling, retraining, private job recovery or local engine mutation. No need to repeat Windows checks.
 
 ## Linux evidence and follow-up
 
@@ -1621,3 +1673,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 10.10.4 core application/Gatekeeper/idle lifecycle/lock release assertions passed; final audit assertion failed on one denied socket.bind. Step 10.10.5 narrowly classifies a known denied urllib3 IPv6 capability probe and traces other unexpected events. No socket permission relaxed. Full fixture PASS pending.
 
 - 2026-12-10: complete isolated idle lifecycle PASSED, fixture lifecycle_vwsqlgdy, zero unexpected audit events, confirmed denied urllib3 IPv6 probe. Windows preparation complete, production activation deferred. Next Stage 2.1 prior Linux recovery report.
+
+- 2026-12-10: Linux recovery report read and reconciled, prior Stage 14.3 not resumed. Next Stage 2.1.1 consolidated read-only Linux reuse preflight. No host changes or production activation.
