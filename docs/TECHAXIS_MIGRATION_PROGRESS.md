@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 fallback inference blocked by missing/unrecognized checkpoint; read-only model inventory next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 checkpoint confirmed absent from both original and worker; locate compatible dev checkpoint next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -840,7 +840,7 @@ Expected model type T5ForConditionalGeneration and nonempty text, final PASS. No
 
 Owner supplied traceback on 2026-12-10: AutoModelForSeq2SeqLM.from_pretrained raised OSError: no file named pytorch_model.bin, model.safetensors, tf_model.h5, model.ckpt.index or flax_model.msgpack found in C:\TechAXis_Worker\backend\model_weights\flan-t5-local. Tokenizer loading had completed. Model generation not reached. MiniLM and Gatekeeper results remain valid. Earlier model asset copy matched aggregate bytes/file counts, not individual hashes; source may also lack usable weights, but this is not yet established. Samsung Chat primary path may mask missing FLAN-T5; deterministic insight fallback exists in application.py. Do not download, install or modify model assets yet.
 
-## Step 10.5.1 EXACT NEXT STEP — read-only model directory inventory
+## Step 10.5.1 historical procedure — read-only model directory inventory
 
 Run on Windows traction PC; compare original and worker directories recursively, including hidden files, filenames and byte sizes. Inspect all five model folders for checkpoint candidates in one read-only inventory. Do not print file contents, change original deployment or start scheduler.
 
@@ -869,6 +869,51 @@ foreach ($root in $roots) {
 ~~~
 
 Report complete inventory. Determine whether weights are missing in both, nested, misnamed, incomplete or absent only in worker; choose repair only after evidence and owner approval. No external downloads or production changes. Step 10.5 remains blocked; do not activate scheduler.
+
+## Step 10.5.1 verified model inventory — 2026-12-10
+
+Owner supplied complete recursive file listings of both C:\App_Portable\backend\model_weights and C:\TechAXis_Worker\backend\model_weights. Every listed filename and byte size matched between deployments (not a hash comparison). FLAN-T5 in BOTH has only config.json (1401 B), generation_config.json (147 B), special_tokens_map.json (2201 B), spiece.model (791656 B), tokenizer.json (2424064 B), tokenizer_config.json (2539 B). No checkpoint in either. Existing source limitation, not evidence of transfer failure. Other four model directories contain model.safetensors: MiniLM 90868376 B, DistilBART 1222284424 B, DistilBERT 267832558 B, OPUS-MT 418346322 B. MiniLM already inference-validated; other three checkpoint presence only. FLAN-T5 is optional strategic insight fallback; Samsung Chat primary and deterministic fallback exist, but do not silently accept degraded behavior without owner decision.
+
+## Step 10.5.2 EXACT NEXT STEP — locate compatible FLAN-T5 source
+
+Read-only on Windows DEV PC, not traction. Inspect only two known candidate paths (modern and legacy), show file names/sizes and selected nonsecret config fields. No downloads, file transfer or modifications.
+
+~~~powershell
+$paths = @(
+    'C:\scrappyV3\model_weights\flan-t5-local',
+    'C:\scrappyV3\flan-t5-local'
+)
+foreach ($dir in $paths) {
+    Write-Host ("=== " + $dir + " ===")
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+        Write-Host 'DIRECTORY MISSING'
+        continue
+    }
+    Get-ChildItem -LiteralPath $dir -Recurse -File -Force |
+        Select-Object @{Name='File';Expression={$_.FullName.Substring($dir.Length + 1)}}, Length |
+        Format-Table -AutoSize
+    $config = Join-Path $dir 'config.json'
+    if (Test-Path -LiteralPath $config -PathType Leaf) {
+        Get-Content -LiteralPath $config -Raw | ConvertFrom-Json |
+            Select-Object _name_or_path, model_type, architectures, d_model, d_ff, num_layers, num_decoder_layers, num_heads, vocab_size |
+            Format-List
+        Get-FileHash -LiteralPath $config -Algorithm SHA256 |
+            Select-Object Hash
+    }
+}
+~~~
+
+On traction PC read only worker config for variant/hash comparison:
+
+~~~powershell
+$config = 'C:\TechAXis_Worker\backend\model_weights\flan-t5-local\config.json'
+Get-Content -LiteralPath $config -Raw | ConvertFrom-Json |
+    Select-Object _name_or_path, model_type, architectures, d_model, d_ff, num_layers, num_decoder_layers, num_heads, vocab_size |
+    Format-List
+Get-FileHash -LiteralPath $config -Algorithm SHA256 | Select-Object Hash
+~~~
+
+If dev has a compatible complete trusted checkpoint, propose worker-only selective transfer and validate; if absent, determine exact variant and seek approval for approved model acquisition or explicitly defer optional fallback while validating remaining models. Do not touch App_Portable. No scheduler activation.
 
 ## Linux evidence and follow-up
 
@@ -910,3 +955,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 10.4 verified Gatekeeper offline inference, PyTorch 2.10.0+cpu, sklearn 1.6.1, 384-dimensional MiniLM embeddings, LogisticRegression binary probabilities valid. Step 10.5 FLAN-T5 offline fallback inference next. No activation.
 
 - 2026-12-10: Step 10.5 failed during FLAN-T5 checkpoint resolution; tokenizer load succeeded. Read-only comparison of source and worker model inventory requested. No model repairs, downloads or activation.
+
+- 2026-12-10: Step 10.5.1 verified matching source/worker model file names and sizes; FLAN-T5 checkpoint absent in both, four other model weights present. Next inspect dev source and worker config for exact variant. No model changes or activation.
