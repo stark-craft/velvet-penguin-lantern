@@ -8,7 +8,8 @@ const NAV_ITEMS = [
   { id: 'repositories', label: 'Repositories', icon: 'terminal', path: '/research/repositories' },
   { id: 'models', label: 'Models', icon: 'layers', path: '/research/models' },
   { id: 'datasets', label: 'Datasets', icon: 'server', path: '/research/datasets' },
-  { id: 'patents', label: 'Patents', icon: 'note', path: '/research/patents' },
+  // Temporarily hidden while EPO is unavailable. The route remains implemented.
+  // { id: 'patents', label: 'Patents', icon: 'note', path: '/research/patents' },
   { id: 'radar', label: 'Technology Radar', icon: 'radar', path: '/research/radar' },
   { id: 'watchlist', label: 'Watchlist', icon: 'bookmark', path: '/research/watchlist' },
   { id: 'compare', label: 'Compare', icon: 'sort', path: '/research/compare' },

@@ -7,7 +7,9 @@ import { createSingleFlight } from '../shared/researchHelper.js';
 
 function ProviderStatus({ providers }) {
   if (!providers) return null;
-  const entries = Object.entries(providers);
+  // Keep dormant integrations intact; omit their status badges from the portal.
+  const entries = Object.entries(providers).filter(([name]) => !['epo', 'x'].includes(name.toLowerCase()));
+  if (!entries.length) return null;
   return (
     <div className="sampark-research-providers" aria-label="Provider status">
       {entries.map(([name, state]) => {
@@ -100,7 +102,7 @@ export default function ResearchOverview({ discovery, discoveryError, discoveryL
         <div>
           <span className="sampark-research-kicker">Research Intelligence · technical artifacts and evidence</span>
           <h1>Research Intelligence</h1>
-          <p>This space covers technical artifacts and evidence — papers, repositories, models, datasets, patents, and the Technology Radar — not ordinary news. Signals are cached from Venture Lens providers and preserved through provider failures; stale or starter data is labeled where the backend marks it.</p>
+          <p>This space covers technical artifacts and evidence — papers, repositories, models, datasets, and the Technology Radar — not ordinary news. Signals are cached from Venture Lens providers and preserved through provider failures; stale or starter data is labeled where the backend marks it.</p>
           {providers && <ProviderStatus providers={providers} />}
           {providersStale && <small className="sampark-research-freshness-note"><Icon name="clock" size={12} /> Some providers are serving a cached snapshot. Use Refresh Research to update.</small>}
           {intelligenceError && <div className="sampark-workspace-note is-warning" role="status"><Icon name="warning" size={14} /> Watchlist and radar details could not be refreshed. <button className="btn-secondary" onClick={onRetry} type="button" style={{ marginLeft: 8 }}>Retry intelligence</button></div>}
@@ -180,7 +182,8 @@ export default function ResearchOverview({ discovery, discoveryError, discoveryL
           ['Papers', lanes.papers, '/research/papers'],
           ['Models', lanes.models, '/research/models'],
           ['Datasets', lanes.datasets, '/research/datasets'],
-          ['Patents', lanes.patents, '/research/patents'],
+          // Temporarily hidden alongside the Patents navigation tab.
+          // ['Patents', lanes.patents, '/research/patents'],
         ].map(([label, items, path]) => (
           <article key={label} className="sampark-research-lane">
             <header>
