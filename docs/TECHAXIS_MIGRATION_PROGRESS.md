@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 initial essential Gatekeeper learning snapshot pending. No launcher or new scheduler startup confirmed.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; transfer and preflight pending. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -37,7 +37,8 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 6.5: copy missing source catalogs | COMPLETE | Both catalog hashes verified by Step 7 output |
 | Step 7: prepare isolated worker .env | COMPLETE | Owner supplied safe overrides and worker .env creation output |
 | Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
-| Step 9: initial Gatekeeper learning snapshot | PENDING | Guarded selective copy below |
+| Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
+| Step 10: headless worker role / launcher | CODE READY; TEST PENDING | New dedicated launcher and guarded lifecycle; no host activation |
 | Implement/test scheduler-only role and startup | NOT STARTED | Engineering required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
@@ -572,7 +573,7 @@ Run on traction PC only; report complete output (no article content). Expected i
 
 Owner ran online backup successfully. Destination C:\TechAXis_Worker\backend\news_scrapper\runtime\intelligence_store\intelligence.db, 182157312 bytes. Integrity ok, foreign key errors 0, authoritative True, 192 briefings, 25162 article occurrences, membership mismatches 0, latest ('briefing_2026-12-10_07-19-03.json', 168). These are occurrences not unique article count. Prior /briefing/meta reported 109 for same filename, possible visibility/filtering difference to verify later; not backup integrity failure. Initial snapshot only; reconcile fresh corpus before ownership transfer. No personal DBs copied or app startup.
 
-## EXACT NEXT STEP — Step 9 initial essential Gatekeeper learning snapshot
+## Step 9 executed — initial essential Gatekeeper learning snapshot
 
 Code audit: train_bouncer uses unified trainingData.json and bouncer_model.pkl; learner.py training_dataset.csv is archive/audit, not classifier input. semantic_clustering uses seen_registry.json. gatekeeper_training_applied.json stores applied training digest if present; needs_training uses digest or mtime, so preserve timestamps. Copy only these essential shared learning files as an initial snapshot with source/destination hash verification. Trusted existing model artifact only; do not unpickle during copy. Do not copy broadcast rollback data, scheduler owner locks, private records, audit CSV, pending restore jobs, scheduler state or entire cache now. Review shared not_interested rules, dropped history, region learning, restore queue, approved provider caches and scheduler completion state at later consistent cutover. Snapshot may become stale and does not freeze the running portal. Reconcile at actual ownership transfer. User must not interrupt scheduler; if status busy/incomplete or hash changes, stop and report, no deletion/overwrite. Source training data is existing shared Gatekeeper feedback, not transfer of entire employee reaction/activity stores; confirm approved scope before actual production transfer. Use only local traction machine. No imports of application/models, no live scheduler trigger. Script stages on worker before promoting files, preserves source timestamps and verifies source remained stable during copy. Existing portal keeps running.
 
@@ -632,6 +633,35 @@ print("Initial learning snapshot ready.")
 
 Expected idle status twice and Match=True for each required file, optional digest only if present. If an error occurs stop, retain staging and inspect. Do not rerun blindly. Next implement explicit worker/application role controls and dedicated launcher; verify imported model/dependencies and no duplicate run. Existing .env SCHEDULER_ENABLED=false does not block startup retraining or manual scheduling; do not start application until new execution controls tested. No production cutover prior to publication/synchronization and legacy continuity.
 
+## Step 9 verified evidence — 2026-12-10
+
+Both status probes reported scheduler and trainer idle. bouncer_model.pkl 3804 B, trainingData.json 1101444 B, seen_registry.json 1879906 B, all Match=True. Initial learning snapshot ready. Optional training digest not reported/copied. No audit CSV, locks, restore queue or private stores copied. Reconcile current scheduler state and shared rules/caches at actual cutover.
+
+## EXACT NEXT STEP — Step 10 deploy headless worker code and preflight
+
+Code changes on Phoenix:
+- NEW core/deployment_role.py: full default unchanged, opt-in scheduler_worker role with dedicated entry marker.
+- NEW news_scrapper/scheduler_worker.py: default --check verifies effective role/flags/paths, module discovery, model directories, catalog JSON, learning seed, Samsung credential presence only, read-only worker DB integrity. No app import, scheduler, trainer, live API or HTTP listener in check. --run requires SCHEDULER_ENABLED=true and TECHAXIS_WORKER_CUTOVER_APPROVED=true, plus existing explicitly configured legacy scheduler OS lock anchor acquired without changing contents. It then reuses application lifespan headlessly, refuses if Gatekeeper missing or worker lock not owned. Lock protocol compatibility with legacy must be verified and old engine/manual work quiesced before actual transition; no distributed ownership claim. Do not enable --run now.
+- MOD news_scrapper/application.py: full default unchanged, worker guard at startup; skip employee tracker/analytics/VOC/personal URL jobs, reaction consensus, research refresh in worker role, refuse worker HTTP. Existing scheduler algorithm and pipeline unchanged. App import may still initialize isolated runtime metadata; no claim that all employee modules are removed. Linux application-only role still pending (do not set an unsupported role).
+- NEW deploy/windows/START_SCHEDULER.bat: checks files, runs --check by default from worker root; --run later requires explicit gates. No Uvicorn/browser/frontend.
+- NEW tests/test_scheduler_worker.py; MOD .env.example. No real env in GitHub.
+
+Owner prefers direct file copy, no Git commands on host. Get files from this commit (links provided in chat). Source on worker is manually synchronized, so preserve a backup of worker application.py before replacement; verify syntax and relevant local differences. Place core/deployment_role.py, news_scrapper/scheduler_worker.py, replacement news_scrapper/application.py in C:\TechAXis_Worker\backend preserving relative paths; place START_SCHEDULER.bat at C:\TechAXis_Worker root; test at C:\TechAXis_Worker\backend\tests\test_scheduler_worker.py. Do NOT copy changes into live C:\App_Portable. Dev source may be updated separately only with approval. Do not replace worker .env with template.
+
+Append these unique settings (worker .env only; do not duplicate or print secrets):
+TECHAXIS_DEPLOYMENT_ROLE=scheduler_worker
+TECHAXIS_WORKER_CUTOVER_APPROVED=false
+Keep SCHEDULER_ENABLED=false. Leave TECHAXIS_LEGACY_SCHEDULER_LOCK unset during preparation. Set only at approved cutover later. No --run.
+
+Run from worker backend:
+```powershell
+Set-Location C:\TechAXis_Worker\backend
+& '..\python_embed\python.exe' -B -m unittest discover -s tests -p test_scheduler_worker.py -v
+& '..\START_SCHEDULER.bat'
+```
+
+Expected tests pass and PRECHECK PASSED, no server/trainer/scheduler started. Preflight is not full model inference or pipeline test; actual model imports and fixture/role tests remain. Existing worker startup config, legacy anchor compatibility, no pending scheduler work, shutdown and cross-host publication must be verified before activation. No production changes. Local test execution by assistant not performed; owner must run tests. Continue with reported output; update checkpoint.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -662,3 +692,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 7 verified complete including both catalog hashes and independent .env. Step 8 initial online SQLite corpus backup issued; execution pending. No startup.
 
 - 2026-12-10: Step 8 online SQLite backup verified (192 briefings, 25162 occurrences, 182157312 bytes, activated, zero integrity membership/FK failures). Step 9 selective learning snapshot requested; no new scheduler startup.
+
+- 2026-12-10: Step 9 verified three essential learning files, both idle checks. Step 10 headless worker code and launcher committed, host transfer/tests pending. No scheduler activation.

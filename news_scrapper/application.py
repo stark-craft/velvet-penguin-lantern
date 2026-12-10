@@ -102,6 +102,9 @@ from core.settings import (
 # over .env so production launchers can override this file safely.
 BASE_DIR = PROJECT_ROOT
 load_dotenv(PROJECT_ROOT / ".env", override=False)
+from core.deployment_role import deployment_role, require_worker_entry
+SCHEDULER_ONLY = deployment_role() == "scheduler_worker"
+require_worker_entry()
 ensure_runtime_directories()
 _sqlite_authoritative_requested = os.environ.get("INTELLIGENCE_SQLITE_AUTHORITATIVE", "").strip().lower() in {"1","true","yes","on"}
 migrate_legacy_news_runtime(migrate_history=not _sqlite_authoritative_requested)
@@ -3879,12 +3882,13 @@ def run_morning_briefing():
             # Reactions are persisted immediately by their own APIs. Only
             # mature consensus becomes shared training data at this boundary.
             # Its queued trainer cannot acquire the gate until finalization.
-            try:
-                from news_scrapper.recommendation.router import process_reaction_consensus
-                consensus = process_reaction_consensus()
-                print(f"[FOR YOU] Reaction consensus batch: {consensus}", flush=True)
-            except Exception as consensus_error:
-                print(f"[FOR YOU] Reaction consensus batch failed safely: {consensus_error}", flush=True)
+            if not SCHEDULER_ONLY:
+                try:
+                    from news_scrapper.recommendation.router import process_reaction_consensus
+                    consensus = process_reaction_consensus()
+                    print(f"[FOR YOU] Reaction consensus batch: {consensus}", flush=True)
+                except Exception as consensus_error:
+                    print(f"[FOR YOU] Reaction consensus batch failed safely: {consensus_error}", flush=True)
     except Exception as error:
         failed_profiles = failed_profiles or ["orchestration"]
         print(f"[SCHEDULER] Orchestration failure: {error}", flush=True)
@@ -3964,24 +3968,25 @@ async def lifespan(app: FastAPI):
     ensure_runtime_directories()
     sweep_orphan_runtime_files(NEWS_RUNTIME_DIR, active_job_ids=set(active_jobs))
     ensure_profile_storage()
-    migrate_tracker_privacy()
-    if env_bool("TECHSCOUT_ACTIVITY_STORE_ENABLED", True):
+    if not SCHEDULER_ONLY:
+        migrate_tracker_privacy()
+        if env_bool("TECHSCOUT_ACTIVITY_STORE_ENABLED", True):
+            try:
+                ACTIVITY_STORE.initialize()
+                print("[ANALYTICS] SQLite activity store ready.", flush=True)
+                with tracker_lock:
+                    imported = ACTIVITY_STORE.migrate_legacy(USAGE_TRACKER_FILE)
+                if imported:
+                    print(f"[ANALYTICS] Imported {imported} legacy events (device identity only).", flush=True)
+            except Exception as error:
+                ACTIVITY_STORE.ready = False
+                print(f"[ANALYTICS] SQLite initialization or migration failed: {type(error).__name__}", flush=True)
         try:
-            ACTIVITY_STORE.initialize()
-            print("[ANALYTICS] SQLite activity store ready.", flush=True)
-            with tracker_lock:
-                imported = ACTIVITY_STORE.migrate_legacy(USAGE_TRACKER_FILE)
-            if imported:
-                print(f"[ANALYTICS] Imported {imported} legacy events (device identity only).", flush=True)
+            imported_voc = VOC_STORE.initialize()
+            print(f"[VOC] SQLite feedback store ready. Legacy records imported: {imported_voc}", flush=True)
         except Exception as error:
-            ACTIVITY_STORE.ready = False
-            print(f"[ANALYTICS] SQLite initialization or migration failed: {type(error).__name__}", flush=True)
-    try:
-        imported_voc = VOC_STORE.initialize()
-        print(f"[VOC] SQLite feedback store ready. Legacy records imported: {imported_voc}", flush=True)
-    except Exception as error:
-        print(f"[VOC] SQLite initialization failed: {type(error).__name__}", flush=True)
-    resume_personal_briefing_jobs()
+            print(f"[VOC] SQLite initialization failed: {type(error).__name__}", flush=True)
+        resume_personal_briefing_jobs()
     scheduler_shutdown_event.clear()
     training_worker_stop.clear()
     scheduler_owner = SchedulerOwnership(NEWS_RUNTIME_DIR / "scheduler_owner.lock")
@@ -4039,7 +4044,7 @@ async def lifespan(app: FastAPI):
         scheduler_worker = threading.Thread(target=_scheduler_loop, name="completion-scheduler", daemon=True)
         scheduler_worker.start()
         print(f"[SCHEDULER] Completion-based scheduler online; next run: {format_scheduler_ist(scheduler_due_at)}", flush=True)
-        if env_bool("FOR_YOU_ENABLED", True) and env_bool("FOR_YOU_RANKING_V2_ENABLED", True) and env_bool("FOR_YOU_ADAPTIVE_ENABLED", False):
+        if not SCHEDULER_ONLY and env_bool("FOR_YOU_ENABLED", True) and env_bool("FOR_YOU_RANKING_V2_ENABLED", True) and env_bool("FOR_YOU_ADAPTIVE_ENABLED", False):
             from news_scrapper.recommendation.adaptive import research_refresh_loop
             adaptive_research_worker = threading.Thread(target=research_refresh_loop, args=(adaptive_research_stop,), name="adaptive-research-refresh", daemon=True)
             adaptive_research_worker.start()
@@ -4128,6 +4133,8 @@ def _register_knox_profile(request):
 async def bind_private_viewer(request: Request, call_next):
     """Give the entire product one signed, browser-scoped viewer identity."""
 
+    if SCHEDULER_ONLY:
+        return JSONResponse({"detail": "Scheduler worker does not serve HTTP."}, status_code=503)
     identity = None
     if not request.url.path.startswith("/assets/"):
         request.state.private_viewer_cookie_middleware = True
