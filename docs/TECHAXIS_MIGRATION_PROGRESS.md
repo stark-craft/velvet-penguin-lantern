@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; two source catalog files missing. Step 6.5 catalog repair reported done; Step 7 worker .env preparation and catalog hash recheck pending. No .env creation, runtime seed, launcher or new scheduler startup confirmed.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; two source catalog files missing. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 initial consistent intelligence SQLite backup pending. No runtime seed, launcher or new scheduler startup confirmed.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -34,8 +34,9 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 6.1/6.2: verify dev source and SSH availability | COMPLETE | Dev HEAD differs, ten tracked modifications; traction SSH not detected |
 | Step 6.3: stage local dev backend directly | COMPLETE | Destination source listing verified; two missing catalogs tracked separately |
 | Step 6.4: verify copied backend | COMPLETE WITH GAPS | 107 Python files parsed; sites.json and sites_broadcast.json absent |
-| Step 6.5: copy missing source catalogs | REPORTED COMPLETE | Owner said Done after guarded repair; hash recheck in Step 7 |
-| Step 7: prepare isolated worker .env | PENDING | Local production config baseline with explicit independent paths and automatic scheduling disabled |
+| Step 6.5: copy missing source catalogs | COMPLETE | Both catalog hashes verified by Step 7 output |
+| Step 7: prepare isolated worker .env | COMPLETE | Owner supplied safe overrides and worker .env creation output |
+| Step 8: seed authoritative intelligence DB via online backup | PENDING | Script below; initial test seed only |
 | Implement/test scheduler-only role and startup | NOT STARTED | Engineering required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
@@ -417,7 +418,7 @@ Owner returned a single row Name=config, Length=12479 after copy instruction. Th
 
 Expected two rows named sites.json and sites_broadcast.json, Match=True for each. If error/mismatch, stop and report. Then prepare worker .env; no new backend startup. The backup, if created, stays in worker for inspection.
 
-## EXACT NEXT STEP — Step 7 worker environment preparation
+## Step 7 executed worker environment preparation
 
 Owner reports catalog repair done; actual two Match=True rows not supplied. Recheck hashes as part of the script. Use existing approved production settings locally on same traction machine as baseline, keeping working pipeline credentials without printing them; no real .env to GitHub or chat. Worker identity mode legacy is temporary compatibility only, not Sampark authentication. Explicitly disable automatic scheduler and unrelated flags; these do NOT enforce scheduler-only operation or block all manual/training endpoints. No app launch. Authoritative flag true intentionally requires a valid activated corpus before startup; seed not yet done. Remaining App_Portable references in active config assignments are reported by setting name only and block creation. Preserve original .env. Existing destination causes safe stop. Review any other external path overrides and inherited process env before eventual start; role guards, launcher, corpus seed, dependency validation, sync remain pending.
 
@@ -506,6 +507,66 @@ Owner reports catalog repair done; actual two Match=True rows not supplied. Rech
 
 Expected two catalog verified lines, worker .env created, safe override table only. If old references or error, report names/error, not values or whole env. Next implement explicit role controls and dedicated worker launcher; do not start new worker. Source App_Portable untouched.
 
+## Step 7 verified evidence — 2026-12-10
+
+Owner supplied "Catalog verified: sites.json", "Catalog verified: sites_broadcast.json", and "Worker .env created: C:\TechAXis_Worker\backend\.env". Safe override table confirmed production, legacy compatibility identity (not Sampark SSO), blank dev/admin Knox values, independent SENSE_MODEL_ROOT, NEWSSCRAPPER_RUNTIME_DIR, VENTURE_LENS_RUNTIME_DIR, NEWSSCRAPPER_FRONTEND_DIST and KOREAN_TRANSLATION_MODEL_PATH under worker backend, SCHEDULER_ENABLED=false, UNIFIED_CORPUS_ENABLED=true, INTELLIGENCE_SQLITE_AUTHORITATIVE=true, INTELLIGENCE_SQLITE_SHADOW_ENABLED=false, FOR_YOU_ADAPTIVE_ENABLED=false, FOR_YOU_ENABLED=false, TECHAXIS_DIRECTORY_ENABLED=false, TECHSCOUT_ACTIVITY_STORE_ENABLED=false, JIRA_NEWS_ENABLED=false, WEB_CONCURRENCY=1 and UVICORN_WORKERS=1. Credentials not inspected or committed. Preparation only; role isolation and effective inherited env checks still pending. Worker .env uses original production settings locally, with known path overrides; no additional active App_Portable refs were reported by guard.
+
+## EXACT NEXT STEP — Step 8 seed worker intelligence database
+
+Source is verified SQLite-authoritative configured and live corpus previously reported healthy serving, not yet integrity-tested. Phoenix intelligence_store.py confirms activation marker is an intelligence_metadata row with key='authoritative'; backup preserves it, canonical article/share IDs and complete committed snapshot. Use standard sqlite3 online backup with source mode=ro, to new staging file in worker runtime. No ordinary copying of live DB/WAL/SHM. Validate destination quick_check, foreign_key_check, marker, nonempty latest and membership counts (matching code health semantics) before rename. Only target corpus transferred; no personal stores, training, caches, pending runs or locks. Original may remain online; SQLite backup may hold brief normal read locks. Bounded backup attempt; if fails, preserve staging, inspect before retry. Snapshot is provisional for validation, must reconcile latest corpus and scheduler state at actual approved ownership transfer. No new worker starts.
+
+```powershell
+@'
+from pathlib import Path
+from contextlib import closing
+import sqlite3
+import time
+
+src = Path(r"C:\App_Portable\backend\news_scrapper\runtime\intelligence_store\intelligence.db")
+dst = Path(r"C:\TechAXis_Worker\backend\news_scrapper\runtime\intelligence_store\intelligence.db")
+stage = dst.with_name("intelligence.seed.tmp")
+
+if not src.is_file():
+    raise SystemExit("Source database missing.")
+if any(p.exists() for p in (dst, stage, Path(str(dst)+"-wal"), Path(str(dst)+"-shm"), Path(str(stage)+"-wal"), Path(str(stage)+"-shm"))):
+    raise SystemExit("Destination or staging database already exists. Stop.")
+
+dst.parent.mkdir(parents=True, exist_ok=True)
+deadline = time.monotonic() + 120
+
+def progress(status, remaining, total):
+    if time.monotonic() > deadline:
+        raise TimeoutError("Backup timed out; stop and inspect staging file.")
+
+with closing(sqlite3.connect(src.as_uri()+"?mode=ro", uri=True, timeout=10)) as source:
+    with closing(sqlite3.connect(str(stage), timeout=10)) as target:
+        source.backup(target, pages=256, progress=progress, sleep=0.1)
+        target.execute("PRAGMA journal_mode=DELETE").fetchone()
+        integrity = target.execute("PRAGMA quick_check").fetchone()[0]
+        fk_errors = len(target.execute("PRAGMA foreign_key_check").fetchall())
+        activated = target.execute("SELECT 1 FROM intelligence_metadata WHERE key='authoritative'").fetchone() is not None
+        briefings, expected = target.execute("SELECT COUNT(*), COALESCE(SUM(article_count),0) FROM briefings").fetchone()
+        actual = target.execute("SELECT COUNT(*) FROM briefing_articles").fetchone()[0]
+        mismatches = target.execute("SELECT COUNT(*) FROM briefings b WHERE b.article_count <> (SELECT COUNT(*) FROM briefing_articles a WHERE a.filename=b.filename)").fetchone()[0]
+        latest = target.execute("SELECT filename, article_count FROM briefings WHERE article_count>0 ORDER BY mtime_ns DESC, filename DESC LIMIT 1").fetchone()
+        print("Integrity:", integrity)
+        print("Foreign key errors:", fk_errors)
+        print("Authoritative:", activated)
+        print("Briefings:", briefings)
+        print("Article occurrences:", actual)
+        print("Membership mismatches:", mismatches)
+        print("Latest:", latest)
+        if not (integrity == "ok" and fk_errors == 0 and activated and expected == actual and mismatches == 0 and latest):
+            raise SystemExit("Snapshot failed validation. Staging retained; do not launch.")
+
+stage.rename(dst)
+print("Worker database created:", dst)
+print("Bytes:", dst.stat().st_size)
+'@ | & 'C:\TechAXis_Worker\python_embed\python.exe' -B -
+```
+
+Run on traction PC only; report complete output (no article content). Expected integrity ok, foreign key errors 0, authoritative True, positive briefings/occurrences, membership mismatches 0 and a latest tuple. Do not launch app. If failed or existing destination, stop; no deletion/overwrite. Next review scheduler role implementation and consistent scheduler learning state transfer, independent launcher, model import/fixture validation. No production scheduler enablement until sync and single-owner cutover approved.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -532,3 +593,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 6.5 initial copy output unexpected (config, 12479 bytes). Guarded worker-only repair and hash verification requested; catalogs not verified. No scheduler activation.
 
 - 2026-12-10: owner reported catalog repair done; Step 7 isolated .env procedure issued with catalog hash recheck. No startup or environment creation confirmed.
+
+- 2026-12-10: Step 7 verified complete including both catalog hashes and independent .env. Step 8 initial online SQLite corpus backup issued; execution pending. No startup.
