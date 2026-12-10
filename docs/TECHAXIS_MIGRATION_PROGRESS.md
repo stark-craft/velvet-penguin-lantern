@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Step 3 complete; Step 4 final read-only pre-copy verification pending. Documentation/read-only inspection only. No host changes have been made in this migration.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–4 inventory complete; Step 5 initial isolated asset copy commands issued, execution pending. No host changes confirmed yet.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -13,7 +13,7 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 ## Agreed target architecture / non-negotiables
 
 - Existing IP-based portal on Windows traction PC, `C:\App_Portable`, remains live and untouched during preparation. It is the current generation source. No independent second production scheduler or duplicate Samsung API consumption.
-- New independent Windows scheduler worker proposed at `C:\TechAXis_Worker`, retaining backend package layout and compatible copies of Python and required models, no worker frontend. New directory has NOT been created. Dedicated START_SCHEDULER.bat and explicit role controls still need implementation.
+- New independent Windows scheduler worker proposed at `C:\TechAXis_Worker`, retaining backend package layout and compatible copies of Python and required models, no worker frontend. New directory did not exist at Step 4; Step 5 copy commands issued, execution not confirmed. Dedicated START_SCHEDULER.bat and explicit role controls still need implementation.
 - Linux owns employee-serving APIs, Knox identity, new employee runtime stores and local replica of committed shared intelligence. Linux generation/training disabled or explicitly delegated, not merely SCHEDULER_ENABLED=false. Do not wipe previous Linux migration; recover its exact state first. Linux recovery report still pending.
 - Sampark hosts news-ui and authenticates users; API gateway routes exclusively to Linux, never directly to Windows. Current frontend uses relative APIs; Vite's localhost proxy is development only. Signed SSO or agreed verified alternative required. Browser Knox ID is a hint, not authentication.
 - Copy only permitted shared intelligence and stable article/share identity metadata, not old IP/DEV personal stores. Never copy live SQLite/WAL files as an ordinary folder copy; use consistent backup/export. Do not copy real .env to GitHub or expose secrets in chat.
@@ -29,8 +29,8 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 2: model directory listing | COMPLETE | Five local weight folders; models/hub exists |
 | Step 2: disk/Python/SQLite | COMPLETE | 88.31 GB free; Python 3.11.9; SQLite 3.45.1 |
 | Step 3: sizes, runtime names, hub cache, safe env flags | COMPLETE | Owner pasted all four PowerShell outputs |
-| Step 4: final dependency, corpus and destination preflight | PENDING | Commands below; no writes |
-| Create independent worker and copy allowlisted components | NOT STARTED | No copy or mkdir yet |
+| Step 4: final dependency, corpus and destination preflight | COMPLETE | Owner provided all four outputs; DB health not yet checked |
+| Step 5: create independent worker and copy immutable assets | PENDING | Commands issued below; owner execution/verification pending |
 | Implement/test scheduler-only role and startup | NOT STARTED | Engineering required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
@@ -138,29 +138,86 @@ KOREAN_TRANSLATION_MODEL_PATH=C:\App_Portable\backend\model_weights\opus-mt-tc-b
 
 SCHEDULER_INTERVAL_SECONDS, HF_HOME, HF_HUB_OFFLINE, TRANSFORMERS_OFFLINE were not returned by this allowlist; actual effective settings remain unknown. Do not infer absent env from missing line alone. Config establishes SQLite-authoritative intent, not actual database health. Never rebuild from frozen JSON after activation. Seed via consistent SQLite backup/export preserving share IDs. Live Windows portal remains source; no new scheduler starts until approved cutover.
 
-## EXACT NEXT STEP — Step 4 final read-only pre-copy verification
+## Step 4 verified evidence — 2026-12-10
 
-Request these results from the traction PC only. No launch, mkdir, copy or modifications. Use module discovery rather than importing large models. The live API status check is a normal GET, not a scheduler trigger. Do not dump complete .env or user data.
+Owner supplied complete pre-copy read-only outputs. No worker files created yet.
+
+- python311._pth exact lines: python311.zip, ., Lib/site-packages, import site, ..\backend. All explicit paths relative. Original sys.executable = C:\App_Portable\python_embed\python.exe; sys.path resolved only to C:\App_Portable\python_embed\python311.zip, C:\App_Portable\python_embed, C:\App_Portable\python_embed\Lib\site-packages, C:\App_Portable\backend.
+- importlib.util.find_spec found all 10 checked modules: uvicorn, fastapi, dotenv, scrapy, torch, transformers, sentence_transformers, sklearn, numpy, requests. Discovery, not actual runtime imports or dependency compatibility.
+- intelligence_store directory contains broadcast, default, pending, unified, intelligence.db (182157312 bytes = 173.72 MiB; last modified Dec 10 08:12:29 AM as displayed). Database presence and live metadata verified, not integrity/activation/share ID audit. Do not copy live DB or pending folder.
+- Test-Path C:\TechAXis_Worker returned False.
+- GET http://127.0.0.1/status returned is_active=False, mode=idle, scheduler_owner=True, automatic_enabled=True, run_queued=False, last_completed_at=2026-12-10T02:42:29+00:00 (08:12:29 IST), next_run=2026-12-10T06:42:29+00:00 (12:12:29 IST). This is a snapshot, not a guarantee scheduler remains idle.
+- GET http://127.0.0.1/briefing/meta returned filename=briefing_2026-12-10_07-19-03.json, count=109, profile=unified, last_updated=2026-12-10T08:12:29.479343 (timezone not included; displayed as server-local timestamp). Existing portal responding.
+
+## EXACT NEXT STEP — Step 5 initial isolated asset copy
+
+Owner is to run these commands in PowerShell on Windows traction PC only. New destination must not exist at start. Copy only python_embed and model_weights. Create empty backend, logs and publication directories; no runtime files, env, backend code, Docling, frontend, scheduler ownership files or production DB. Do not launch a backend. No changes to source deployment. Robocopy uses no /MIR, /PURGE, /MOVE or /MOV. /XJ excludes junctions. File count and total bytes are a basic copy check, not a cryptographic manifest. If any step fails, stop and report output; do not rerun over partially created destination without reviewing it.
 
 ```powershell
-$root = 'C:\App_Portable'
-$py = Join-Path $root 'python_embed\python.exe'
-Get-Content "$root\python_embed\python311._pth"
-& $py -B -c "import sys, importlib.util; print('Python:', sys.executable); print('Module paths:', sys.path); names=['uvicorn','fastapi','dotenv','scrapy','torch','transformers','sentence_transformers','sklearn','numpy','requests']; print({n: importlib.util.find_spec(n) is not None for n in names})"
-Get-ChildItem "$root\backend\news_scrapper\runtime\intelligence_store" -Force |
-    Select-Object Mode, Name, Length, LastWriteTime
-Test-Path 'C:\TechAXis_Worker'
-Invoke-RestMethod -Uri 'http://127.0.0.1/status' -TimeoutSec 10 |
-    Select-Object is_active, mode, scheduler_owner, automatic_enabled, run_queued, last_completed_at, next_run
-Invoke-RestMethod -Uri 'http://127.0.0.1/briefing/meta' -TimeoutSec 10 |
-    Select-Object filename, count, profile, last_updated
+& {
+    $ErrorActionPreference = 'Stop'
+    $src = 'C:\App_Portable'
+    $dst = 'C:\TechAXis_Worker'
+
+    if (Test-Path -LiteralPath $dst) {
+        throw "Destination already exists. Stop and inspect it."
+    }
+
+    foreach ($rel in @('python_embed','backend\model_weights')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $src $rel) -PathType Container)) {
+            throw "Source directory missing: $rel"
+        }
+    }
+
+    New-Item -ItemType Directory -Path $dst | Out-Null
+    foreach ($rel in @('backend','logs','publication')) {
+        New-Item -ItemType Directory -Path (Join-Path $dst $rel) | Out-Null
+    }
+
+    foreach ($rel in @('python_embed','backend\model_weights')) {
+        $from = Join-Path $src $rel
+        $to = Join-Path $dst $rel
+
+        robocopy $from $to /E /COPY:DAT /DCOPY:DAT /R:1 /W:2 /XJ /NP /NFL /NDL
+        $rc = $LASTEXITCODE
+        if ($rc -ge 8) { throw "Robocopy failed for $rel (exit $rc)" }
+
+        $a = Get-ChildItem -LiteralPath $from -Recurse -File -Force |
+            Measure-Object Length -Sum
+        $b = Get-ChildItem -LiteralPath $to -Recurse -File -Force |
+            Measure-Object Length -Sum
+
+        [PSCustomObject]@{
+            Component = $rel
+            SourceFiles = $a.Count
+            CopiedFiles = $b.Count
+            SourceBytes = $a.Sum
+            CopiedBytes = $b.Sum
+            Match = ($a.Count -eq $b.Count -and $a.Sum -eq $b.Sum)
+            RobocopyExit = $rc
+        } | Format-List
+
+        if ($a.Count -ne $b.Count -or $a.Sum -ne $b.Sum) {
+            throw "Copy verification mismatch for $rel. Stop."
+        }
+    }
+
+    $py = Join-Path $dst 'python_embed\python.exe'
+    & $py -B --version
+    if ($LASTEXITCODE -ne 0) { throw "Copied Python failed." }
+
+    & $py -B -c "import sys, sqlite3, importlib.util; print('Python:',sys.executable); print('SQLite:',sqlite3.sqlite_version); print('Paths:',sys.path); names=['uvicorn','fastapi','dotenv','scrapy','torch','transformers','sentence_transformers','sklearn','numpy','requests']; print({n:importlib.util.find_spec(n) is not None for n in names}); assert not any('app_portable' in p.lower() for p in sys.path), 'Old deployment path detected'; assert all(importlib.util.find_spec(n) is not None for n in names), 'Missing package'"
+    if ($LASTEXITCODE -ne 0) { throw "Copied Python validation failed." }
+
+    Get-ChildItem -LiteralPath $dst -Force | Select-Object Mode, Name
+    Get-ChildItem -LiteralPath "$dst\backend" -Force | Select-Object Mode, Name
+
+    Invoke-RestMethod -Uri 'http://127.0.0.1/status' -TimeoutSec 10 |
+        Select-Object is_active, mode, scheduler_owner, automatic_enabled, run_queued
+}
 ```
 
-If a probe fails, share its error; do not restart existing portal. If worker path already exists, inspect before copying, never overwrite. If Python path refers to App_Portable absolute locations, plan safe path correction in destination only. Module discovery verifies availability, not functional compatibility. Database filename/metadata checks do not prove health; later validated consistent backup and health required.
-
-## After Step 4 (not yet executed)
-
-If preflight is satisfactory, propose exact PowerShell copy commands for initial independent folder with only python_embed and model_weights, no real .env, old runtime, locks, frontend, personal data or Docling assets. Use non-destructive copy, destination path guards and verify copy result; do not launch. Then deploy pinned Phoenix backend and implement explicit role/preflight and publication controls. Capture remaining dependencies, safe backup and actual source revision separately. No duplicate scheduler, no production cutover until sync and old portal continuity confirmed. Record each material milestone here.
+Expected: matching file counts/byte totals, Python 3.11.9, SQLite 3.45.1, paths scoped to C:\TechAXis_Worker, all modules discoverable, original portal still responds (scheduler may be active by then; do not interfere). Source may be scanned while live because only installed dependencies/model weights are copied; avoid concurrent dependency/model upgrades. No runtime DB copied. After owner supplies output, review and update checkpoint. Next plan pinned Phoenix backend transfer (code-only allowlist and source revision), dedicated worker role/startup, separate env with safe paths, consistent scheduler seed/corpus and publication. No production scheduler launch until ownership transfer and sync are ready.
 
 ## Linux evidence and follow-up
 
@@ -172,3 +229,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: traction inventory Steps 1 and 2 completed from owner-provided outputs; Step 3 requested. This checkpoint created before Step 3 results. No operational changes.
 
 - 2026-12-10: Step 3 complete; sizes, Docling cache, runtime inventory and safe env flags recorded. Step 4 read-only preflight requested. No operational changes.
+
+- 2026-12-10: Step 4 completed. Relative Python paths, ten discoverable packages, absent worker destination, 182157312-byte intelligence.db and live scheduler/briefing metadata verified. Step 5 isolated asset copy commands issued; execution pending. No host changes confirmed.
