@@ -4,6 +4,18 @@ Date: 2026-12-10. Owner: Vineet Singh. Source baseline: Phoenix a09768fdbe49fa10
 
 **Resume work:** read the [live migration checkpoint](TECHAXIS_MIGRATION_PROGRESS.md) for the last verified step and exact next commands. The roadmap is the target plan, not the execution log.
 
+## P0 — Mandatory scheduler cutover / replication source handoff (OWNER APPROVAL REQUIRED)
+
+Owner explicitly raised this as highest priority on 2026-12-10. Never retire App_Portable or activate the new Windows scheduler without this checklist. This gate survives chat/session changes; it is not a scheduled or approved cutover. Target discussed: approximately one week from Dec 10, not a fixed date.
+
+- Current sole authorized production corpus source: `C:\App_Portable\backend\news_scrapper\runtime\intelligence_store\intelligence.db`. Publisher lives at `C:\TechAXis_Worker\sync\publish_intelligence.py` and currently hardcodes that OLD source. New worker is standby; its separate earlier seed is stale by design. Do not accidentally publish it.
+- Before cutover, make source path configurable (explicit absolute path, fail closed if missing/unexpected; no automatic fallback or source selection). Confirm actual new worker runtime path from its .env and storage configuration, not a guessed path. Preserve publisher directory, current.json, generation history, SSH credential/host trust, Linux checkpoint and receiver contract.
+- Arrange explicit owner-approved maintenance window. Pause automatic publisher/transport, wait for in-flight synchronization to finish, confirm old scheduler idle and stop/disable old generation. Prevent simultaneous production scheduler ownership/duplicate provider quota use; verify old owner lock released and process state. Do not delete the old deployment.
+- Take final consistent SQLite online backup of the old authoritative source and coherent latest approved learning/model/seen-registry state. Validate final corpus schema, authoritative marker, integrity, FK and membership counts, content fingerprint, latest edition and canonical share IDs. Seed the new worker's own runtime while it is stopped using controlled backup/restore, preserving IDs, content revisions, deletions and retention. Validate full logical fingerprint parity with final old source. No employee analytics/VOC/preferences/identity transfer.
+- Ensure final old-source publication is received/acknowledged on Linux; compare checkpoint and corpus fingerprint. Change ONLY Traxon publisher source configuration to verified new-worker DB, preserve monotonically increasing generation history, and validate that it matches the final old-source corpus before enabling any new generation. Linux receiver, backend, port, employee DBs and Sampark frontend normally require no source-path change.
+- Explicitly approve ownership transfer and enable new worker per the documented cutover guard/launcher; old scheduler must remain disabled. Verify first real run and completed publication, including newest edition, source/replica logical fingerprint, stable share IDs, cache visibility, retention, and committed checkpoint advancement; reenable periodic transport only after the source switch is verified. Do not claim success from a process start alone.
+- Rollback: stop new scheduler and pause transport first, reconcile the last committed corpus and learning state before restoring old authority, never replay a stale old corpus over Linux with a higher generation. Repoint publisher only to verified reconciled authority, preserve generation history, and verify one active scheduler. Owner approves rollback as well.
+
 ## Decisions and sequence
 
 1. Prepare an isolated Windows intelligence-generation worker first; preserve C:\App_Portable and its existing IP-based portal.
@@ -127,4 +139,4 @@ Must be per authenticated employee, before mount, reload on account switch. Raw 
 - news-ui/vite.config.js; news-ui/src/shared/api/client.js; news-ui/src/news-scrapper/api.js; news-ui/src/shared/api/requestTimeout.js.
 - Host details from owner are historical reports, not live inspection. Actual Windows portable layout, installed weights, current runtime, Linux service/network state and Sampark integration details require evidence.
 
-Next session: Phase 1.1, read-only Windows inventory. Also request Linux recovery report now; planning and inspection may proceed independently, but no Linux changes until reconciled.
+Next session: consult the current checkpoint at the top of TECHAXIS_MIGRATION_PROGRESS.md; historical Stage 1 instructions are not the current resume point.
