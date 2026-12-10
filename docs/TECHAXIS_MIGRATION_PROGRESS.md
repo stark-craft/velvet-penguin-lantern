@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. Unit-test output pending; full model/dependency validation next after unit tests. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline Gatekeeper inference validation next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -38,8 +38,8 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 7: prepare isolated worker .env | COMPLETE | Owner supplied safe overrides and worker .env creation output |
 | Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
 | Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
-| Step 10: headless worker role / launcher | PREFLIGHT PASSED; UNIT TEST EVIDENCE PENDING | Owner reports file transfer/env complete; launcher verified 192 briefings, 25162 occurrences; no host activation |
-| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight only; unit-test output, offline inference and fixture validation required |
+| Step 10: headless worker role / launcher | PREFLIGHT AND UNIT TESTS PASSED | Owner reports file transfer/env complete; launcher verified 192 briefings, 25162 occurrences; no host activation |
+| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight and five unit tests passed; offline inference and fixture validation required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
 
@@ -676,7 +676,7 @@ PS C:\TechAXis_Worker> .\START_SCHEDULER.bat
 
 Preflight verifies preparation role, effective required path/flag settings, catalog parsing, required learning file presence, module discovery, model directory presence, credential setting presence and read-only worker corpus integrity. Not evidence of successful imports/model inference, real credentials/API requests, unit tests, actual scheduler lifecycle, all file hashes or legacy lock compatibility. No host activation or old deployment changes requested.
 
-## EXACT NEXT STEP — verify Step 10 unit tests
+## Step 10.3 historical procedure — verify unit tests
 
 Owner has not yet supplied unit-test output. If already run, paste existing result instead of repeating. Otherwise run on Windows traction PC:
 
@@ -686,6 +686,82 @@ Set-Location C:\TechAXis_Worker\backend
 ```
 
 Expected five tests and OK (role guard, preparation/activation gates, wrong runtime rejection, missing legacy lock anchor, legacy lock conflict). Stop if any failure; do not launch or enable scheduler. After verified results, prepare separate offline model/import validation without importing the application composition root or consuming Samsung API quota. Existing C:\App_Portable remains sole production generator; no --run, no Linux modification, no cutover until separately approved.
+
+## Step 10.4 EXACT NEXT STEP — offline Gatekeeper inference
+
+Owner supplied "Ran 5 tests / OK" for the five tests in test_scheduler_worker.py. Together with the verified launcher output, Step 10.3 is complete. Actual Windows imports, classifier deserialization and inference remain unverified. Phoenix application.py loads SentenceTransformer from all-MiniLM-L6-v2, loads the trusted local bouncer_model.pkl and calls predict_proba on encoded text. Test this contract without application imports, training, scheduler startup or Samsung calls. Use only the previously hash-verified worker pickle; never unpickle an untrusted model. Force CPU, offline model libraries and limited threads. Cache paths scoped to the worker. Read-only legacy status probe; if the existing scheduler/trainer is busy or status is incomplete, stop and retry at a naturally idle point, without interrupting it.
+
+Run on Windows traction PC:
+
+~~~powershell
+@'
+import os
+import json
+import urllib.request
+from pathlib import Path
+
+root = Path(r"C:\TechAXis_Worker")
+backend = root / "backend"
+with urllib.request.urlopen("http://127.0.0.1/status", timeout=10) as response:
+    status = json.load(response)
+training = status.get("gatekeeper_training", {})
+if (status.get("is_active") is not False or
+    status.get("run_queued") is not False or
+    status.get("active_manual_jobs") != 0 or
+    any(training.get(k) != 0 for k in ("queued", "running_or_waiting", "dirty"))):
+    raise SystemExit("Existing portal busy or status incomplete. Stop.")
+
+os.environ.update({
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "HF_HOME": str(root / "logs" / "model_validation_cache"),
+    "TORCH_HOME": str(root / "logs" / "model_validation_cache" / "torch"),
+    "OMP_NUM_THREADS": "2",
+    "MKL_NUM_THREADS": "2",
+    "TOKENIZERS_PARALLELISM": "false"
+})
+import pickle
+import numpy as np
+import torch
+import sklearn
+from sentence_transformers import SentenceTransformer
+
+torch.set_num_threads(2)
+torch.set_num_interop_threads(1)
+print("PyTorch:", torch.__version__)
+print("scikit-learn:", sklearn.__version__)
+
+model_path = backend / "model_weights" / "all-MiniLM-L6-v2"
+classifier_path = backend / "news_scrapper" / "runtime" / "bouncer_model.pkl"
+for path in (model_path, classifier_path):
+    assert path.resolve(strict=True).is_relative_to(root.resolve())
+
+embedder = SentenceTransformer(str(model_path), device="cpu")
+vectors = embedder.encode([
+    "Researchers developed a more efficient semiconductor memory architecture.",
+    "A local bakery introduced a new pastry."
+])
+assert vectors.shape == (2, 384), vectors.shape
+assert np.isfinite(vectors).all()
+print("MiniLM embedding shape:", vectors.shape)
+
+with classifier_path.open("rb") as f:
+    classifier = pickle.load(f)
+assert set(classifier.classes_) == {0, 1}, classifier.classes_
+probabilities = classifier.predict_proba(vectors)
+assert probabilities.shape == (2, 2)
+assert np.isfinite(probabilities).all()
+assert np.all((probabilities >= 0) & (probabilities <= 1))
+assert np.allclose(probabilities.sum(axis=1), 1)
+print("Classifier:", type(classifier).__name__)
+print("Classes:", classifier.classes_)
+print("Probabilities:", probabilities.tolist())
+print("GATEKEEPER OFFLINE INFERENCE PASSED")
+'@ | & 'C:\TechAXis_Worker\python_embed\python.exe' -B -
+~~~
+
+Expected shape (2, 384), binary classes and finite normalized probability rows, final PASS. No particular classification decision required for these synthetic inputs. Report errors/warnings and output. If successful, validate remaining required model families and actual pipeline dependencies in separate bounded offline steps; lifecycle fixture, publication and ownership transfer are still pending. Do not run START_SCHEDULER.bat --run. No changes to App_Portable.
 
 ## Linux evidence and follow-up
 
@@ -721,3 +797,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 9 verified three essential learning files, both idle checks. Step 10 headless worker code and launcher committed, host transfer/tests pending. No scheduler activation.
 
 - 2026-12-10: owner reports Step 10 files/env installed; launcher PRECHECK PASSED verified from terminal (192 briefings, 25162 occurrences, no server/scheduler/trainer/live API). Unit-test output remains pending. No new production scheduler started.
+
+- 2026-12-10: owner supplied Ran 5 tests / OK; Step 10.3 complete. Next Step 10.4 offline MiniLM + trusted Gatekeeper classifier inference. No scheduler activation.
