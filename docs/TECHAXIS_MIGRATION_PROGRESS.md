@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; two source catalog files missing. Step 6.5 catalog copy output unexpected (config, 12479 bytes); guarded destination repair and hash verification pending. No .env, runtime seed, launcher or new scheduler startup confirmed.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; two source catalog files missing. Step 6.5 catalog repair reported done; Step 7 worker .env preparation and catalog hash recheck pending. No .env creation, runtime seed, launcher or new scheduler startup confirmed.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -34,7 +34,8 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 6.1/6.2: verify dev source and SSH availability | COMPLETE | Dev HEAD differs, ten tracked modifications; traction SSH not detected |
 | Step 6.3: stage local dev backend directly | COMPLETE | Destination source listing verified; two missing catalogs tracked separately |
 | Step 6.4: verify copied backend | COMPLETE WITH GAPS | 107 Python files parsed; sites.json and sites_broadcast.json absent |
-| Step 6.5: copy missing source catalogs | PENDING | Output showed config, 12479 bytes instead of two expected files; verify/repair destination only |
+| Step 6.5: copy missing source catalogs | REPORTED COMPLETE | Owner said Done after guarded repair; hash recheck in Step 7 |
+| Step 7: prepare isolated worker .env | PENDING | Local production config baseline with explicit independent paths and automatic scheduling disabled |
 | Implement/test scheduler-only role and startup | NOT STARTED | Engineering required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
@@ -373,7 +374,7 @@ Use existing production traction source catalogs so worker retains established s
 
 After owner confirms output, prepare separate worker .env using authorized credentials and corrected independent paths, initially automatic scheduler off. Do not paste or commit secrets. Role controls, launcher, model imports, consistent scheduler/corpus seed and publication are still pending; no application start until isolation guards are engineered and verified. No duplicate scheduler.
 
-## EXACT NEXT STEP — Step 6.5 catalog repair and verification
+## Step 6.5 catalog repair procedure (owner reports done)
 
 Owner returned a single row Name=config, Length=12479 after copy instruction. This suggests config might be a file rather than a directory, but cause not yet verified. Do not mark catalogs copied. On traction PC only, validate original catalog JSON, preserve any mistaken destination file as config.unexpected-file.bak, create directory if absent, copy to explicit filenames and compare SHA256. No original deployment modification.
 
@@ -416,6 +417,95 @@ Owner returned a single row Name=config, Length=12479 after copy instruction. Th
 
 Expected two rows named sites.json and sites_broadcast.json, Match=True for each. If error/mismatch, stop and report. Then prepare worker .env; no new backend startup. The backup, if created, stays in worker for inspection.
 
+## EXACT NEXT STEP — Step 7 worker environment preparation
+
+Owner reports catalog repair done; actual two Match=True rows not supplied. Recheck hashes as part of the script. Use existing approved production settings locally on same traction machine as baseline, keeping working pipeline credentials without printing them; no real .env to GitHub or chat. Worker identity mode legacy is temporary compatibility only, not Sampark authentication. Explicitly disable automatic scheduler and unrelated flags; these do NOT enforce scheduler-only operation or block all manual/training endpoints. No app launch. Authoritative flag true intentionally requires a valid activated corpus before startup; seed not yet done. Remaining App_Portable references in active config assignments are reported by setting name only and block creation. Preserve original .env. Existing destination causes safe stop. Review any other external path overrides and inherited process env before eventual start; role guards, launcher, corpus seed, dependency validation, sync remain pending.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $old = 'C:\App_Portable\backend'
+    $new = 'C:\TechAXis_Worker\backend'
+    $dest = Join-Path $new '.env'
+
+    foreach ($name in @('sites.json','sites_broadcast.json')) {
+        $a = Join-Path $old "news_scrapper\config\$name"
+        $b = Join-Path $new "news_scrapper\config\$name"
+        if ((Get-FileHash -LiteralPath $a).Hash -ne
+            (Get-FileHash -LiteralPath $b).Hash) {
+            throw "Catalog verification failed: $name"
+        }
+        "Catalog verified: $name"
+    }
+
+    if (Test-Path -LiteralPath $dest) {
+        throw "Worker .env already exists. Stop and inspect."
+    }
+
+    $settings = [ordered]@{
+        NEWSSCRAPPER_ENV = 'production'
+        TECHAXIS_IDENTITY_MODE = 'legacy'
+        TECHAXIS_DEV_KNOX_ID = ''
+        TECHAXIS_ADMIN_KNOX_IDS = ''
+        TECHAXIS_SSO_ASSERTION_SECRET = ''
+        SENSE_MODEL_ROOT = "$new\model_weights"
+        NEWSSCRAPPER_RUNTIME_DIR = "$new\news_scrapper\runtime"
+        VENTURE_LENS_RUNTIME_DIR = "$new\venture_lens\runtime"
+        NEWSSCRAPPER_FRONTEND_DIST = "$new\frontend\dist"
+        KOREAN_TRANSLATION_MODEL_PATH = "$new\model_weights\opus-mt-tc-big-en-ko"
+        SCHEDULER_ENABLED = 'false'
+        UNIFIED_CORPUS_ENABLED = 'true'
+        INTELLIGENCE_SQLITE_AUTHORITATIVE = 'true'
+        INTELLIGENCE_SQLITE_SHADOW_ENABLED = 'false'
+        FOR_YOU_ADAPTIVE_ENABLED = 'false'
+        FOR_YOU_ENABLED = 'false'
+        TECHAXIS_DIRECTORY_ENABLED = 'false'
+        TECHSCOUT_ACTIVITY_STORE_ENABLED = 'false'
+        JIRA_NEWS_ENABLED = 'false'
+        WEB_CONCURRENCY = '1'
+        UVICORN_WORKERS = '1'
+    }
+
+    $lines = @(Get-Content -LiteralPath "$old\.env" |
+        Where-Object {
+            if ($_ -match '^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=') {
+                -not $settings.Contains($Matches[1])
+            } else { $true }
+        })
+
+    $oldRefs = @($lines | Where-Object {
+        $_ -match '^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*App_Portable'
+    } | ForEach-Object {
+        if ($_ -match '^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=') {
+            $Matches[1]
+        }
+    })
+    if ($oldRefs.Count -gt 0) {
+        "Additional old deployment references:"
+        $oldRefs
+        throw "Review these setting names before creating worker .env."
+    }
+
+    $lines += ''
+    $lines += '# Independent TechAXis worker - preparation only'
+    foreach ($key in $settings.Keys) {
+        $lines += "$key=$($settings[$key])"
+    }
+
+    [System.IO.File]::WriteAllLines(
+        $dest, [string[]]$lines,
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+
+    "Worker .env created: $dest"
+    $settings.GetEnumerator() |
+        Where-Object { $_.Key -notmatch 'SECRET|KEY|TOKEN' } |
+        Format-Table Key, Value -AutoSize
+}
+```
+
+Expected two catalog verified lines, worker .env created, safe override table only. If old references or error, report names/error, not values or whole env. Next implement explicit role controls and dedicated worker launcher; do not start new worker. Source App_Portable untouched.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -440,3 +530,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 6.4 destination source verified, 107 Python files AST-parse successfully; two source catalogs missing, env/runtime absent. Step 6.5 selective configuration copy requested. No backend startup.
 
 - 2026-12-10: Step 6.5 initial copy output unexpected (config, 12479 bytes). Guarded worker-only repair and hash verification requested; catalogs not verified. No scheduler activation.
+
+- 2026-12-10: owner reported catalog repair done; Step 7 isolated .env procedure issued with catalog hash recheck. No startup or environment creation confirmed.
