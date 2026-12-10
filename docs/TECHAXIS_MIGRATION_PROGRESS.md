@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation validation next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -39,7 +39,7 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
 | Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
 | Step 10: headless worker role / launcher | PREFLIGHT AND UNIT TESTS PASSED | Owner reports file transfer/env complete; launcher verified 192 briefings, 25162 occurrences; no host activation |
-| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM, classifier, FLAN-T5 and DistilBART inference passed; remaining model and fixture validation required |
+| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM, classifier, FLAN-T5, DistilBART and DistilBERT inference passed; remaining OPUS-MT and fixture validation required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
 
@@ -1001,7 +1001,7 @@ Expected BartForConditionalGeneration, nonempty summary, PASS. Bounded smoke tes
 
 Owner supplied BartForConditionalGeneration, nonempty summary of synthetic semiconductor article and DISTILBART OFFLINE INFERENCE PASSED. Transformers warned that inherited min_length=56 exceeds test maximum length=49 (48 new tokens plus decoder start). This is a smoke-test configuration conflict, not missing weights or a load failure. Output truncated at token cap. Do not modify production model configuration for this warning; production generation settings/quality remain separate validation. Use explicit compatible min_length if repeating bounded test. No rerun required for loading/inference evidence.
 
-## Step 10.7 EXACT NEXT STEP — DistilBERT offline sentiment inference
+## Step 10.7 historical procedure — DistilBERT offline sentiment inference
 
 Phoenix semantic_clustering.py uses transformers.pipeline("sentiment-analysis", model=local_path, tokenizer=local_path, device=-1), mapping confidence >0.6 to positive/negative otherwise neutral. Test that actual pipeline contract on clearly positive and negative synthetic inputs. No application import, Samsung calls, trainer or scheduler. CPU threads limited, local model path, offline env, worker caches only, existing portal idle guard. Run on traction PC:
 
@@ -1060,6 +1060,80 @@ print("DISTILBERT OFFLINE INFERENCE PASSED")
 
 Expected DistilBertForSequenceClassification and positive/negative results with scores >0.6, final PASS. Report warnings/errors. Synthetic sanity check, not sentiment accuracy benchmark. OPUS-MT next, then integration and dependency validation. No old deployment changes or --run.
 
+## Step 10.7 completed — DistilBERT sentiment
+
+Owner reports "Passed" after requested DistilBERT offline sentiment test. No exact scores or full stdout supplied; record owner-confirmed pass, not independently inspected scores. Four of five neural model families now validated, plus trained Gatekeeper classifier.
+
+## Step 10.8 EXACT NEXT STEP — OPUS-MT Korean translation
+
+Phoenix news_scrapper/translation.py uses custom Marian separate-vocabulary tokenizer built from source.spm and target.spm; generic AutoTokenizer alone is insufficient. Test actual KoreanTranslator service directly, not main/application or HTTP server. Its tokenizer writes a derived cache; direct it to a worker-only validation runtime under logs, not the intelligence runtime. Explicit env overrides before imports, CPU, offline, bounded synthetic texts, idle guard. On Windows traction PC:
+
+~~~powershell
+Set-Location C:\TechAXis_Worker\backend
+@'
+import os
+import json
+import urllib.request
+from pathlib import Path
+
+root = Path(r"C:\TechAXis_Worker")
+with urllib.request.urlopen("http://127.0.0.1/status", timeout=10) as response:
+    status = json.load(response)
+training = status.get("gatekeeper_training", {})
+if (status.get("is_active") is not False or
+    status.get("run_queued") is not False or
+    status.get("active_manual_jobs") != 0 or
+    any(training.get(k) != 0 for k in ("queued", "running_or_waiting", "dirty"))):
+    raise SystemExit("Existing portal busy or status incomplete. Stop.")
+
+cache = root / "logs" / "model_validation_cache"
+weights = root / "backend" / "model_weights"
+model_path = (weights / "opus-mt-tc-big-en-ko").resolve(strict=True)
+validation_runtime = cache / "translation_runtime"
+assert model_path.is_relative_to(root.resolve())
+assert validation_runtime.resolve().is_relative_to(root.resolve())
+
+os.environ.update({
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "HF_HOME": str(cache),
+    "TORCH_HOME": str(cache / "torch"),
+    "OMP_NUM_THREADS": "2",
+    "MKL_NUM_THREADS": "2",
+    "TOKENIZERS_PARALLELISM": "false",
+    "SENSE_MODEL_ROOT": str(weights),
+    "NEWSSCRAPPER_RUNTIME_DIR": str(validation_runtime),
+    "KOREAN_TRANSLATION_MODEL_PATH": str(model_path),
+    "KOREAN_TRANSLATION_LOCAL_ONLY": "true",
+    "KOREAN_TRANSLATION_ENABLED": "true",
+    "KOREAN_TRANSLATION_DEVICE": "cpu",
+    "KOREAN_TRANSLATION_NUM_BEAMS": "1"
+})
+import torch
+torch.set_num_threads(2)
+torch.set_num_interop_threads(1)
+from news_scrapper import translation
+assert Path(translation.__file__).resolve().is_relative_to(root.resolve())
+assert translation.NEWS_RUNTIME_DIR.resolve() == validation_runtime.resolve()
+service = translation.KoreanTranslator()
+samples = ["Hello, how are you?", "The company developed a new semiconductor chip."]
+results, stats = service.translate_many_with_stats(samples)
+assert len(results) == len(samples)
+for source, target in zip(samples, results):
+    assert target.strip() and target != source
+    assert any(0xAC00 <= ord(ch) <= 0xD7A3 for ch in target)
+    print("English:", source)
+    print("Korean:", target)
+assert service.status()["ready"]
+assert stats["translated_items"] == 2
+print("Model:", type(service._model).__name__)
+print("OPUS-MT OFFLINE TRANSLATION PASSED")
+'@ | & 'C:\TechAXis_Worker\python_embed\python.exe' -B -
+~~~
+
+Expected Korean output for both inputs, MarianMTModel and final PASS. Smoke test, not translation quality benchmark. Cache writes limited to worker logs validation runtime; no real article data or HTTP server. OPUS-MT primarily application/employee-facing feature, not a scheduler requirement; test supports future Linux role planning but does not certify Linux. Next dependency and isolated fixture/lifecycle tests, then publication/replication and ownership work. No --run, no old deployment changes.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -1110,3 +1184,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: FLAN-T5 Small offline inference PASSED, T5ForConditionalGeneration and nonempty text; Step 10.6 DistilBART offline inference next. No activation.
 
 - 2026-12-10: DistilBART offline inference PASSED with min_length=56 vs bounded max_length=49 warning; no model changes needed for this smoke test. Step 10.7 DistilBERT sentiment inference next. No activation.
+
+- 2026-12-10: owner reports DistilBERT offline sentiment test passed; no raw scores supplied. Step 10.8 actual KoreanTranslator offline validation next. No activation.
