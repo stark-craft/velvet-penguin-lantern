@@ -40,3 +40,25 @@ test('safe edition polish retains real explored progress without altering card g
   assert.ok(polish);
   assert.doesNotMatch(polish,/tax-card-visual|tax-research-artwork|tax-adaptive-research|grid-template|overflow:visible/);
 });
+
+
+test('expanded bulletin preserves the cover and uses text rows with dossier actions',()=>{
+  const source=read('AdaptiveIntelligence.jsx');
+  const page=read('SamparkForYou.jsx');
+  const bulletin=source.split('function EditionBulletin')[1].split('const editionItemId')[0];
+  assert.match(source,/tax-edition-cover/);
+  assert.match(bulletin,/tax-bulletin-row/);
+  assert.match(bulletin,/View dossier/);
+  assert.doesNotMatch(bulletin,/CardVisual|briefing_read_state/);
+  assert.match(page,/tax-fy-activity-strip/);
+  assert.ok(page.indexOf('className="tax-fy-activity-strip"') < page.indexOf('<DailyIntelligence edition='));
+  assert.equal((page.match(/className="tax-fy-metric"/g)||[]).length,2);
+  assert.doesNotMatch(page,/Active Days|sampark-metrics-grid/);
+});
+test('opened markers are text in the news card footers',()=>{
+  const page=read('SamparkForYou.jsx');
+  assert.equal((page.match(/className="tax-fy-opened"/g)||[]).length,2);
+  assert.match(page,/item.viewer_opened === true \|\| reviewed.has/);
+  assert.match(page,/if \(shouldRecordPassive\(\)\) \{\s*setReviewed/);
+  assert.doesNotMatch(read('all-news/NewsCard.jsx'),/tax-fy-opened/);
+});

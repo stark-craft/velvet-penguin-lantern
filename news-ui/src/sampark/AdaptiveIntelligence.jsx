@@ -143,20 +143,21 @@ function FollowExplanation({ item }) {
     {follow.kind === 'related' && <small>Matched by topic and headline similarity.</small>}
   </div>;
 }
-function EditionCard({ item, onOpen, paletteIndex, lead = false, opened = false }) {
-  const count = Number(item.source_count || 1);
-  const summary = typeof item.summary_lead === 'string' ? item.summary_lead : typeof item.summary === 'string' ? item.summary : '';
+// Expanded edition is a news bulletin, not another feed of cards.
+function EditionBulletin({ item, onOpen, index }) {
+  const summary = [item.summary_lead, item.summary, item.master_summary].find(v => typeof v === 'string' && v.trim())?.trim() ||
+    (Array.isArray(item.summary_points) ? item.summary_points.filter(v => typeof v === 'string' && v.trim()).slice(0,2).join(' ') : '');
   const source = typeof item.src === 'string' ? item.src : typeof item.source === 'string' ? item.source : 'TechAXis';
-  return <button type="button" className={'tax-edition-story' + (lead ? ' is-lead' : '') + (opened ? ' is-explored' : '')} onClick={() => onOpen(item)}>
-    <CardVisual item={item} paletteIndex={paletteIndex} className="tax-edition-story-visual" label={isResearch(item)}/>
-    <div className="tax-edition-story-copy">
-      <span className="tax-edition-story-kicker">{LABELS[item.content_type] || 'News'} · {source}</span>
-      <strong>{item.title}</strong>
+  return <article className="tax-bulletin-row">
+    <span className="tax-bulletin-index" aria-hidden="true">{String(index+1).padStart(2,'0')}</span>
+    <div className="tax-bulletin-copy">
+      <span className="tax-bulletin-kicker">{LABELS[item.content_type] || (typeof item.category === 'string' ? item.category : 'News')} · {source}</span>
+      <h6>{item.title}</h6>
+      <p>{summary || 'Open the dossier for the available details.'}</p>
       <FollowExplanation item={item}/>
-      {summary && <p>{summary}</p>}
-      <div className="tax-edition-story-meta"><span>{isResearch(item) ? metricLine(item) || 'Research intelligence' : count + (count === 1 ? ' source' : ' sources')}</span>{opened && <span className="tax-edition-explored"><Icon name="check" size={11}/>{item.briefing_read_state === 'recorded' ? 'Previously explored' : 'Opened this edition'}</span>}<span className="tax-edition-story-arrow">Open dossier <Icon name="chevR" size={13}/></span></div>
     </div>
-  </button>;
+    <button type="button" className="tax-bulletin-dossier" onClick={() => onOpen(item)} aria-label={`View dossier: ${item.title}`}>View dossier <Icon name="chevR" size={14}/></button>
+  </article>;
 }
 const editionItemId = item => String(item.article_id || item.article_key || item.id || item.url || '');
 
@@ -223,7 +224,7 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
       </button>}
     </div>
     {expanded && <div id="tax-edition-reader" className="tax-edition-reader">
-      <header className="tax-edition-reader-head"><div><span>THE DAILY EDITION</span><h4>Intelligence, in perspective.</h4><p>Explore the full edition or focus on a particular signal.</p></div><button type="button" className="tax-edition-close" onClick={closeEdition} aria-label="Close daily edition"><Icon name="x" size={18}/></button></header>
+      <header className="tax-edition-reader-head"><div><span>THE DAILY EDITION</span><h4>The industry briefing</h4><p>Key developments at a glance. Open a dossier for the full context.</p></div><button type="button" className="tax-edition-close" onClick={closeEdition} aria-label="Close daily edition"><Icon name="x" size={18}/></button></header>
       <div className="tax-edition-reader-tools">
         {!edition.personalization_paused && <div className="tax-edition-progress"><span><Icon name="file" size={13}/> Edition progress</span><div className="tax-edition-progress-track" role="progressbar" aria-label="Stories explored or opened" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><i style={{width:progress + "%"}}/></div><strong>{exploredCount} / {all.length} explored</strong></div>}
       <nav className="tax-edition-nav" aria-label="Daily intelligence sections">
@@ -233,7 +234,7 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
       </div>
       <div className="tax-edition-groups">{groups.map((group,groupIndex)=><section key={group.id} className={'tax-edition-group tone-'+group.tone}>
         <div className="tax-edition-group-head"><div className="tax-edition-group-icon"><Icon name={group.icon} size={20}/></div><div><h5>{group.title}</h5><p>{group.description}</p></div><span>{String(group.rows.length).padStart(2,'0')}</span></div>
-        <div className={'tax-edition-grid'+(group.id==='trending'?' is-editorial':'')}>{group.rows.map((item,index)=><EditionCard key={item.article_id || item.article_key || item.id || item.url} item={item} paletteIndex={groups.slice(0,groupIndex).reduce((n,g)=>n+g.rows.length,0)+index} onOpen={openStory} opened={!edition.personalization_paused && isExplored(item)} lead={group.id==='trending' && index===0}/>)}</div>
+        <div className="tax-bulletin-list">{group.rows.map((item,index)=><EditionBulletin key={editionItemId(item)} item={item} index={groups.slice(0,groupIndex).reduce((n,g)=>n+g.rows.length,0)+index} onOpen={openStory}/>)}</div>
       </section>)}</div>
       {!edition.personalization_paused && <footer className="tax-edition-footer"><span>Following is private to you. Related stories are similarity-based, not verified event updates.</span>{onFollowing && <button type="button" onClick={onFollowing}>View all followed stories <Icon name="arrowRight" size={14}/></button>}</footer>}
     </div>}

@@ -86,8 +86,16 @@ function RetainedMainWorkspaces({ location, capabilities, viewerName = '' }) {
   const revisionRef = useRef('');
   useEffect(() => {
     const onMutation = (event) => {
-      const keys = workspacesForMutation(event?.detail?.url, event?.detail?.method);
-      if (keys.length) setState((value) => invalidateWorkspaces(value, keys));
+      const path = String(event?.detail?.url || '').split('?')[0];
+      const keys = workspacesForMutation(path, event?.detail?.method);
+      if (!keys.length) return;
+      // A successful preference write invalidates API reads before this event.
+      // Remount only the active For You workspace; do not leave a Refresh banner.
+      if (path.startsWith('/viewer/preferences') || path === '/viewer/personalization/reset') {
+        setState(value => value.active === 'for-you' ? refreshWorkspace(value, 'for-you') : invalidateWorkspaces(value, keys));
+      } else {
+        setState(value => invalidateWorkspaces(value, keys));
+      }
     };
     window.addEventListener(WORKSPACE_DATA_CHANGE, onMutation);
     let disposed = false;
@@ -380,7 +388,7 @@ export default function SamparkApp() {
     {language === 'ko' && (translationState.translating || translationState.error) && <div className={`shell-status${translationState.error ? ' is-error' : ''}`} data-no-translate role={translationState.error ? 'alert' : 'status'}>{translationState.error ? <><span>{translationState.error}</span><button onClick={translationState.retry} type="button">Retry</button></> : <span>{translationState.phase === 'downloading' ? `한국어 번역 준비 중${translationState.downloadProgress === null ? '' : ` · ${translationState.downloadProgress}%`}` : `한국어로 번역 중 · ${translationState.completed}/${translationState.total}`}</span>}</div>}
     <div className="main-card-container">
       {/* White product-tab row inside the rounded workspace — exactly four pills */}
-      <nav aria-label="TechAXis sections" className="main-tabs"><NavLink className={tabClass('/for-you')} to="/for-you"><Icon name="sparkle" size={16} />For You</NavLink><NavLink className={tabClass('/all-news')} to="/all-news"><Icon name="globe" size={16} />All News</NavLink><NavLink className={tabClass('/research')} to="/research"><Icon name="file" size={16} />Research</NavLink><NavLink className={tabClass('/samsung-news')} to="/samsung-news"><Icon name="layers" size={16} />Samsung News</NavLink></nav>
+      <nav aria-label="TechAXis sections" className="main-tabs"><NavLink className={tabClass('/for-you')} to="/for-you"><Icon name="sparkle" size={16} />For You</NavLink><NavLink className={tabClass('/all-news')} to="/all-news"><Icon name="globe" size={16} />All News</NavLink><NavLink className={tabClass('/research')} to="/research"><Icon name="file" size={16} />Research</NavLink><NavLink className={tabClass('/samsung-news')} to="/samsung-news"><Icon name="layers" size={16} />Samsung News</NavLink>{!waitingForIdentity && !backgroundLocation && workspaceKey(location.pathname) === 'for-you' && <button type="button" className="tax-nav-preferences" onClick={() => window.dispatchEvent(new Event('techaxis:open-preferences'))}><Icon name="settings" size={16}/> View Preferences</button>}</nav>
       <main className="content-area" id="news-main-content" tabIndex={-1}>
         {!waitingForIdentity && <RetainedMainWorkspaces key={cacheScope} location={workspaceLocation} capabilities={workspaceCapabilities} viewerName={displayName} />}
         {waitingForIdentity && (identityFailed ? <div className="tsan-error" role="alert"><p>Open TechAXis through your authenticated Sampark session.</p><button className="btn-secondary" type="button" onClick={() => window.location.reload()}>Retry identity verification</button></div> : <div className="tsan-loading" role="status"><span className="sampark-spinner" /> Preparing your workspace…</div>)}

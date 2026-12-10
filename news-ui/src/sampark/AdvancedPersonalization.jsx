@@ -105,7 +105,8 @@ export default function SamparkPreferencesModal({ open, onClose, taxonomy, initi
             {page.key === 'topics' ? `${selectedCount} of 3–5 selected` : `${selectedCount} selected · at least ${minimum}`}
           </div>
 
-          <div className="sampark-prefs-grid">
+          {page.key === 'topics' && value.topics.length > 0 && <div className="tax-selected-beats" aria-label="Selected categories"><strong>Your selected categories</strong><div>{value.topics.map(id => <span key={id}><Icon name="check" size={13}/>{options.find(opt => opt.id === id)?.label || String(id).replaceAll('_',' ')}</span>)}</div></div>}
+          <div className={`sampark-prefs-grid${page.key === 'topics' ? ' tax-beats-grid' : ''}`}>
             {options.map((opt) => {
               const active = value[page.key].includes(opt.id);
               const disabled = !active && value[page.key].length >= maximum;
