@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3 direct local source staging pending (owner explicitly rejected Git archive workflow). No backend source, .env, runtime or launcher deployed; no new scheduler launched.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3 direct local source copy reported complete by owner; Step 6.4 destination verification pending. No .env, runtime seed, launcher or new scheduler startup confirmed.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -32,7 +32,8 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 4: final dependency, corpus and destination preflight | COMPLETE | Owner provided all four outputs; DB health not yet checked |
 | Step 5: create independent worker and copy immutable assets | COMPLETE | 53,108 Python files and 34 weight files, byte totals matched, no Robocopy failures, copied Python checks passed |
 | Step 6.1/6.2: verify dev source and SSH availability | COMPLETE | Dev HEAD differs, ten tracked modifications; traction SSH not detected |
-| Step 6.3: stage local dev backend directly | PENDING | Git archive attempt failed; owner requested direct file copy; no transfer confirmed |
+| Step 6.3: stage local dev backend directly | REPORTED COMPLETE | Owner said Done after staging and transfer instructions; destination evidence pending |
+| Step 6.4: verify copied backend | PENDING | Read-only checks below; no app import/startup |
 | Implement/test scheduler-only role and startup | NOT STARTED | Engineering required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
@@ -289,7 +290,7 @@ Local working tree may contain manually synchronized changes; differing HEAD doe
 
 Owner attempted the pinned git archive procedure. It stopped at git cat-file -e because the commit object was absent and Windows PowerShell treated the native stderr as a terminating error with ErrorActionPreference=Stop. No archive or fetch success confirmed. Owner explicitly asked to stop using Git for the transfer and simply copy the current dev backend. Honor this preference. No Git commands on dev PC for this step. Local source snapshot is not verified identical to Phoenix; validate compatibility and required files later, without resetting the dev tree. Do not mistake local HEAD for working tree contents.
 
-## EXACT NEXT STEP — Step 6.3 direct local source staging
+## Step 6.3 local source staging procedure (owner reports done)
 
 On dev PC, create a simple transfer folder (not a Git archive). Copy main.py, requirements.txt, Python source/config/docs from core, news_scrapper, venture_lens, and the two required source catalog JSONs. Phoenix tree inspection shows only .py, sites.json, sites_broadcast.json, scrapy.cfg, INTEGRATION.md in these packages. Exclude runtime, pycache, venv, actual .env and DBs. Extra non-Phoenix local assets not assumed needed; validate if required. No real env, frontend, model weights or user data copied. No modifications to existing dev source or App_Portable.
 
@@ -317,6 +318,25 @@ On dev PC, create a simple transfer folder (not a Git archive). Copy main.py, re
 
 Use an existing approved company transfer method to copy the CONTENTS of C:\TechAXis_Backend_Transfer into C:\TechAXis_Worker\backend on traction. Destination already has model_weights; preserve it. Do not transfer to C:\App_Portable. No SSH listener detected; no network settings changes. Owner may use usual approved file transfer/RDP/share. After transfer, request backend top-level listing and verify required source paths and imports without starting backend; check Knox adapter, scheduler role implementation still pending. Prepare separate .env later. No new scheduler launch. Code snapshot not pinned, verify before activation. If any copy fails or source catalog files absent, stop and report error.
 
+## EXACT NEXT STEP — Step 6.4 verify copied backend
+
+Owner said "Done" after instructions for staging and transferring source. Treat copy as reported complete, not verified until traction output. Do not repeat transfer if files already present. On traction PC only:
+
+```powershell
+$root = 'C:\TechAXis_Worker\backend'
+Set-Location $root
+Get-ChildItem -Force | Select-Object Mode, Name
+foreach ($rel in @('main.py','requirements.txt','core\settings.py','news_scrapper\application.py','news_scrapper\scheduler_runtime.py','news_scrapper\recommendation\knox_identity.py','news_scrapper\config\sites.json','news_scrapper\config\sites_broadcast.json','venture_lens\router.py','model_weights')) {
+    [PSCustomObject]@{ Item=$rel; Exists=(Test-Path -LiteralPath (Join-Path $root $rel)) }
+}
+foreach ($rel in @('.env','news_scrapper\runtime','venture_lens\runtime')) {
+    [PSCustomObject]@{ Item=$rel; Exists=(Test-Path -LiteralPath (Join-Path $root $rel)) }
+}
+& 'C:\TechAXis_Worker\python_embed\python.exe' -B -c "import ast,pathlib,tokenize; paths=[pathlib.Path('main.py')]+[p for d in ('core','news_scrapper','venture_lens') for p in pathlib.Path(d).rglob('*.py')]; [ast.parse(tokenize.open(p).read(),filename=str(p)) for p in paths]; print('Python syntax OK:',len(paths),'files')"
+```
+
+Expected: required source/model paths True, actual .env and both runtime directories False, syntax check OK. This parses source only; it does not import the app or start the scheduler, and does not establish full dependency compatibility or exact Phoenix revision. Share errors if any; don't launch. Next prepare worker-specific env and scheduler-role guards/launcher with no automatic execution during testing. Never expose credentials or copy legacy personal stores. Existing App_Portable untouched.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -335,3 +355,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 6.1/6.2 completed. Traction hostname/IP confirmed, SSH service/listener not detected. Dev checkout has different HEAD and ten tracked modified files, missing .env.example. Step 6.3 pinned Git archive staging requested; no code transferred or worker started. Preserve dev working tree.
 
 - 2026-12-10: Git archive attempt stopped on missing commit object / PowerShell NativeCommandError. Owner requested direct local source copy instead of Git. Step 6.3 updated to stage local code-only folder and use existing approved transfer. No transfer confirmed; no application changes.
+
+- 2026-12-10: Owner reported direct source copy done; Step 6.4 destination/source syntax verification requested. No application code changes or scheduler activation.
