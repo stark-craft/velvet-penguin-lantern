@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated idle lifecycle fixture blocked during PyTorch Windows platform detection; corrected fixture retest next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated idle lifecycle fixture blocked by stripped Windows username during Dynamo initialization; corrected fixture retest next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -1298,6 +1298,8 @@ cache = fixture / "cache"
 cache.mkdir()
 os.environ.update({
     "TEMP": str(cache), "TMP": str(cache),
+    "USERNAME": "techaxis_fixture",
+    "TORCHINDUCTOR_CACHE_DIR": str(cache / "inductor"),
     "HF_HOME": str(cache / "hf"), "TORCH_HOME": str(cache / "torch"),
     "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
     "HF_HUB_DISABLE_TELEMETRY": "1", "SENSE_OFFLINE_ONLY": "1",
@@ -1400,6 +1402,12 @@ Expected synthetic DB health, idle scheduler thread, ownership released, no bloc
 
 Owner supplied traceback from fixture C:\TechAXis_Worker\logs\lifecycle_37lsiedi. During import torch, platform.machine() -> platform.uname() -> win32_ver -> _syscmd_ver -> subprocess.check_output triggered audit hook RuntimeError: Fixture blocked: subprocess.Popen. Expected safety guard behavior, but overly broad for Windows platform detection. No application import, fixture scheduler startup, or production activation reached. Not evidence of dependency failure. Keep existing subprocess/network blocking; do not permit arbitrary commands. In the historical fixture above, insert import platform; platform.uname() and print completion immediately before sys.addaudithook(audit). This warms the standard library platform cache before the guard, with no app import or Samsung requests. Rerun entire corrected fixture (new unique temporary directory); do not resume partial fixture or remove prior one. If another audit event occurs, stop and inspect its traceback before adjusting guards. This is a fixture-only correction, not application or production configuration change.
 
+## Step 10.10.2 fixture correction — Windows username and Inductor cache
+
+Owner supplied traceback from C:\TechAXis_Worker\logs\lifecycle_x2ej7chj. Platform warmup completed and torch imported. Application import reached Transformers lazy GenerationMixin import, which imported torch._dynamo and attempted default Inductor cache resolution via getpass.getuser(). Fixture environment sanitization removed USERNAME and other username variables; getpass fell back to Unix-only pwd, unavailable on Windows. Subsequent AutoTokenizer/GenerationMixin ModuleNotFoundError messages are cascading errors, not evidence of missing Transformers or PyTorch packages. Application import incomplete; lifespan not entered.
+
+Correct the existing Step 10.10 fixture environment dictionary by adding USERNAME="techaxis_fixture" and TORCHINDUCTOR_CACHE_DIR=str(cache / "inductor") immediately after TEMP/TMP. Both are synthetic process-local settings. Preserve the previous platform.uname() warmup and all audit restrictions. Rerun entire script with a fresh fixture. No pip install, no restoration of production environment, no application changes, no scheduler activation. Report new output.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -1458,3 +1466,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: owner reports dependency validation passed; next isolated synthetic idle lifecycle fixture. Startup training eligibility explicitly stubbed only within fixture. No activation or production modifications.
 
 - 2026-12-10: Step 10.10 fixture stopped during PyTorch import when Windows platform detection attempted a subprocess. Added narrowly scoped pre-hook platform.uname() warmup to recorded fixture; all audit restrictions remain. Retest pending. No scheduler started.
+
+- 2026-12-10: Step 10.10.1 retest passed platform detection but failed during Transformers/Dynamo lazy import because stripped Windows USERNAME caused getpass to attempt Unix-only pwd. Step 10.10.2 adds synthetic USERNAME and fixture-local TORCHINDUCTOR_CACHE_DIR. Retest pending; no lifespan entered or production activation.
