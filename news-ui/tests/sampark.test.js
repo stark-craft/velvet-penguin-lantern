@@ -4,17 +4,17 @@ import test from 'node:test';
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
-test('Sampark remains an independent frontend entry with persisted theme preference', () => {
+test('Sampark is the primary frontend entry with persisted theme preference', () => {
   const entry = read('../src/sampark/main.jsx');
-  assert.match(read('../vite.config.js'), /sampark\/index\.html/);
-  assert.match(entry, /basename="\/sampark"/);
+  assert.match(read('../index.html'), /src\/sampark\/main\.jsx/);
+  assert.match(entry, /basename=\{UI_BASE/);
   assert.match(entry, /applySamparkTheme|theme\.js/);
   assert.match(read('../src/sampark/theme.js'), /sampark-theme/);
   assert.match(read('../src/sampark/theme.js'), /dark/);
   assert.doesNotMatch(read('../src/main.jsx'), /sampark/);
   assert.doesNotMatch(entry, /GuidePetProvider/);
   assert.match(entry, /index\.css|ui-polish\.css/);
-  assert.match(read('../sampark/index.html'), /data-theme="light"/);
+  assert.match(read('../index.html'), /data-theme="light"/);
 });
 
 test('Sampark first milestone contains only the signed-off structural shell', () => {

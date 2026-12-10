@@ -1,3 +1,4 @@
+import { contentUrl } from '../../shared/deployment.js';
 // Document-only presentation helpers; no LLM call or invented classification.
 // Prefer extracted body text. Use category only when extraction has no match.
 const TOPICS = [
@@ -64,8 +65,8 @@ export function documentSignalOf(record) {
     src: owner || 'SRI-D',
     source: owner || 'SRI-D',
     date: publishedAt ? String(publishedAt).slice(0, 10) : '',
-    image_url: image,
-    top_image: image,
+    image_url: contentUrl(image),
+    top_image: contentUrl(image),
     sources: [{
       name: owner || 'SRI-D Internal Contribution',
       title: sourceDocument?.name || record.title || 'Original document',

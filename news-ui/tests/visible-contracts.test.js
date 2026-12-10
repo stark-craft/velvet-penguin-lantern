@@ -329,7 +329,7 @@ test('capability transport failures remain distinct from a real access denial', 
 });
 
 test('a chunk or bootstrap failure renders a static reload path', () => {
-  const indexSource = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const indexSource = readFileSync(new URL('../quartz-vault-7e91c2/index.html', import.meta.url), 'utf8');
   const entrySource = readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
   assert.match(indexSource, /function showApplicationLoadFailure/);
   assert.match(indexSource, /TechScout could not start\./);

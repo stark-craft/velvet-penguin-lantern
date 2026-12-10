@@ -92,7 +92,7 @@ test('leaf routes do not create a second main landmark', () => {
 test('modal isolation, cache refresh, and theme boot contracts are explicit', () => {
   const focus = read('../src/news-scrapper/components/modals/useModalFocus.js');
   const api = read('../src/news-scrapper/api.js');
-  const index = read('../index.html');
+  const index = read('../quartz-vault-7e91c2/index.html');
 
   assert.match(focus, /node\.setAttribute\('inert', ''\)/);
   assert.match(focus, /node\.setAttribute\('aria-hidden', 'true'\)/);

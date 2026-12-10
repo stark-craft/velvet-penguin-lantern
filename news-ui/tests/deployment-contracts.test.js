@@ -34,7 +34,7 @@ test('viewer APIs are same-origin in both Vite and the portable build', () => {
   assert.match(viteSource, /'\/viewer'/);
   assert.match(viteSource, /'\/access-control'/);
   assert.match(viteSource, /'\/scheduler'/);
-  assert.match(viteSource, /\['\/voc', '\/scheduler'\]\.includes\(p\)/);
+  assert.match(viteSource, /spaCollisionBypass/);
   assert.match(viteSource, /acceptsHtml/);
   assert.match(viteSource, /return '\/index\.html'/);
   assert.match(sharedApiSource, /const API_BASE = "";/);
@@ -43,6 +43,7 @@ test('viewer APIs are same-origin in both Vite and the portable build', () => {
   assert.doesNotMatch(vocSource, /https?:\/\/127\.0\.0\.1:8000/);
   assert.match(apiSource, /fetchWithTimeout/);
   assert.match(sharedApiSource, /fetchWithTimeout/);
+  assert.match(requestTimeoutSource, /apiUrl\(input\)/);
   assert.match(requestTimeoutSource, /RequestTimeoutError/);
   assert.match(requestTimeoutSource, /callerSignal\?\.addEventListener\('abort'/);
 });

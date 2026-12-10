@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from '../../shared/api/requestTimeout.js';
+import { contentUrl } from '../../shared/deployment.js';
 import React, { useMemo, useState } from 'react';
 import ArticleModal from '../../news-scrapper/components/modals/ArticleModal.jsx';
 import { documentSignalOf } from './documentPresentation.js';
@@ -19,7 +21,7 @@ export default function SriDDocumentModal({ item, onClose, feedback }) {
       setDocumentError('No original PDF is attached to this record.');
       return;
     }
-    const fullUrl = originalUrl + (originalUrl.includes('?') ? '&' : '?') + 'inline=1';
+    const fullUrl = contentUrl(originalUrl) + (originalUrl.includes('?') ? '&' : '?') + 'inline=1';
     // Reserve a new tab synchronously in response to the click (popup-safe).
     const viewer = window.open('about:blank', '_blank');
     if (!viewer) {
@@ -31,7 +33,7 @@ export default function SriDDocumentModal({ item, onClose, feedback }) {
       setDocumentError('');
       // Detect missing originals BEFORE sending the user into a JSON 404 page.
       // A range probe avoids downloading the entire PDF for validation.
-      const response = await fetch(fullUrl, {
+      const response = await fetchWithTimeout(fullUrl, {
         credentials: 'same-origin',
         cache: 'no-store',
         headers: { Range: 'bytes=0-0' },

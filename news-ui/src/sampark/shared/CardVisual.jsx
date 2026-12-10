@@ -1,3 +1,4 @@
+import { contentUrl } from '../../shared/deployment.js';
 import React, { useState } from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import './cardVisual.css';
@@ -52,7 +53,7 @@ function safeImage(value, localPreview = false) {
   if (localPreview && /^blob:/i.test(value)) { try { const url = new URL(value); return url.origin === window.location.origin ? value : ''; } catch { return ''; } }
   if (localPreview && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(value)) return value;
   if (!/^(https?:\/\/|\/(?!\/))/i.test(value.trim())) return '';
-  try { const url = new URL(value, window.location.origin); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
+  try { const url = new URL(contentUrl(value), window.location.origin); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
 }
 function imageOf(item) {
   return [item?.image_url, item?.image, item?.top_image, item?.imageUrl, item?.thumbnail_url, item?.og_image, item?.thumbnail, item?.media_url].find(x => safeImage(x)) || '';

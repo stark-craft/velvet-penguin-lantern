@@ -1,3 +1,4 @@
+import { contentUrl } from '../../shared/deployment.js';
 import { normalizeList } from '../../news-scrapper/utils/normalize.js';
 import {
   activeLeadership, coverUrl, groupSignalsByDate, rankTrending, resolveInternalImage,
@@ -79,7 +80,7 @@ export function publishedRecordToSignal(record) {
     size: Number(rawSourceDocument.size) || 0,
     pageCount: rawSourceDocument.pageCount ?? rawSourceDocument.page_count ?? null,
     extractedCharacters: Number(rawSourceDocument.extractedCharacters ?? rawSourceDocument.extracted_characters ?? 0) || 0,
-    url: rawSourceDocument.url || `/internal-content/${encodeURIComponent(record.id)}/document`,
+    url: contentUrl(rawSourceDocument.url || `/internal-content/${encodeURIComponent(record.id)}/document`),
   } : null;
   return {
     id: record.id,

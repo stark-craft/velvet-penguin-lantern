@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import "@fontsource-variable/geist/wght.css";
+import { frontendPath, LEGACY_ROUTE } from "./shared/deployment.js";
 import ErrorBoundary from "./shared/components/ErrorBoundary.jsx";
 import { GuidePetProvider, useGuidePet } from "./shared/guide/GuidePetContext.jsx";
 import { LanguageProvider } from "./news-scrapper/translation/LanguageProvider.jsx";
@@ -29,7 +30,7 @@ async function launch() {
 
   const application = (
     <LanguageProvider>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <BrowserRouter basename={frontendPath(LEGACY_ROUTE)} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <GuidePetProvider>
           <App />
           <OptionalGuide />

@@ -1,3 +1,4 @@
+import { contentUrl } from '../../../shared/deployment.js';
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../Icon.jsx';
 import {
@@ -31,7 +32,7 @@ export function useCoverPreviewSrc(cover) {
     setObjectUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [pendingFile]);
-  if (cover?.url && !cover?.pendingFile) return cover.url;
+  if (cover?.url && !cover?.pendingFile) return contentUrl(cover.url);
   return objectUrl;
 }
 

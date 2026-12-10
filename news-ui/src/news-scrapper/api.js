@@ -1,3 +1,4 @@
+import { contentUrl } from '../shared/deployment.js';
 // Thin API wrappers. In dev, vite proxies these paths to the backend.
 import { getFingerprint, getSessionId } from './utils/session.js';
 import { samparkIdentityHint } from '../sampark/auth/samparkIdentity.js';
@@ -913,7 +914,7 @@ const fromBackendRecord = (record) => ({
         focalX: Number.isFinite(Number(record.cover.focal_x)) ? Number(record.cover.focal_x) : 0.5,
         focalY: Number.isFinite(Number(record.cover.focal_y)) ? Number(record.cover.focal_y) : 0.5,
         // Cache-bust on every update so replaced covers render immediately.
-        url: `/internal-content/${record.id}/cover?v=${encodeURIComponent(record.updated_at || '')}`,
+        url: contentUrl(`/internal-content/${record.id}/cover?v=${encodeURIComponent(record.updated_at || '')}`),
       }
     : null,
   secondaryCover: record.secondary_cover
@@ -929,7 +930,7 @@ const fromBackendRecord = (record) => ({
         focalY: Number.isFinite(Number(record.secondary_cover.focal_y))
           ? Number(record.secondary_cover.focal_y)
           : 0.5,
-        url: `/internal-content/${record.id}/secondary-cover?v=${encodeURIComponent(record.updated_at || '')}`,
+        url: contentUrl(`/internal-content/${record.id}/secondary-cover?v=${encodeURIComponent(record.updated_at || '')}`),
       }
     : null,
   sourceDocument: record.source_document
@@ -939,8 +940,8 @@ const fromBackendRecord = (record) => ({
         size: Number(record.source_document.size) || 0,
         pageCount: record.source_document.page_count ?? null,
         extractedCharacters: Number(record.source_document.extracted_characters) || 0,
-        url: `/internal-content/${encodeURIComponent(record.id)}/document`
-          + `?v=${encodeURIComponent(record.updated_at || '')}`,
+        url: contentUrl(`/internal-content/${encodeURIComponent(record.id)}/document`
+          + `?v=${encodeURIComponent(record.updated_at || '')}`),
       }
     : null,
   status: record.status || 'draft',

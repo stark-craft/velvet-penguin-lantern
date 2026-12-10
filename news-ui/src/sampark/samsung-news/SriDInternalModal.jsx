@@ -1,3 +1,4 @@
+import { contentUrl } from '../../shared/deployment.js';
 import React, {
   useEffect,
 } from 'react';
@@ -147,7 +148,7 @@ export default function SriDInternalModal({
             <div className="sri-internal-modal-media">
               <img
                 alt=""
-                src={image}
+                src={contentUrl(image)}
               />
             </div>
           )}

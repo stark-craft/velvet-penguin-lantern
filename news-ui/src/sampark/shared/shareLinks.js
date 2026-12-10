@@ -1,3 +1,5 @@
+import { frontendPath } from '../../shared/deployment.js';
+
 export const MAX_RECIPIENTS = 20;
 export const validShareId = value => typeof value==='string' && value.length===32 && /^[0-9a-f]{32}$/.test(value);
 export const validKnoxId = value => typeof value==='string' && value.length<=128 && /^[A-Za-z0-9]/.test(value) && !/[^A-Za-z0-9._-]/.test(value);
@@ -6,7 +8,7 @@ export function articleShareUrl(origin, shareId) {
   if (!validShareId(shareId)) throw new Error('Article is not shareable.');
   const base = new URL(origin);
   if (!['http:','https:'].includes(base.protocol)) throw new Error('Unsupported portal address.');
-  return new URL('/sampark/all-news?article='+shareId,base.origin).href;
+  return new URL(frontendPath('/all-news?article='+shareId),base.origin).href;
 }
 
 export function knoxCommand(recipients) {

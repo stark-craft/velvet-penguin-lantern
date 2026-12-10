@@ -11,7 +11,7 @@ test('Sampark Draft Export uses a portal with its own contrast-safe UI', () => {
 
   assert.match(allNews, /<DraftExportModal[^>]*source="sampark-all-news"/);
   assert.match(source, /String\(source \|\| ''\)\.startsWith\('sampark'\)/);
-  assert.match(source, /window\.location\.pathname/);
+  assert.match(source, /isSamparkPresentation\(\)/);
   assert.match(source, /samparkRoute/);
   assert.match(source, /data-sampark-draft-export="studio-v2"/);
   assert.match(source, /sde-overlay--sampark/);

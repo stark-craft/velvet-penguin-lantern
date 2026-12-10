@@ -16,7 +16,7 @@ test('invalid and duplicate recipients cannot inject a protocol command',()=>{
 });
 test('canonical link preserves deployed origin and does not contain recipient IDs',()=>{
   const id='a'.repeat(32);
-  assert.equal(articleShareUrl('http://example.test:8000',id),'http://example.test:8000/sampark/all-news?article='+id);
+  assert.equal(articleShareUrl('http://example.test:8000',id),'http://example.test:8000/all-news?article='+id);
   assert.equal(validShareId('../x'),false);
   assert.throws(()=>articleShareUrl('https://example.test','../x'));
 });

@@ -1,3 +1,4 @@
+import { contentUrl } from '../../shared/deployment.js';
 import React from 'react';
 import Icon from './Icon.jsx';
 import Bouncer from './Bouncer.jsx';
@@ -25,7 +26,7 @@ export function SignalVisual({ item, className = '', label = true }) {
     >
       {img && (
         <img
-          src={img}
+          src={contentUrl(img)}
           alt=""
           aria-hidden="true"
           className="signal-bg-image absolute inset-0 z-0 h-full w-full object-cover"

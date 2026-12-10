@@ -12,6 +12,14 @@ import { LanguageProvider } from '../news-scrapper/translation/LanguageProvider.
 import { SamparkAuthProvider } from './auth/SamparkAuthContext.jsx';
 import { applySamparkTheme, readSamparkTheme } from './theme.js';
 import SamparkApp from './SamparkApp.jsx';
+import { UI_BASE, retiredSamparkPath } from '../shared/deployment.js';
+
+// Preserve old bookmarks without keeping a separate /sampark application.
+const retiredPath = retiredSamparkPath(window.location.pathname);
+if (retiredPath !== null) {
+  window.history.replaceState(window.history.state, '', retiredPath + window.location.search + window.location.hash);
+}
+document.documentElement.dataset.presentation = 'sampark';
 
 applySamparkTheme(readSamparkTheme());
 try {
@@ -22,7 +30,7 @@ createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <LanguageProvider>
       <SamparkAuthProvider>
-        <BrowserRouter basename="/sampark" future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <BrowserRouter basename={UI_BASE || "/"} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <SamparkApp />
         </BrowserRouter>
       </SamparkAuthProvider>

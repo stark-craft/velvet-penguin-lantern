@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../../shared/api/requestTimeout.js';
 import React,{useEffect,useRef,useState} from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import {articleShareUrl,copyArticleLink,knoxCommand,MAX_RECIPIENTS,validKnoxId} from './shareLinks.js';
@@ -28,7 +29,7 @@ export default function ArticleShareDialog({item,onClose}) {
     setLoading(true);
     const timer=window.setTimeout(async()=>{
       try {
-        const res=await fetch('/viewer/employee-directory/search',{
+        const res=await fetchWithTimeout('/viewer/employee-directory/search',{
           method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
           cache:'no-store',signal:controller.signal,body:JSON.stringify({query:q})
         });

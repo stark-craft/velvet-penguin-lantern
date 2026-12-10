@@ -1,3 +1,4 @@
+import { contentUrl } from '../../shared/deployment.js';
 import React from 'react';
 
 import Icon from '../../news-scrapper/components/Icon.jsx';
@@ -132,7 +133,7 @@ export default function CreateNewsStoryRenderer({
       return (
         <img
           alt=""
-          src={imageSrc}
+          src={contentUrl(imageSrc)}
         />
       );
     }

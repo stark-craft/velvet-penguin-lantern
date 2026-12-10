@@ -1,3 +1,4 @@
+import { contentUrl } from '../../shared/deployment.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import useModalFocus from './modals/useModalFocus.js';
@@ -26,7 +27,7 @@ function groupItems(list) {
 function CoverImage({ record, className = 'crc-cover' }) {
   const [failed, setFailed] = useState(false);
   const src = record.cover
-    ? `/internal-content/${record.id}/cover?v=${encodeURIComponent(record.updated_at || '')}`
+    ? contentUrl(`/internal-content/${record.id}/cover?v=${encodeURIComponent(record.updated_at || '')}`)
     : '';
   if (!src || failed) {
     return (
@@ -44,7 +45,7 @@ function CoverImage({ record, className = 'crc-cover' }) {
 
 function coverSrc(record) {
   return record?.cover
-    ? `/internal-content/${record.id}/cover?v=${encodeURIComponent(record.updated_at || '')}`
+    ? contentUrl(`/internal-content/${record.id}/cover?v=${encodeURIComponent(record.updated_at || '')}`)
     : '';
 }
 

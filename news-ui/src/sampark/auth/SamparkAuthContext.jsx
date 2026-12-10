@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { clearApiReadCache, getAccessCapabilities, getViewerProfile, logoutCapabilitySession, unlockCapabilitySession } from '../../news-scrapper/api.js';
 import { isKnoxMode, verifyIdentityPair, bindVerifiedPrincipal } from './samparkIdentity.js';
 
+import { REQUIRE_SAMPARK_SSO } from '../../shared/deployment.js';
+
 const SamparkAuthContext = createContext(null);
 
 export function SamparkAuthProvider({ children }) {
@@ -19,6 +21,9 @@ export function SamparkAuthProvider({ children }) {
         const access = await getAccessCapabilities();
         if (ticket !== generation.current) return;
         const viewer = verifyIdentityPair(profile, access);
+        if (REQUIRE_SAMPARK_SSO && viewer.identity_mode !== 'sampark_sso') {
+          throw new Error('Open TechAXis through your authenticated Sampark session.');
+        }
         if (activePrincipal.current && activePrincipal.current !== viewer.principal) {
           // Drop all mounted views and in-flight caches before a new employee
           // can use this document. Sampark must also reload on account changes.

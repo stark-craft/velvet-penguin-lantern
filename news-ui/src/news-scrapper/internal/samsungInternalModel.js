@@ -1,3 +1,4 @@
+import { contentUrl } from '../../shared/deployment.js';
 // Pure model for the Samsung Internal destination. No DOM, fetch, or storage
 // access so ranking and channel rules stay testable in Node.
 
@@ -168,10 +169,10 @@ export function findPublishedFocusRecord(publishedRecords, focusId) {
 export function coverUrl(record) {
   if (!record?.cover) return '';
   if (typeof record.cover?.url === 'string' && record.cover.url.trim()) {
-    return record.cover.url.trim();
+    return contentUrl(record.cover.url.trim());
   }
   if (!record?.id) return '';
-  return `/internal-content/${record.id}/cover?v=${encodeURIComponent(record.updatedAt || record.updated_at || '')}`;
+  return contentUrl(`/internal-content/${record.id}/cover?v=${encodeURIComponent(record.updatedAt || record.updated_at || '')}`);
 }
 
 function decodedImageValue(value) {

@@ -1,5 +1,7 @@
 import { expectedKnoxPrincipal } from '../../sampark/auth/samparkIdentity.js';
 
+import { apiUrl } from '../deployment.js';
+
 export const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 export const UPLOAD_REQUEST_TIMEOUT_MS = 180_000;
 
@@ -18,6 +20,7 @@ export class RequestTimeoutError extends Error {
  * backend, proxy, or upstream service accepts a connection but never replies.
  */
 export async function fetchWithTimeout(input, options = {}, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
+  if (typeof input === 'string') input = apiUrl(input);
   const duration = Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0
     ? Number(timeoutMs)
     : DEFAULT_REQUEST_TIMEOUT_MS;

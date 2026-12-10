@@ -10,6 +10,7 @@ import { newsCategoryLabel, newsSourceCount } from '../../../sampark/shared/news
 import useModalFocus from './useModalFocus.js';
 import { useDossierTiming } from '../../utils/dossierTiming.js';
 import ArticleShareDialog from '../../../sampark/shared/ArticleShareDialog.jsx';
+import { isSamparkPresentation } from '../../../shared/deployment.js';
 import { validShareId } from '../../../sampark/shared/shareLinks.js';
 
 function WorkflowBlock({ item, onSelect, onApprove, onRemove, onHide, onRestore, onVote, onSave, isSaved }) {
@@ -379,8 +380,7 @@ export default function ArticleModal({
   const isDocument = variant === 'document';
   const isAllBriefings = variant === 'all-briefings';
   const isStreamlined = isForYou || isAllBriefings || isDocument;
-  const canShare = !isDocument && typeof window !== 'undefined'
-    && /^\/sampark(?:\/|$)/.test(window.location.pathname) && validShareId(item.share_id);
+  const canShare = !isDocument && isSamparkPresentation() && validShareId(item.share_id);
   const hasArticleActions = Boolean(onVote || onSave || onHide || (isDocument && onViewDocument) || documentNotice);
 
   return createPortal(

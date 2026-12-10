@@ -1,3 +1,4 @@
+import { isSamparkPresentation } from '../../../shared/deployment.js';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Presentation, FileText, Table2, ArrowDownToLine, ShieldAlert, X, LoaderCircle } from 'lucide-react';
@@ -45,11 +46,10 @@ export default function DraftExportModal({ items, open, onClose, source = 'brief
 
   // Sampark uses its own contrast-safe dialog. The legacy Sense export modal
   // keeps its original markup and classes to avoid any browser-side regressions.
-  // Explicit Sampark source is preferred. Also recognize the /sampark route
+  // Explicit Sampark source is preferred. Also recognize the Sampark presentation
   // so an older AllNewsPage that omitted the source prop cannot silently
   // fall back to the legacy Sense modal (the white-on-white failure).
-  const samparkRoute = typeof window !== 'undefined'
-    && /(?:^|\/)sampark(?:\/|$)/i.test(window.location.pathname);
+  const samparkRoute = isSamparkPresentation();
   if (String(source || '').startsWith('sampark') || samparkRoute) {
     const selectedCount = items.length;
     const labels = [

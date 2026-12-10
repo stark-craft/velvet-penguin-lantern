@@ -1,3 +1,4 @@
+import { contentUrl } from '../../shared/deployment.js';
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
@@ -30,7 +31,7 @@ export default function LeadershipMessageModal({ item, onClose, feedback }) {
           onClick={onClose} type="button"><Icon name="x" size={18} /></button>
         <div className="sri-leadership-layout">
           {image && <div className="sri-leadership-portrait">
-            <img alt="" src={image} style={{ transform: `scale(${imageScale})` }} />
+            <img alt="" src={contentUrl(image)} style={{ transform: `scale(${imageScale})` }} />
           </div>}
           <div className="sri-leadership-copy">
             <h1 id="sri-leadership-title">{item.title}</h1>

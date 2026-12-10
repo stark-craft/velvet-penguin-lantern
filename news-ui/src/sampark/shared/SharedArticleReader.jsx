@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../../shared/api/requestTimeout.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {normalizeArticle,normalizeList} from '../../news-scrapper/utils/normalize.js';
 import {articleKey} from '../../news-scrapper/utils/intelligence.js';
@@ -17,7 +18,7 @@ export default function SharedArticleReader({shareId,workspace,onClose,onWorkspa
     if(!validShareId(shareId)){setError('Invalid article link.');return;}
     const ctrl=new AbortController();let disposed=false;
     setError('');
-    fetch('/archive/shared/'+shareId+'?workspace='+workspace,{cache:'no-store',credentials:'same-origin',signal:ctrl.signal})
+    fetchWithTimeout('/archive/shared/'+shareId+'?workspace='+workspace,{cache:'no-store',credentials:'same-origin',signal:ctrl.signal})
       .then(async res=>{
         if(!res.ok)throw new Error(res.status===404?'This article has expired or is unavailable in your news view.':'Shared article unavailable. Please retry.');
         return res.json();

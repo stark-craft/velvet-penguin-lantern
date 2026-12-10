@@ -52,7 +52,7 @@ const createScreenSource = readFileSync(
   'utf8',
 );
 const indexSource = readFileSync(
-  new URL('../index.html', import.meta.url),
+  new URL('../quartz-vault-7e91c2/index.html', import.meta.url),
   'utf8',
 );
 
@@ -212,7 +212,7 @@ test('every owned contribution exposes a labelled permanent delete action', () =
 });
 
 test('one For You splat route owns the workspace and legacy Saved routes redirect', () => {
-  assert.match(indexSource, /isSenseLanding[\s\S]*window\.location\.replace\("\/for-you"\)/);
+  assert.match(indexSource, /isSenseLanding[\s\S]*window\.location\.replace\(legacyBase \+ "\/for-you"\)/);
   assert.match(appSource, /path="\/for-you\/\*"/);
   assert.match(appSource, /path="\/saved\/\*" element=\{<LegacySavedRedirect \/>\}/);
   assert.match(appSource, /\/saved\/contribute[\s\S]*\/for-you\/create\/contributions/);

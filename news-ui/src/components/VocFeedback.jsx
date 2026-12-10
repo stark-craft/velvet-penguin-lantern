@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../shared/api/requestTimeout.js';
 import React, { useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
 import { trackAction } from '../utils/tracking.js';
@@ -54,7 +55,7 @@ export function FeedbackForm({ mandatory = false, onComplete }) {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch(`${getApiBase()}/voc`, {
+      const response = await fetchWithTimeout(`${getApiBase()}/voc`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
