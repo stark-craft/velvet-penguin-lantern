@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated idle lifecycle fixture retest stopped at original portal status connection refused; read-only portal availability diagnostics next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); owner confirms original portal intentionally closed; rerun isolated idle lifecycle fixture without live status requirement. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -1239,28 +1239,21 @@ Expected 28 imports passed, no version issues and final PASS. A version mismatch
 
 Owner reports "Validation passed" after third-party import and local requirements version test. No raw package/version listing supplied; record owner-confirmed pass, not a pinned environment manifest. All individual model/dependency checks complete. Application lifecycle and real pipeline not yet tested.
 
-## Step 10.10 EXACT NEXT STEP — isolated idle lifecycle fixture
+## Step 10.10.4 EXACT NEXT STEP — isolated idle lifecycle fixture with original portal stopped
 
-Phoenix application.py lifespan starts an idle scheduler thread when it owns a runtime even if SCHEDULER_ENABLED=false; startup training is independent. Test actual application with a separate code-only snapshot and synthetic activated SQLite database, not the seeded worker corpus or production locks. Use verified trusted classifier copied from worker, existing worker model weights read-only, no real .env/credentials, forced CPU/offline flags, disable startup training via fixture-only needs_training stub and fail if training or cycle is requested. Block socket connect/bind/DNS and process spawning using Python audit hook after event loop construction (Windows loop may create internal sockets). This is a bounded idle lifecycle smoke test, not a complete production cycle or a security sandbox. No --run, no live API, no production activation. If existing portal busy, stop before copying. Run on traction PC:
+Phoenix application.py lifespan starts an idle scheduler thread when it owns a runtime even if SCHEDULER_ENABLED=false; startup training is independent. Test actual application with a separate code-only snapshot and synthetic activated SQLite database, not the seeded worker corpus or production locks. Use verified trusted classifier copied from worker, existing worker model weights read-only, no real .env/credentials, forced CPU/offline flags, disable startup training via fixture-only needs_training stub and fail if training or cycle is requested. Block socket connect/bind/DNS and process spawning using Python audit hook after event loop construction (Windows loop may create internal sockets). This is a bounded idle lifecycle smoke test, not a complete production cycle or a security sandbox. No --run, no live API, no production activation. Owner intentionally closed original portal; this isolated offline fixture no longer requires a live /status endpoint. This exception does not apply to production activation or any real scan. Run on traction PC:
 
 ~~~powershell
 Set-Location C:\TechAXis_Worker\backend
 @'
 import os, sys, json, shutil, tempfile, asyncio
-import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
 root = Path(r"C:\TechAXis_Worker").resolve()
 backend = root / "backend"
-with urllib.request.urlopen("http://127.0.0.1/status", timeout=10) as r:
-    status = json.load(r)
-training = status.get("gatekeeper_training", {})
-if (status.get("is_active") is not False or
-    status.get("run_queued") is not False or
-    status.get("active_manual_jobs") != 0 or
-    any(training.get(k) != 0 for k in ("queued", "running_or_waiting", "dirty"))):
-    raise SystemExit("Existing portal busy or status incomplete. Stop.")
+# Owner intentionally stopped original portal. Offline fixture only.
+print("Original portal intentionally stopped (owner-confirmed).", flush=True)
 
 fixture = Path(tempfile.mkdtemp(prefix="lifecycle_", dir=root / "logs"))
 runtime = fixture / "news_scrapper" / "runtime"
@@ -1495,6 +1488,10 @@ foreach ($url in @('http://127.0.0.1/status','http://107.109.202.178/status')) {
 
 Use endpoint/listener/process evidence to determine whether original portal is still serving; do not infer ownership solely from absent listener. If portal stopped unexpectedly, investigate independently before any restart or fixture retest. No service or process changes.
 
+## Step 10.10.4 — owner-confirmed original portal shutdown
+
+Owner confirms the original scheduler/portal was intentionally closed and requests the full fixture again without separate diagnostics. The localhost status refusal is therefore explained by owner report, not independently verified process termination. For this isolated test only, remove the initial live-status request. Retain separate fixture source/runtime, synthetic DB, no production credentials, scheduler disabled, no training or scan, offline cache and audit guards, and both Windows fixes. Do not start the original or new production scheduler, touch real runtime or bypass cutover interlock. Previous status diagnostic step superseded for this fixture. No ownership transfer approved.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -1557,3 +1554,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 10.10.1 retest passed platform detection but failed during Transformers/Dynamo lazy import because stripped Windows USERNAME caused getpass to attempt Unix-only pwd. Step 10.10.2 adds synthetic USERNAME and fixture-local TORCHINDUCTOR_CACHE_DIR. Retest pending; no lifespan entered or production activation.
 
 - 2026-12-10: corrected fixture retry stopped before fixture creation at localhost /status WinError 10061. Original portal availability/ownership unknown. Read-only listener/process/status diagnostics next; do not bypass guard or restart/activate schedulers.
+
+- 2026-12-10: owner confirms original portal intentionally closed. Step 10.10.4 full isolated idle fixture reissued without status endpoint requirement, keeping all other guards and Windows corrections; no activation or production ownership transfer.
