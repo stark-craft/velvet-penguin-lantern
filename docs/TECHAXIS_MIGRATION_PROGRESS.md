@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated idle lifecycle fixture next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated idle lifecycle fixture blocked during PyTorch Windows platform detection; corrected fixture retest next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -1336,6 +1336,9 @@ def audit(event, args):
                  "subprocess.Popen", "os.system", "os.spawn", "os.exec"}:
         blocked.append(event)
         raise RuntimeError("Fixture blocked: " + event)
+import platform
+platform.uname()
+print("Windows platform detection completed.", flush=True)
 sys.addaudithook(audit)
 
 import torch
@@ -1393,6 +1396,10 @@ finally:
 
 Expected synthetic DB health, idle scheduler thread, ownership released, no blocked operations, final PASS. Fixture left under worker logs for inspection. This directly exercises application lifespan, not launcher --run/interlock, actual retraining, a real scan, publication or Linux. Test explicitly stubs retraining eligibility; does not certify startup retraining disabled in production. Report full output or traceback; do not repair original portal. Next review actual ownership/fixture cycle and publication integration before production cutover.
 
+## Step 10.10.1 fixture correction — Windows platform detection
+
+Owner supplied traceback from fixture C:\TechAXis_Worker\logs\lifecycle_37lsiedi. During import torch, platform.machine() -> platform.uname() -> win32_ver -> _syscmd_ver -> subprocess.check_output triggered audit hook RuntimeError: Fixture blocked: subprocess.Popen. Expected safety guard behavior, but overly broad for Windows platform detection. No application import, fixture scheduler startup, or production activation reached. Not evidence of dependency failure. Keep existing subprocess/network blocking; do not permit arbitrary commands. In the historical fixture above, insert import platform; platform.uname() and print completion immediately before sys.addaudithook(audit). This warms the standard library platform cache before the guard, with no app import or Samsung requests. Rerun entire corrected fixture (new unique temporary directory); do not resume partial fixture or remove prior one. If another audit event occurs, stop and inspect its traceback before adjusting guards. This is a fixture-only correction, not application or production configuration change.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -1449,3 +1456,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: owner reports OPUS-MT actual translation service test passed; all five model families and Gatekeeper classifier individually validated. Step 10.9 backend third-party imports and local requirement version review next. No activation.
 
 - 2026-12-10: owner reports dependency validation passed; next isolated synthetic idle lifecycle fixture. Startup training eligibility explicitly stubbed only within fixture. No activation or production modifications.
+
+- 2026-12-10: Step 10.10 fixture stopped during PyTorch import when Windows platform detection attempted a subprocess. Added narrowly scoped pre-hook platform.uname() warmup to recorded fixture; all audit restrictions remain. Retest pending. No scheduler started.
