@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3 pinned code-only archive creation pending. No backend source, .env, runtime or launcher deployed; no new scheduler launched.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3 direct local source staging pending (owner explicitly rejected Git archive workflow). No backend source, .env, runtime or launcher deployed; no new scheduler launched.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -32,7 +32,7 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 4: final dependency, corpus and destination preflight | COMPLETE | Owner provided all four outputs; DB health not yet checked |
 | Step 5: create independent worker and copy immutable assets | COMPLETE | 53,108 Python files and 34 weight files, byte totals matched, no Robocopy failures, copied Python checks passed |
 | Step 6.1/6.2: verify dev source and SSH availability | COMPLETE | Dev HEAD differs, ten tracked modifications; traction SSH not detected |
-| Step 6.3: prepare pinned backend archive | PENDING | Commands below; no archive or code transfer confirmed |
+| Step 6.3: stage local dev backend directly | PENDING | Git archive attempt failed; owner requested direct file copy; no transfer confirmed |
 | Implement/test scheduler-only role and startup | NOT STARTED | Engineering required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
@@ -285,57 +285,37 @@ Dev C:\scrappyV3: Git, ssh, scp commands found (Git under C:\Program Files\Git\c
 
 Local working tree may contain manually synchronized changes; differing HEAD does not prove working tree version. Do not pull, checkout, stash, reset, clean or overwrite it. Untracked files weren't listed. Stage a clean archive from pinned Git objects instead. Fetch if necessary updates Git objects/FETCH_HEAD but not working tree, local branch or HEAD. If corporate network/auth blocks fetch, use authorized access to the pinned GitHub ZIP on an approved machine and package only the six allowlisted components; do not bypass corporate restrictions. No credentials in commands or outputs.
 
-## EXACT NEXT STEP — Step 6.3 create a clean code-only ZIP on dev PC
+## Step 6.3 change of approach — 2026-12-10
 
-No worker launch, no traction modifications. Source revision a09768f is baseline only; scheduler-role controls still need engineering and validation before production activation. Archive expected 113 tracked files, excluding runtime, actual .env, models, frontend and personal data. Output in TEMP outside development checkout.
+Owner attempted the pinned git archive procedure. It stopped at git cat-file -e because the commit object was absent and Windows PowerShell treated the native stderr as a terminating error with ErrorActionPreference=Stop. No archive or fetch success confirmed. Owner explicitly asked to stop using Git for the transfer and simply copy the current dev backend. Honor this preference. No Git commands on dev PC for this step. Local source snapshot is not verified identical to Phoenix; validate compatibility and required files later, without resetting the dev tree. Do not mistake local HEAD for working tree contents.
+
+## EXACT NEXT STEP — Step 6.3 direct local source staging
+
+On dev PC, create a simple transfer folder (not a Git archive). Copy main.py, requirements.txt, Python source/config/docs from core, news_scrapper, venture_lens, and the two required source catalog JSONs. Phoenix tree inspection shows only .py, sites.json, sites_broadcast.json, scrapy.cfg, INTEGRATION.md in these packages. Exclude runtime, pycache, venv, actual .env and DBs. Extra non-Phoenix local assets not assumed needed; validate if required. No real env, frontend, model weights or user data copied. No modifications to existing dev source or App_Portable.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $root = 'C:\scrappyV3'
-    $rev = 'a09768fdbe49fa1042eb4f7581760b81c2f44f8e'
-    $branch = 'test/phoenix-workstation-truth-20261112'
-    $zip = Join-Path $env:TEMP 'TechAXis_backend_a09768f.zip'
+    $src = 'C:\scrappyV3'
+    $dst = 'C:\TechAXis_Backend_Transfer'
 
-    if (Test-Path -LiteralPath $zip) {
-        throw "Archive already exists: $zip"
+    if (Test-Path $dst) { throw "Transfer folder already exists: $dst" }
+    New-Item -ItemType Directory -Path $dst | Out-Null
+
+    Copy-Item "$src\main.py","$src\requirements.txt" -Destination $dst
+
+    foreach ($folder in @('core','news_scrapper','venture_lens')) {
+        robocopy "$src\$folder" "$dst\$folder" *.py *.cfg *.md /S /XD runtime __pycache__ .git .venv venv /XJ /R:1 /W:1 /NFL /NDL /NP
+        if ($LASTEXITCODE -ge 8) { throw "Copy failed: $folder" }
     }
 
-    git -C $root cat-file -e "$rev^{commit}" 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        git -C $root fetch --no-tags 'https://github.com/stark-craft/velvet-penguin-lantern.git' $branch
-        if ($LASTEXITCODE -ne 0) { throw "Fetch failed. Report the error; do not pull or reset." }
-    }
+    Copy-Item "$src\news_scrapper\config\sites.json","$src\news_scrapper\config\sites_broadcast.json" -Destination "$dst\news_scrapper\config"
 
-    git -C $root cat-file -t $rev
-    if ($LASTEXITCODE -ne 0) { throw "Pinned revision not available." }
-
-    git -C $root archive --format=zip "--output=$zip" $rev -- main.py requirements.txt .env.example core news_scrapper venture_lens
-    if ($LASTEXITCODE -ne 0) { throw "Archive failed." }
-
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $archive = [IO.Compression.ZipFile]::OpenRead($zip)
-    try {
-        $files = @($archive.Entries | Where-Object { $_.Name -ne '' })
-        $bad = @($files | Where-Object {
-            $_.FullName -notmatch '^(main\.py|requirements\.txt|\.env\.example|(core|news_scrapper|venture_lens)/.+)$' -or
-            $_.FullName -match '(^|/)(runtime|__pycache__|\.git|\.env)(/|$)|\.(db|sqlite3?|pkl|pyc|csv|log)(-wal|-shm)?$'
-        })
-        if ($bad.Count -gt 0 -or $files.Count -ne 113) {
-            throw "Unexpected archive contents. Files: $($files.Count); excluded matches: $($bad.Count)"
-        }
-        "Archive files: $($files.Count)"
-    } finally {
-        $archive.Dispose()
-    }
-
-    Get-Item -LiteralPath $zip | Select-Object FullName, Length
-    Get-FileHash -LiteralPath $zip -Algorithm SHA256
-    git -C $root rev-parse HEAD
+    Get-ChildItem $dst -Force | Select-Object Mode, Name
 }
 ```
 
-Send output (archive path/size, SHA256, file count, final dev HEAD or error). Do not share Git authentication details. If fetch fails, stop; use approved GitHub access/transfer alternative. If archive count differs, inspect rather than ignoring validation. After successful staging, use existing authorized company file-transfer route (e.g. already-approved shared folder or remote desktop file transfer if permitted); do not enable SSH or open ports. Ask owner which existing approved method is available if unknown. Verify ZIP SHA256 on traction before extracting into isolated backend, never App_Portable. Worker-specific .env and code role controls pending. No live runtime/DB copied.
+Use an existing approved company transfer method to copy the CONTENTS of C:\TechAXis_Backend_Transfer into C:\TechAXis_Worker\backend on traction. Destination already has model_weights; preserve it. Do not transfer to C:\App_Portable. No SSH listener detected; no network settings changes. Owner may use usual approved file transfer/RDP/share. After transfer, request backend top-level listing and verify required source paths and imports without starting backend; check Knox adapter, scheduler role implementation still pending. Prepare separate .env later. No new scheduler launch. Code snapshot not pinned, verify before activation. If any copy fails or source catalog files absent, stop and report error.
 
 ## Linux evidence and follow-up
 
@@ -353,3 +333,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 5 completed; both asset copies verified, new Python paths isolated, original status GET responded. Step 6 source and transfer preflight issued. No application code changes or new worker startup.
 
 - 2026-12-10: Step 6.1/6.2 completed. Traction hostname/IP confirmed, SSH service/listener not detected. Dev checkout has different HEAD and ten tracked modified files, missing .env.example. Step 6.3 pinned Git archive staging requested; no code transferred or worker started. Preserve dev working tree.
+
+- 2026-12-10: Git archive attempt stopped on missing commit object / PowerShell NativeCommandError. Owner requested direct local source copy instead of Git. Step 6.3 updated to stage local code-only folder and use existing approved transfer. No transfer confirmed; no application changes.
