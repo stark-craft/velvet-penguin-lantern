@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); owner confirms original portal intentionally closed; rerun isolated idle lifecycle fixture without live status requirement. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated fixture application, Gatekeeper, scheduler idle startup/shutdown and lock release passed; final audit assertion blocked by one socket.bind attempt of unknown origin; narrow diagnostic retest next. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -1239,7 +1239,7 @@ Expected 28 imports passed, no version issues and final PASS. A version mismatch
 
 Owner reports "Validation passed" after third-party import and local requirements version test. No raw package/version listing supplied; record owner-confirmed pass, not a pinned environment manifest. All individual model/dependency checks complete. Application lifecycle and real pipeline not yet tested.
 
-## Step 10.10.4 EXACT NEXT STEP — isolated idle lifecycle fixture with original portal stopped
+## Step 10.10.5 EXACT NEXT STEP — distinguish denied IPv6 probe from unexpected network activity
 
 Phoenix application.py lifespan starts an idle scheduler thread when it owns a runtime even if SCHEDULER_ENABLED=false; startup training is independent. Test actual application with a separate code-only snapshot and synthetic activated SQLite database, not the seeded worker corpus or production locks. Use verified trusted classifier copied from worker, existing worker model weights read-only, no real .env/credentials, forced CPU/offline flags, disable startup training via fixture-only needs_training stub and fail if training or cycle is requested. Block socket connect/bind/DNS and process spawning using Python audit hook after event loop construction (Windows loop may create internal sockets). This is a bounded idle lifecycle smoke test, not a complete production cycle or a security sandbox. No --run, no live API, no production activation. Owner intentionally closed original portal; this isolated offline fixture no longer requires a live /status endpoint. This exception does not apply to production activation or any real scan. Run on traction PC:
 
@@ -1324,13 +1324,35 @@ sys.path[:] = [str(fixture)] + [
 ]
 loop = asyncio.new_event_loop()
 asyncio.set_event_loop(loop)
+import socket, traceback
 blocked = []
+probes = []
+
 def audit(event, args):
-    if event in {"socket.connect", "socket.bind", "socket.getaddrinfo",
-                 "socket.gethostbyname", "socket.gethostbyaddr",
-                 "subprocess.Popen", "os.system", "os.spawn", "os.exec"}:
-        blocked.append(event)
-        raise RuntimeError("Fixture blocked: " + event)
+    if event not in {"socket.connect", "socket.bind", "socket.getaddrinfo",
+                     "socket.gethostbyname", "socket.gethostbyaddr",
+                     "subprocess.Popen", "os.system", "os.spawn", "os.exec"}:
+        return
+
+    # urllib3 probes IPv6 support by attempting an ephemeral loopback bind.
+    # Deny the operation even when it is the known probe.
+    if event == "socket.bind" and len(args) == 2:
+        sock, address = args
+        if (getattr(sock, "family", None) == socket.AF_INET6
+                and isinstance(address, tuple) and address[:2] == ("::1", 0)):
+            frame = sys._getframe(1)
+            if (frame.f_code.co_name == "_has_ipv6"
+                    and frame.f_globals.get("__name__") == "urllib3.util.connection"
+                    and Path(frame.f_code.co_filename).resolve().is_relative_to(
+                        root / "python_embed" / "Lib" / "site-packages" / "urllib3")):
+                probes.append("urllib3 IPv6 loopback capability probe")
+                print("Expected IPv6 capability probe denied.", flush=True)
+                raise RuntimeError("Fixture denies IPv6 capability probe")
+
+    blocked.append(event)
+    print("UNEXPECTED AUDIT EVENT:", event, flush=True)
+    traceback.print_stack(limit=12)
+    raise RuntimeError("Fixture blocked: " + event)
 import platform
 platform.uname()
 print("Windows platform detection completed.", flush=True)
@@ -1380,6 +1402,7 @@ async def test():
         train.assert_not_called()
         scan.assert_not_called()
     assert not blocked, blocked
+    print("Denied expected capability probes:", probes)
     print("ISOLATED IDLE LIFECYCLE PASSED")
 
 try:
@@ -1492,6 +1515,10 @@ Use endpoint/listener/process evidence to determine whether original portal is s
 
 Owner confirms the original scheduler/portal was intentionally closed and requests the full fixture again without separate diagnostics. The localhost status refusal is therefore explained by owner report, not independently verified process termination. For this isolated test only, remove the initial live-status request. Retain separate fixture source/runtime, synthetic DB, no production credentials, scheduler disabled, no training or scan, offline cache and audit guards, and both Windows fixes. Do not start the original or new production scheduler, touch real runtime or bypass cutover interlock. Previous status diagnostic step superseded for this fixture. No ownership transfer approved.
 
+## Step 10.10.5 — lifecycle success, final audit assertion pending
+
+Owner supplied output from C:\TechAXis_Worker\logs\lifecycle_2o5dbdmh: synthetic activated SQLite 1 briefing / 1 occurrence; application and unified Gatekeeper loaded; scheduler owner acquired, automatic scheduling disabled, next run Not scheduled, idle thread started, thread stopped cleanly and ownership lock released. Final assert not blocked failed with ['socket.bind']. No actual bind succeeded under this audit hook. All core lifecycle assertions passed; full fixture remains pending. Exact caller unknown because original hook recorded only event name. A plausible explanation is urllib3.util.connection._has_ipv6, which attempts an ephemeral IPv6 loopback bind and catches Exception. Do not assume that is confirmed on the worker. Corrected fixture separately records ONLY a denied AF_INET6 (::1,0) bind whose immediate caller is urllib3.util.connection._has_ipv6 in worker's embedded urllib3 package. Still raises to prevent bind; no permission to open a listener. All other blocked events remain failures and now print stack traces. Run complete fixture again, retaining Windows platform and cache fixes, original portal stopped per owner, synthetic DB, no real credentials, no live scheduler or trainer. This Python audit is not an OS sandbox. No production ownership transfer or activation.
+ 
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -1556,3 +1583,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: corrected fixture retry stopped before fixture creation at localhost /status WinError 10061. Original portal availability/ownership unknown. Read-only listener/process/status diagnostics next; do not bypass guard or restart/activate schedulers.
 
 - 2026-12-10: owner confirms original portal intentionally closed. Step 10.10.4 full isolated idle fixture reissued without status endpoint requirement, keeping all other guards and Windows corrections; no activation or production ownership transfer.
+
+- 2026-12-10: Step 10.10.4 core application/Gatekeeper/idle lifecycle/lock release assertions passed; final audit assertion failed on one denied socket.bind. Step 10.10.5 narrowly classifies a known denied urllib3 IPv6 capability probe and traces other unexpected events. No socket permission relaxed. Full fixture PASS pending.
