@@ -2,6 +2,8 @@
 
 Date: 2026-12-10. Owner: Vineet Singh. Source baseline: Phoenix a09768fdbe49fa1042eb4f7581760b81c2f44f8e (test/phoenix-workstation-truth-20261112). This is an engineering plan, not a claim that the changes are implemented or hosts verified. Work only on Phoenix; no main merge, production changes, scheduler activation, data deletion or deployment without the owner's explicit approval.
 
+**Resume work:** read the [live migration checkpoint](TECHAXIS_MIGRATION_PROGRESS.md) for the last verified step and exact next commands. The roadmap is the target plan, not the execution log.
+
 ## Decisions and sequence
 
 1. Prepare an isolated Windows intelligence-generation worker first; preserve C:\App_Portable and its existing IP-based portal.
