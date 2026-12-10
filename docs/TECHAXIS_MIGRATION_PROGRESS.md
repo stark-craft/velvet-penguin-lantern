@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); isolated fixture application, Gatekeeper, scheduler idle startup/shutdown and lock release passed; final audit assertion blocked by one socket.bind attempt of unknown origin; narrow diagnostic retest next. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. All five unit tests passed; offline MiniLM and trained Gatekeeper classifier inference PASSED; FLAN-T5 Small installed with owner-confirmed checksum and offline inference PASSED; DistilBART offline inference PASSED with bounded test length warning; DistilBERT sentiment inference passed (owner-confirmed); OPUS-MT translation passed (owner-confirmed); all five individual models validated; backend dependency validation passed (owner-confirmed); full isolated idle lifecycle and isolation audit PASSED (fixture lifecycle_vwsqlgdy); Windows worker preparation/idle validation complete. Next Stage 2.1 Linux recovery report, then application-only role design. No production worker activation or ownership transfer.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -38,8 +38,8 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 7: prepare isolated worker .env | COMPLETE | Owner supplied safe overrides and worker .env creation output |
 | Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
 | Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
-| Step 10: headless worker role / launcher | PREFLIGHT AND UNIT TESTS PASSED | Owner reports file transfer/env complete; launcher verified 192 briefings, 25162 occurrences; no host activation |
-| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight, five unit tests, MiniLM, classifier, FLAN-T5, DistilBART and DistilBERT inference passed; OPUS-MT also owner-confirmed passed; dependency imports/version check owner-confirmed passed; isolated fixture/lifecycle validation required |
+| Step 10: headless worker role / launcher | PREPARATION VALIDATED | Launcher preflight, five unit tests, all model checks, dependency checks and isolated idle application lifecycle passed; production activation deferred |
+| Full model/dependency and scheduler-only idle lifecycle validation | COMPLETE | All individual model checks, dependency validation and synthetic isolated lifecycle PASSED; expected denied IPv6 probe only, zero unexpected audit events; no real cycle tested |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
 
@@ -1239,7 +1239,7 @@ Expected 28 imports passed, no version issues and final PASS. A version mismatch
 
 Owner reports "Validation passed" after third-party import and local requirements version test. No raw package/version listing supplied; record owner-confirmed pass, not a pinned environment manifest. All individual model/dependency checks complete. Application lifecycle and real pipeline not yet tested.
 
-## Step 10.10.5 EXACT NEXT STEP — distinguish denied IPv6 probe from unexpected network activity
+## Step 10.10.5 historical procedure — distinguish denied IPv6 probe from unexpected network activity
 
 Phoenix application.py lifespan starts an idle scheduler thread when it owns a runtime even if SCHEDULER_ENABLED=false; startup training is independent. Test actual application with a separate code-only snapshot and synthetic activated SQLite database, not the seeded worker corpus or production locks. Use verified trusted classifier copied from worker, existing worker model weights read-only, no real .env/credentials, forced CPU/offline flags, disable startup training via fixture-only needs_training stub and fail if training or cycle is requested. Block socket connect/bind/DNS and process spawning using Python audit hook after event loop construction (Windows loop may create internal sockets). This is a bounded idle lifecycle smoke test, not a complete production cycle or a security sandbox. No --run, no live API, no production activation. Owner intentionally closed original portal; this isolated offline fixture no longer requires a live /status endpoint. This exception does not apply to production activation or any real scan. Run on traction PC:
 
@@ -1519,6 +1519,40 @@ Owner confirms the original scheduler/portal was intentionally closed and reques
 
 Owner supplied output from C:\TechAXis_Worker\logs\lifecycle_2o5dbdmh: synthetic activated SQLite 1 briefing / 1 occurrence; application and unified Gatekeeper loaded; scheduler owner acquired, automatic scheduling disabled, next run Not scheduled, idle thread started, thread stopped cleanly and ownership lock released. Final assert not blocked failed with ['socket.bind']. No actual bind succeeded under this audit hook. All core lifecycle assertions passed; full fixture remains pending. Exact caller unknown because original hook recorded only event name. A plausible explanation is urllib3.util.connection._has_ipv6, which attempts an ephemeral IPv6 loopback bind and catches Exception. Do not assume that is confirmed on the worker. Corrected fixture separately records ONLY a denied AF_INET6 (::1,0) bind whose immediate caller is urllib3.util.connection._has_ipv6 in worker's embedded urllib3 package. Still raises to prevent bind; no permission to open a listener. All other blocked events remain failures and now print stack traces. Run complete fixture again, retaining Windows platform and cache fixes, original portal stopped per owner, synthetic DB, no real credentials, no live scheduler or trainer. This Python audit is not an OS sandbox. No production ownership transfer or activation.
  
+## Step 10.10.5 verified PASS — Windows preparation checkpoint complete
+
+Owner supplied successful terminal output from C:\TechAXis_Worker\logs\lifecycle_vwsqlgdy:
+~~~text
+Original portal intentionally stopped.
+Isolated environment configured.
+Windows platform detection completed.
+Isolation audit enabled.
+PyTorch initialized.
+Synthetic intelligence database validated.
+Expected IPv6 capability probe denied.
+[TLS] Windows system certificate store enabled.
+Waking up the AI Gatekeeper...
+Loaded default bouncer: bouncer_model.pkl
+AI Gatekeeper is awake with the unified model.
+Isolated application initialized.
+Gatekeeper initialized.
+[INTELLIGENCE DB] AUTHORITATIVE SQLite: 1 briefings, 1 article occurrences, latest=briefing_2026-12-10_00-00-00.json
+[SCHEDULER] Completion-based scheduler online; next run: Not scheduled
+Fixture scheduler thread started.
+Fixture scheduler owns only its runtime and stays idle.
+Scheduler thread stopped cleanly.
+Fixture ownership lock released.
+Denied expected capability probes: ['urllib3 IPv6 loopback capability probe']
+Unexpected audit events: []
+No unexpected network or subprocess operations.
+ISOLATED IDLE LIFECYCLE PASSED
+~~~
+Samsung credentials intentionally absent, Samsung Chat selected for opinion generation so FLAN-T5 was not loaded inside application (separate offline test passed). All lifecycle and final audit assertions passed. No real scan, trainer, HTTP listener, live API, production lock or seeded production DB exercised. This completes Windows worker preparation/idle validation; do not repeat completed smoke tests. Worker production source exact Phoenix parity, actual live cycle, publication, cross-host operations, interlock at cutover and refresh of initial corpus/learning snapshot remain later gates. The original portal was intentionally stopped by owner; no independent verification of current process state and no retirement or ownership transfer approved.
+
+## EXACT NEXT STEP — Stage 2.1 Linux recovery
+
+Per master roadmap, move to recovery of the existing Linux feasibility deployment before writing any new Linux deployment commands. Owner should bring back the read-only report using docs/TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md in the prior Linux migration conversation. Existing prompt's target description predates Windows worker preparation: override it with the current checkpoint (worker prepared and validated, not activated; original portal intentionally stopped by owner at fixture test, current serving state not reverified). Recover exact host, deployment roots, native venv, service/proxy, source revision, runtime/corpus, model assets, functional tests and unresolved network restrictions. Do not repeat Windows tests, deploy, change application code, start new worker or modify original portal. After report, design hard Linux application-only role and isolated release, then publication/replication before cutover. If original IP portal is still required, owner may restore it via existing launcher while new worker remains disabled; that is a separate owner operation, not a transfer.
+
 ## Linux evidence and follow-up
 
 The Linux machine has been used for previous feasibility migration in another conversation. No new Linux commands have been executed in this roadmap session. Actual host/IP/service/runtime paths must be recovered, not inferred from START_SENSE.bat. Owner will paste [the recovery prompt](TECHAXIS_LINUX_MIGRATION_RECOVERY_PROMPT.md) into the old chat and bring back its report. Preserve prior work and reconcile it with Knox target before Linux modifications.
@@ -1585,3 +1619,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: owner confirms original portal intentionally closed. Step 10.10.4 full isolated idle fixture reissued without status endpoint requirement, keeping all other guards and Windows corrections; no activation or production ownership transfer.
 
 - 2026-12-10: Step 10.10.4 core application/Gatekeeper/idle lifecycle/lock release assertions passed; final audit assertion failed on one denied socket.bind. Step 10.10.5 narrowly classifies a known denied urllib3 IPv6 capability probe and traces other unexpected events. No socket permission relaxed. Full fixture PASS pending.
+
+- 2026-12-10: complete isolated idle lifecycle PASSED, fixture lifecycle_vwsqlgdy, zero unexpected audit events, confirmed denied urllib3 IPv6 probe. Windows preparation complete, production activation deferred. Next Stage 2.1 prior Linux recovery report.
