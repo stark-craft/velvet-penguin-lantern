@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
-**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; transfer and preflight pending. No new scheduler startup.**
+**Current checkpoint: Stage 1, Phase 1.1, Windows traction PC inventory — Steps 1–5 complete. Isolated worker folder, embedded Python and model weights copied and verified. Step 6.1/6.2 source and transport preflight complete; Step 6.3/6.4 source transfer and syntax verification complete; missing catalogs repaired. Steps 6.5 and 7 complete: both catalog hashes verified and independent worker .env created. Step 8 complete: healthy authoritative SQLite snapshot seeded. Step 9 learning seed verified. Step 10 headless worker implementation committed; owner reports file transfer and env configuration done; Windows launcher preflight PASSED with verified output. Unit-test output pending; full model/dependency validation next after unit tests. No new scheduler startup.**
 
 ## Start here in a replacement ChatGPT conversation
 
@@ -38,8 +38,8 @@ Application baseline before documentation commits: `a09768fdbe49fa1042eb4f758176
 | Step 7: prepare isolated worker .env | COMPLETE | Owner supplied safe overrides and worker .env creation output |
 | Step 8: seed worker intelligence DB | COMPLETE | Verified activated snapshot, 192 briefings, 25162 occurrences, integrity ok |
 | Step 9: initial Gatekeeper learning snapshot | COMPLETE | Both idle probes, three file hashes matched |
-| Step 10: headless worker role / launcher | CODE READY; TEST PENDING | New dedicated launcher and guarded lifecycle; no host activation |
-| Implement/test scheduler-only role and startup | NOT STARTED | Engineering required |
+| Step 10: headless worker role / launcher | PREFLIGHT PASSED; UNIT TEST EVIDENCE PENDING | Owner reports file transfer/env complete; launcher verified 192 briefings, 25162 occurrences; no host activation |
+| Full model/dependency and scheduler-only lifecycle validation | PENDING | Preflight only; unit-test output, offline inference and fixture validation required |
 | Linux recovery and application migration | NOT STARTED in this migration | Prior separate conversation may have completed reusable work |
 | Publication/sync, Sampark handoff, acceptance | NOT STARTED | See roadmap |
 
@@ -637,7 +637,7 @@ Expected idle status twice and Match=True for each required file, optional diges
 
 Both status probes reported scheduler and trainer idle. bouncer_model.pkl 3804 B, trainingData.json 1101444 B, seen_registry.json 1879906 B, all Match=True. Initial learning snapshot ready. Optional training digest not reported/copied. No audit CSV, locks, restore queue or private stores copied. Reconcile current scheduler state and shared rules/caches at actual cutover.
 
-## EXACT NEXT STEP — Step 10 deploy headless worker code and preflight
+## Step 10 historical procedure — deploy headless worker code and preflight
 
 Code changes on Phoenix:
 - NEW core/deployment_role.py: full default unchanged, opt-in scheduler_worker role with dedicated entry marker.
@@ -661,6 +661,31 @@ Set-Location C:\TechAXis_Worker\backend
 ```
 
 Expected tests pass and PRECHECK PASSED, no server/trainer/scheduler started. Preflight is not full model inference or pipeline test; actual model imports and fixture/role tests remain. Existing worker startup config, legacy anchor compatibility, no pending scheduler work, shutdown and cross-host publication must be verified before activation. No production changes. Local test execution by assistant not performed; owner must run tests. Continue with reported output; update checkpoint.
+
+## Step 10.3 verified Windows preflight — 2026-12-10
+
+Owner reports the five worker files and worker-only .env settings were already installed following commit 32303a5. No re-transfer, staging or .env edits requested. Exact owner terminal output:
+
+```text
+PS C:\TechAXis_Worker> .\START_SCHEDULER.bat
+[WORKER] Paths, local model directories, module discovery, catalogs, learning seed and database OK.
+[WORKER] Corpus: {"briefings": 192, "occurrences": 25162, "latest": "briefing_2026-12-10_07-19-03.json"}
+[WORKER] Samsung credential settings present (not live-tested).
+[WORKER] PRECHECK PASSED. No server, scheduler, trainer or live API started.
+```
+
+Preflight verifies preparation role, effective required path/flag settings, catalog parsing, required learning file presence, module discovery, model directory presence, credential setting presence and read-only worker corpus integrity. Not evidence of successful imports/model inference, real credentials/API requests, unit tests, actual scheduler lifecycle, all file hashes or legacy lock compatibility. No host activation or old deployment changes requested.
+
+## EXACT NEXT STEP — verify Step 10 unit tests
+
+Owner has not yet supplied unit-test output. If already run, paste existing result instead of repeating. Otherwise run on Windows traction PC:
+
+```powershell
+Set-Location C:\TechAXis_Worker\backend
+& '..\python_embed\python.exe' -B -m unittest discover -s tests -p test_scheduler_worker.py -v
+```
+
+Expected five tests and OK (role guard, preparation/activation gates, wrong runtime rejection, missing legacy lock anchor, legacy lock conflict). Stop if any failure; do not launch or enable scheduler. After verified results, prepare separate offline model/import validation without importing the application composition root or consuming Samsung API quota. Existing C:\App_Portable remains sole production generator; no --run, no Linux modification, no cutover until separately approved.
 
 ## Linux evidence and follow-up
 
@@ -694,3 +719,5 @@ The Linux machine has been used for previous feasibility migration in another co
 - 2026-12-10: Step 8 online SQLite backup verified (192 briefings, 25162 occurrences, 182157312 bytes, activated, zero integrity membership/FK failures). Step 9 selective learning snapshot requested; no new scheduler startup.
 
 - 2026-12-10: Step 9 verified three essential learning files, both idle checks. Step 10 headless worker code and launcher committed, host transfer/tests pending. No scheduler activation.
+
+- 2026-12-10: owner reports Step 10 files/env installed; launcher PRECHECK PASSED verified from terminal (192 briefings, 25162 occurrences, no server/scheduler/trainer/live API). Unit-test output remains pending. No new production scheduler started.
