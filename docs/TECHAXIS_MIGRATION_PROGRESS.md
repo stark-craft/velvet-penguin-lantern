@@ -1844,3 +1844,7 @@ Owner provided verbose OpenSSH Windows client trace: known server host key match
 ### Step 6.6.4 — Windows SSH agent startup attempt (2026-12-11 IST)
 
 Owner output shows ssh-agent initially Stopped. Start-Service executed before Set-Service -StartupType Automatic and returned CouldNotStartService. Set-Service had no visible error, but effective startup type and running state are not verified. Next retry in approved elevated PowerShell in correct order: Set-Service -Name ssh-agent -StartupType Automatic; Start-Service -Name ssh-agent; Get-Service ssh-agent | Format-Table Name, Status, StartType. If running, use normal tech.connect PowerShell to ssh-add dedicated key interactively and inspect ssh-add -l. If startup still fails, inspect service status/configuration and event logs; do not bypass corporate policy. No unattended execution yet; scheduler/corpus unchanged.
+
+### Step 6.6.4 — SSH agent key loaded (2026-12-11 IST)
+
+Owner confirmed ssh-agent startup type Automatic; subsequent Start-Service returned no visible error. Normal tech.connect PowerShell ssh-add successfully unlocked and loaded dedicated key; ssh-add -l reports ED25519 fingerprint SHA256:gMm/jrvm1Rv3v+t+HjqWUPadD4pta6Y8PDIDyCbEUas, matching the previously accepted key. Agent operational in interactive account. Next run BatchMode=yes status and whoami with IdentitiesOnly=yes, verify status success without prompt and shell command rejection. Scheduled-task identity and persistence after reboot/logoff remain unverified. No automation enabled or scheduler ownership change.
