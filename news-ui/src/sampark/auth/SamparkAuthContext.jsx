@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { clearApiReadCache, getAccessCapabilities, getViewerProfile, logoutCapabilitySession, unlockCapabilitySession } from '../../news-scrapper/api.js';
-import { isKnoxMode, verifyIdentityPair, bindVerifiedPrincipal } from './samparkIdentity.js';
+import { isKnoxMode, verifyIdentityPair, bindVerifiedPrincipal, expectedKnoxPrincipal } from './samparkIdentity.js';
 
 import { REQUIRE_SAMPARK_SSO } from '../../shared/deployment.js';
 
@@ -11,14 +11,21 @@ export function SamparkAuthProvider({ children }) {
   const activePrincipal = useRef('');
   const generation = useRef(0);
   const pending = useRef(null);
-  const refresh = useCallback(async () => {
-    if (pending.current) return pending.current;
+  const refresh = useCallback(async ({ revalidate = false } = {}) => {
+    // A notification 401 must be checked against fresh authoritative reads,
+    // not a profile request that started before the failure. Coalesce multiple
+    // rechecks, but supersede an ordinary in-flight refresh.
+    if (pending.current && (!revalidate || pending.current.revalidate)) {
+      return pending.current.promise;
+    }
     const ticket = ++generation.current;
+    if (revalidate) clearApiReadCache();
     const run = (async () => {
       try {
         // Profile first: establish the legacy cookie before the second request.
-        const profile = await getViewerProfile();
-        const access = await getAccessCapabilities();
+        const profile = await getViewerProfile({ fresh: revalidate });
+        if (ticket !== generation.current) return;
+        const access = await getAccessCapabilities({ fresh: revalidate });
         if (ticket !== generation.current) return;
         const viewer = verifyIdentityPair(profile, access);
         if (REQUIRE_SAMPARK_SSO && viewer.identity_mode !== 'sampark_sso') {
@@ -42,8 +49,9 @@ export function SamparkAuthProvider({ children }) {
         setSnapshot({ viewer:null, capabilities:[], privilegedSessionActive:false, sessionRole:'', loading:false, error:error?.message || 'Access could not be verified.' });
       }
     })();
-    pending.current = run;
-    try { await run; } finally { if (pending.current === run) pending.current = null; }
+    const job = { promise: run, revalidate };
+    pending.current = job;
+    try { await run; } finally { if (pending.current === job) pending.current = null; }
   }, []);
 
   useEffect(() => {
@@ -52,6 +60,14 @@ export function SamparkAuthProvider({ children }) {
       pending.current = null;
       clearApiReadCache();
       setSnapshot({ viewer:null, capabilities:[], privilegedSessionActive:false, sessionRole:'', loading:false, error:'Employee session expired. Reopen TechAXis from Sampark.' });
+    };
+    const recheck = (event) => {
+      // Only a previously bound Knox document can recover this way. The
+      // cancelable event acknowledges that a provider will verify identity;
+      // without that acknowledgement the API client still invalidates.
+      if (!activePrincipal.current || activePrincipal.current !== expectedKnoxPrincipal()) return;
+      event.preventDefault();
+      void refresh({ revalidate: true });
     };
     const changed = () => {
       invalid();
@@ -63,6 +79,7 @@ export function SamparkAuthProvider({ children }) {
     window.addEventListener('pageshow', onFocus);
     document.addEventListener('visibilitychange', onFocus);
     window.addEventListener('techaxis:identity-invalid', invalid);
+    window.addEventListener('techaxis:identity-recheck', recheck);
     window.addEventListener('techaxis:sampark-identity-changed', changed);
     return () => {
       generation.current += 1;
@@ -71,6 +88,7 @@ export function SamparkAuthProvider({ children }) {
       window.removeEventListener('pageshow', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
       window.removeEventListener('techaxis:identity-invalid', invalid);
+      window.removeEventListener('techaxis:identity-recheck', recheck);
       window.removeEventListener('techaxis:sampark-identity-changed', changed);
     };
   }, [refresh]);
