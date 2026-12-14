@@ -100,9 +100,9 @@ export default function ResearchOverview({ discovery, discoveryError, discoveryL
     <div className="sampark-research-overview">
       <header className="sampark-research-intro">
         <div>
-          <span className="sampark-research-kicker">Research Intelligence · technical artifacts and evidence</span>
+          <span className="sampark-research-kicker">Research &amp; discovery</span>
           <h1>Research Intelligence</h1>
-          <p>This space covers technical artifacts and evidence — papers, repositories, models, datasets, and the Technology Radar — not ordinary news. Signals are cached from Venture Lens providers and preserved through provider failures; stale or starter data is labeled where the backend marks it.</p>
+          <p>Explore research papers, open-source repositories, AI models and datasets — all in one place.</p>
           {providers && <ProviderStatus providers={providers} />}
           {providersStale && <small className="sampark-research-freshness-note"><Icon name="clock" size={12} /> Some providers are serving a cached snapshot. Use Refresh Research to update.</small>}
           {intelligenceError && <div className="sampark-workspace-note is-warning" role="status"><Icon name="warning" size={14} /> Watchlist and radar details could not be refreshed. <button className="btn-secondary" onClick={onRetry} type="button" style={{ marginLeft: 8 }}>Retry intelligence</button></div>}
@@ -119,8 +119,6 @@ export default function ResearchOverview({ discovery, discoveryError, discoveryL
           <button className="btn-primary" disabled={isRefreshing} onClick={handleRefresh} type="button" aria-busy={isRefreshing}>
             <Icon name="refresh" size={14} /> {isRefreshing ? 'Refreshing…' : 'Refresh Research'}
           </button>
-          <button className="btn-secondary" onClick={() => navigate('/research/archive')} type="button"><Icon name="archive" size={14} /> Go to Archive Search</button>
-          <small>Discovery = Venture Lens providers · Archive = retained briefing evidence</small>
         </div>
       </header>
 
