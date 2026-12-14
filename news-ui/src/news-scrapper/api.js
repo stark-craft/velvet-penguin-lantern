@@ -1,7 +1,7 @@
 import { contentUrl } from '../shared/deployment.js';
 // Thin API wrappers. In dev, vite proxies these paths to the backend.
 import { getFingerprint, getSessionId } from './utils/session.js';
-import { samparkIdentityHint } from '../sampark/auth/samparkIdentity.js';
+import { samparkIdentityHint, expectedKnoxPrincipal } from '../sampark/auth/samparkIdentity.js';
 import { beginReactionWrite, endReactionWrite, publishReactionUpdate } from './utils/reactionSync.js';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
@@ -60,14 +60,14 @@ function notifyDataChange(url, method) {
 async function jsonFetch(url, opts = {}) {
   const profileOverride = selectedProfileOverride();
   const knoxHint = samparkIdentityHint();
-  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...fetchOptions } = opts;
+  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, coalesce = true, ...fetchOptions } = opts;
   const method = String(fetchOptions.method || 'GET').toUpperCase();
   // Coalesce key includes the resolved profile override and explicit headers
   // so different principals/overrides never share one request. Caller abort
   // signals are intentionally excluded: one caller aborting its wait must not
   // cancel the shared underlying request for other callers.
   const { signal: callerSignal, ...sharedOptions } = fetchOptions;
-  const cacheKey = method === 'GET'
+  const cacheKey = method === 'GET' && coalesce
     ? `${method} ${url} ${profileOverride} ${knoxHint} ${JSON.stringify(sharedOptions.headers || {})}`
     : '';
   if (cacheKey && JSON_IN_FLIGHT.has(cacheKey)) {
@@ -175,7 +175,7 @@ async function uploadFetch(url, formData, method = 'POST') {
   return body;
 }
 
-async function readApiResponse(res) {
+async function readApiResponse(res, { revalidateOn401 = false } = {}) {
   const contentType = res.headers.get('content-type') || '';
   const body = contentType.includes('application/json')
     ? await res.json().catch(() => ({}))
@@ -190,8 +190,15 @@ async function readApiResponse(res) {
     const error = new Error(detail || `${res.status} ${res.statusText}`);
     error.status = res.status;
     if (res.status === 401 && typeof window !== 'undefined') {
-      clearApiReadCache();
-      window.dispatchEvent(new Event('techaxis:identity-invalid'));
+      // Only a failed optional notification READ may request verification.
+      // If no live Knox provider acknowledges it, keep the original fail-closed
+      // behavior. A failed request still throws; no protected data is accepted.
+      const recheckAccepted = revalidateOn401 && expectedKnoxPrincipal()
+        && !window.dispatchEvent(new Event('techaxis:identity-recheck', { cancelable: true }));
+      if (!recheckAccepted) {
+        clearApiReadCache();
+        window.dispatchEvent(new Event('techaxis:identity-invalid'));
+      }
     }
     error.payload = body;
     if (rawDetail && typeof rawDetail === 'object') {
@@ -572,7 +579,9 @@ export const sendEngagementIntervals = (principal, intervals, { keepalive = fals
 // ---------- Status ----------
 export const getStatus = () => cachedJsonFetch('/status', { staleMs: 10_000, maxStaleMs: 30_000 });
 export const getProfile = () => jsonFetch('/profile');
-export const getViewerProfile = () => jsonFetch('/viewer/profile', { cache: 'no-store' });
+export const getViewerProfile = ({ fresh = false } = {}) => jsonFetch('/viewer/profile', {
+  cache: 'no-store', ...(fresh ? { coalesce: false, timeoutMs: 15000 } : {}),
+});
 export const updateViewerProfile = (profile) =>
   jsonFetch('/viewer/profile', {
     method: 'POST',
@@ -663,11 +672,19 @@ export const archiveInternalContent = (recordId) =>
 // Notification reads are private and must not join an old identity's in-flight
 // request. Marking a notice read should not invalidate unrelated news feeds.
 async function internalNotificationFetch(path, options = {}) {
+  const knoxHint = samparkIdentityHint();
+  const method = String(options.method || 'GET').toUpperCase();
   const res = await fetchWithTimeout(BASE + path, {
     ...options, cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(knoxHint ? { 'X-TechAXis-Knox-Hint': knoxHint } : {}),
+      ...(options.headers || {}),
+    },
   }, 15000);
-  return readApiResponse(res);
+  return readApiResponse(res, {
+    revalidateOn401: path === '/internal-content/notifications' && method === 'GET',
+  });
 }
 export const getInternalNotifications = (options = {}) =>
   internalNotificationFetch('/internal-content/notifications', options);
@@ -681,7 +698,9 @@ export const markInternalNotificationsRead = (ids, options = {}) =>
 export const getGatekeeperAccess = () => jsonFetch('/gatekeeper/access');
 
 // ---------- Capability authorization / operations ----------
-export const getAccessCapabilities = () => jsonFetch('/access-control/capabilities');
+export const getAccessCapabilities = ({ fresh = false } = {}) => jsonFetch('/access-control/capabilities', {
+  cache: 'no-store', ...(fresh ? { coalesce: false, timeoutMs: 15000 } : {}),
+});
 export const unlockCapabilitySession = (role, key) => jsonFetch('/access-control/session/unlock', {
   method: 'POST',
   body: JSON.stringify({ role: String(role || ''), key: String(key || '') }),
