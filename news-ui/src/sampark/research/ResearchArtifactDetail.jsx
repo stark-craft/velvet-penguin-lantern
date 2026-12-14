@@ -5,6 +5,7 @@ import useModalFocus from '../../news-scrapper/components/modals/useModalFocus.j
 import { useDossierTiming } from '../../news-scrapper/utils/dossierTiming.js';
 import { isCompareSupported, isWatchSupported } from './researchCapabilities.js';
 import { ResearchArtwork } from '../shared/CardVisual.jsx';
+import { researchArtifactTitle } from '../shared/researchHelper.js';
 function isSafeHttpUrl(candidate) {
   const raw = String(candidate || '').trim();
   if (!raw) return false;
@@ -60,7 +61,7 @@ export default function ResearchArtifactDetail({
   if (!artifact && !loading && !error) return null;
   const data = detail || artifact;
   const kind = data?.kind || artifact?.kind || 'paper';
-  const title = data?.title || data?.label || artifact?.title || 'Research details';
+  const title = researchArtifactTitle({ ...artifact, ...data, kind, title: data?.title || data?.label || artifact?.title }) || 'Research details';
   const displayMetrics = data?.metrics || artifact?.metrics || {};
   const momentum = data?.momentum ?? data?.momentum_score ?? artifact?.momentum ?? artifact?.momentum_score;
   const canWatch = isWatchSupported(kind);
