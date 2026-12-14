@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import CardVisual, { ResearchArtwork } from './shared/CardVisual.jsx';
-import { ResearchArtifactIdentity } from './research/ResearchArtifactCard.jsx';
+import CardVisual from './shared/CardVisual.jsx';
+import ResearchArtifactCard, { ResearchArtifactIdentity } from './research/ResearchArtifactCard.jsx';
+import { isWatchSupported, isCompareSupported } from './research/researchCapabilities.js';
+import { trackEvent } from '../news-scrapper/api.js';
+import './research/research.css';
 import { researchArtifactTitle } from './shared/researchHelper.js';
 import Icon from '../news-scrapper/components/Icon.jsx';
 import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
@@ -22,11 +25,144 @@ function metricLine(item) {
   const pair = entries[item.content_type];
   return pair && metrics[pair[0]] != null ? Number(metrics[pair[0]]).toLocaleString() + ' ' + pair[1] : '';
 }
-export function ResearchFeedCard({ item, large, onOpen, featured = false }) {
-  return <button type="button" className={'tax-adaptive-research-card' + (large ? ' is-large' : '') + (featured ? ' is-featured' : '')} onClick={() => onOpen?.(item)} aria-label={'Open ' + researchArtifactTitle(item)}>
-    <div className="tax-adaptive-research-media"><ResearchArtwork kind={item.content_type} source={item.src || item.source || LABELS[item.content_type]}/></div>
-    <div className="tax-adaptive-research-body"><span className="tax-adaptive-type">{item.emerging_signal ? 'Emerging signal · ' : ''}{LABELS[item.content_type]}{item.category ? ' · ' + item.category : ''}</span><strong>{researchArtifactTitle(item)}</strong>{item.summary && <p>{item.summary}</p>}<div className="tax-adaptive-research-meta"><span>{metricLine(item)}</span>{item.research_momentum != null && <span>{item.research_momentum >= 0 ? '+' : ''}{item.research_momentum}% momentum</span>}</div><small>{item.research_status}</small><span className="tax-adaptive-open">Open research dossier <Icon name="chevR" size={13}/></span></div>
-  </button>;
+const COMPARE_KEY = 'sampark-research-compare-v1';
+const researchKey = item => item.key || item.kind + ':' + item.id;
+function readResearchComparison() {
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(COMPARE_KEY) || '[]');
+    return Array.isArray(value) ? value.filter(item => item?.kind && item?.id).slice(0, 4) : [];
+  } catch { return []; }
+}
+
+export function useResearchFeedActions({ active, items, onNotice }) {
+  const [watchlist, setWatchlist] = useState(null);
+  const [watchLoading, setWatchLoading] = useState(false);
+  const [watchBusy, setWatchBusy] = useState(false);
+  const [comparison, setComparison] = useState(readResearchComparison);
+  const watchRequest = useRef(0);
+  const mutationLock = useRef(false);
+  const alive = useRef(true);
+  const hasWatchable = items.some(item => isResearch(item) && isWatchSupported(item.content_type));
+  useEffect(() => { alive.current = true; return () => { alive.current = false; watchRequest.current += 1; }; }, []);
+
+  useEffect(() => {
+    const watchChanged = event => {
+      if (!Array.isArray(event.detail)) return;
+      watchRequest.current += 1;
+      setWatchlist(event.detail);
+      setWatchLoading(false);
+    };
+    const compareChanged = event => { if (Array.isArray(event.detail)) setComparison(event.detail); };
+    window.addEventListener('techaxis:research-watchlist', watchChanged);
+    window.addEventListener('techaxis:research-comparison', compareChanged);
+    return () => {
+      window.removeEventListener('techaxis:research-watchlist', watchChanged);
+      window.removeEventListener('techaxis:research-comparison', compareChanged);
+    };
+  }, []);
+
+  async function loadWatchlist() {
+    const ticket = ++watchRequest.current;
+    setWatchLoading(true);
+    try {
+      const result = await apiRequest('/venture-lens/intelligence');
+      if (alive.current && ticket === watchRequest.current) {
+        const next = Array.isArray(result?.watchlist) ? result.watchlist : [];
+        setWatchlist(next);
+        return next;
+      }
+    } catch (error) {
+      if (alive.current && ticket === watchRequest.current) setWatchlist(null);
+    } finally {
+      if (alive.current && ticket === watchRequest.current) setWatchLoading(false);
+    }
+    return null;
+  }
+
+  useEffect(() => {
+    if (!active) { watchRequest.current += 1; setWatchLoading(false); return; }
+    setComparison(readResearchComparison());
+    if (hasWatchable && !mutationLock.current) loadWatchlist();
+    // One hydration per activation or first watchable result, not one per card.
+  }, [active, hasWatchable]);
+
+  async function toggleWatch(artifact) {
+    if (!active || !isWatchSupported(artifact.kind) || mutationLock.current || watchLoading) return;
+    mutationLock.current = true;
+    setWatchBusy(true);
+    try {
+      const current = watchlist || await loadWatchlist();
+      if (!current) { onNotice?.('Watchlist could not be loaded. Please try again.'); return; }
+      const { kind, id, title } = artifact;
+      const key = researchKey(artifact);
+      const wasWatched = current.some(item => researchKey(item) === key);
+      watchRequest.current += 1;
+      const result = await apiRequest('/venture-lens/watchlist/toggle', {
+        method: 'POST', body: JSON.stringify({ kind, id, label: title || id }),
+      });
+      if (!Array.isArray(result?.items)) throw new Error('Watchlist response unavailable.');
+      const next = result.items;
+      const watched = next.some(item => researchKey(item) === key);
+      if (watched !== wasWatched) trackEvent(undefined, watched ? 'research_watch' : 'research_unwatch',
+        { surface: 'for_you', kind, id: String(id), title: String(title || id) }).catch(() => {});
+      window.dispatchEvent(new CustomEvent('techaxis:research-watchlist', { detail: next }));
+      if (alive.current) setWatchlist(next);
+    } catch (error) {
+      // A failed response may follow a committed toggle. Rehydrate before retry.
+      if (alive.current) { setWatchlist(null); onNotice?.(error?.message || 'Watchlist update failed.'); }
+    } finally {
+      mutationLock.current = false;
+      if (alive.current) setWatchBusy(false);
+    }
+  }
+
+  function toggleCompare(artifact) {
+    if (!active || !isCompareSupported(artifact.kind)) return;
+    const current = readResearchComparison(), key = researchKey(artifact);
+    let next;
+    if (current.some(item => researchKey(item) === key)) next = current.filter(item => researchKey(item) !== key);
+    else {
+      if (current.length && current[0].kind !== artifact.kind) { onNotice?.('Compare items of the same type. Clear the existing selection in Research first.'); return; }
+      if (current.length >= 4) { onNotice?.('A comparison can contain at most four items.'); return; }
+      next = [...current, { kind: artifact.kind, id: artifact.id, label: artifact.title || artifact.id }];
+    }
+    try {
+      window.sessionStorage.setItem(COMPARE_KEY, JSON.stringify(next));
+      setComparison(next);
+      window.dispatchEvent(new CustomEvent('techaxis:research-comparison', { detail: next }));
+    } catch { onNotice?.('Comparison selection could not be saved.'); }
+  }
+
+  return {
+    active,
+    onWatch: toggleWatch, onCompare: toggleCompare,
+    watchPending: watchLoading || watchBusy,
+    watchMap: new Set((watchlist || []).map(researchKey)),
+    compareMap: new Set(comparison.map(researchKey)),
+  };
+}
+
+export function ResearchFeedCard({ item, large, onOpen, featured = false, researchActions = {} }) {
+  // Project the feed item into the shared card contract, without changing
+  // the original feed item, its stable ID or the dossier/analytics payload.
+  const artifact = {
+    ...item,
+    kind: item.content_type,
+    id: String(item.artifact_id),
+    source: item.src || item.source || LABELS[item.content_type],
+    url: item.url || item.link,
+    metrics: item.research_metrics || {},
+    momentum: item.research_momentum,
+  };
+  const key = researchKey(artifact);
+  return <ResearchArtifactCard artifact={artifact}
+    className={'tax-fy-evidence-card' + (large ? ' is-large' : '') + (featured ? ' is-featured' : '')}
+    contextLabel={item.emerging_signal ? 'Emerging signal' : ''}
+    onOpen={() => onOpen?.(item)}
+    onWatch={researchActions.onWatch} onCompare={researchActions.onCompare}
+    watched={researchActions.watchMap?.has(key)} compared={researchActions.compareMap?.has(key)}
+    watchPending={researchActions.watchPending} onSourceOpen={researchActions.onSourceOpen}
+    active={researchActions.active !== false}/>;
 }
 const WORLD_DESCRIPTIONS = {
   software:'Software architecture, cloud, security and engineering tools',
