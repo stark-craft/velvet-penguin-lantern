@@ -27,10 +27,12 @@ import useAutoDismiss from './shared/useAutoDismiss.js';
 import { readSamparkSettings } from './SamparkSettingsModal.jsx';
 import { expectedKnoxPrincipal } from './auth/samparkIdentity.js';
 import SamparkPreferencesModal from './AdvancedPersonalization.jsx';
-import { DailyIntelligence, ResearchFeedCard, isResearch } from './AdaptiveIntelligence.jsx';
+import { DailyIntelligence, ResearchFeedCard, isResearch, useResearchFeedActions } from './AdaptiveIntelligence.jsx';
 import CardVisual from './shared/CardVisual.jsx';
 import { newsCategoryLabel } from './shared/newsMetadata.js';
 import ForYouResearchDossier from './research/ForYouResearchDossier.jsx';
+import ResearchHuggingFaceNotice, { isHuggingFaceResearchUrl } from './research/ResearchHuggingFaceNotice.jsx';
+import { trackEvent } from '../news-scrapper/api.js';
 import { researchArtifactTitle } from './shared/researchHelper.js';
 
 function imageOf(item) {
@@ -260,8 +262,8 @@ function mapDailyItems(feed, mapper) {
   return { ...feed, daily_intelligence: { ...feed.daily_intelligence, sections, count: Object.values(sections).flat().length } };
 }
 
-function AdaptiveFeaturedCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} large={props.large} featured onOpen={props.onOpen} /> : <SamparkForYouCard {...props} />; }
-function AdaptiveMoreCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} onOpen={props.onOpen} /> : <SamparkMoreForYouCard {...props} />; }
+function AdaptiveFeaturedCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} large={props.large} featured onOpen={props.onOpen} researchActions={props.researchActions} /> : <SamparkForYouCard {...props} />; }
+function AdaptiveMoreCard(props) { return isResearch(props.item) ? <ResearchFeedCard item={props.item} onOpen={props.onOpen} researchActions={props.researchActions} /> : <SamparkMoreForYouCard {...props} />; }
 
 export default function SamparkForYou({ active = true } = {}) {
   const [status, setStatus] = useState(null);
@@ -272,6 +274,7 @@ export default function SamparkForYou({ active = true } = {}) {
   const [savedState, setSavedState] = useState({ status: 'loading', error: '' });
   const [openArticle, setOpenArticle] = useState(null);
   const [openResearch, setOpenResearch] = useState(null);
+  const [researchSourceNotice, setResearchSourceNotice] = useState('');
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -296,6 +299,15 @@ export default function SamparkForYou({ active = true } = {}) {
   const dailyRequest = useRef(0);
 
   useAutoDismiss(actionNotice, () => setActionNotice(null));
+  const researchActions = useResearchFeedActions({ active, items, onNotice: message => setActionNotice({ message }) });
+  researchActions.onSourceOpen = (event, artifact) => {
+    if (isHuggingFaceResearchUrl(artifact.url)) {
+      event.preventDefault();
+      setResearchSourceNotice(artifact.url);
+    } else {
+      trackEvent(undefined, 'research_source_open', { surface: 'for_you', kind: artifact.kind, id: String(artifact.id) }).catch(() => {});
+    }
+  };
 
   const { record, flush } = useRecommendationEvents(
     feed?.feed_request_id,
@@ -566,6 +578,7 @@ export default function SamparkForYou({ active = true } = {}) {
     if (active) return;
     if (openArticle) closeDossier();
     setOpenResearch(null);
+    setResearchSourceNotice('');
     setPrefsOpen(false);
     setFollowingOpen(false);
     flush({ keepalive: true });
@@ -760,6 +773,7 @@ export default function SamparkForYou({ active = true } = {}) {
           <>
             <div className="sampark-foryou-grid foryou-grid">
               <AdaptiveFeaturedCard
+                researchActions={researchActions}
                 isPending={isPending}
                 item={featured[0]}
                 paletteIndex={0}
@@ -775,6 +789,7 @@ export default function SamparkForYou({ active = true } = {}) {
               <div className="sampark-news-card-small-grid news-card-small-grid">
                 {featured.slice(1).map((item,index) => (
                   <AdaptiveFeaturedCard
+                    researchActions={researchActions}
                     isPending={isPending}
                     item={item}
                     paletteIndex={index+1}
@@ -798,6 +813,7 @@ export default function SamparkForYou({ active = true } = {}) {
                 <div className="sampark-for-you-more-grid more-foryou-grid">
                   {remaining.map((item,index) => (
                     <AdaptiveMoreCard
+                      researchActions={researchActions}
                       isPending={isPending}
                       item={item}
                       paletteIndex={featured.length+index}
@@ -847,6 +863,7 @@ export default function SamparkForYou({ active = true } = {}) {
         open={active && followingOpen}
         threads={followingThreads}
       />
+      {active && researchSourceNotice && <ResearchHuggingFaceNotice key={researchSourceNotice} url={researchSourceNotice} onClose={() => setResearchSourceNotice('')} />}
       {active && openResearch && <ForYouResearchDossier key={openResearch.content_type + ":" + openResearch.artifact_id} item={openResearch} onClose={() => setOpenResearch(null)} />}
       <ArticleModal
         item={active && openArticle ? withReactionSnapshot(openArticle,
