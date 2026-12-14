@@ -56,7 +56,7 @@ function internalSource(url) {
     (value.includes('/venturelens') || value.includes('/radar') || value.includes('/research'));
 }
 
-function ResearchCardActions({ artifact, displayTitle, onOpen, onWatch, onCompare, watched, compared, watchPending }) {
+function ResearchCardActions({ artifact, displayTitle, onOpen, onWatch, onCompare, watched, compared, watchPending, onSourceOpen, active = true }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
   const triggerRef = useRef(null);
@@ -68,6 +68,8 @@ function ResearchCardActions({ artifact, displayTitle, onOpen, onWatch, onCompar
   const showCompare = isCompareSupported(kind) && Boolean(onCompare);
   const showExternal = externalSource(artifact.url);
   const showInternal = internalSource(artifact.url);
+
+  useEffect(() => { if (!active) setOpen(false); }, [active]);
 
   function close(restoreFocus = false) {
     setOpen(false);
@@ -146,7 +148,7 @@ function ResearchCardActions({ artifact, displayTitle, onOpen, onWatch, onCompar
       onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setPosition(null); setOpen(true); } }}>
       <Icon name="dots" size={19}/>
     </button>
-    {open && createPortal(
+    {active && open && createPortal(
       <div ref={menuRef} id={menuId} role="menu" aria-label={'Actions for ' + displayTitle}
         className="sampark-research-card-menu" style={position || { top: 0, left: 0, visibility: 'hidden' }}
         onClick={event => event.stopPropagation()} onKeyDown={handleMenuKeys}>
@@ -154,7 +156,7 @@ function ResearchCardActions({ artifact, displayTitle, onOpen, onWatch, onCompar
         {showWatch && <button type="button" role="menuitem" disabled={Boolean(watchPending)} onClick={() => act(onWatch)}><Icon name={watched ? 'check' : 'bookmark'} size={16}/> <span>{watched ? 'Remove from watchlist' : 'Watch / Follow'}</span></button>}
         {showCompare && <button type="button" role="menuitem" onClick={() => act(onCompare)}><Icon name={compared ? 'check' : 'sort'} size={16}/> <span>{compared ? 'Remove from comparison' : 'Compare'}</span></button>}
         {(showExternal || showInternal) && <div className="sampark-research-card-menu-divider" role="separator"/>}
-        {showExternal && <a href={artifact.url} target="_blank" rel="noreferrer noopener" role="menuitem" onClick={() => close(true)}><Icon name="external" size={16}/> <span>View source</span></a>}
+        {showExternal && <a href={artifact.url} target="_blank" rel="noreferrer noopener" role="menuitem" onClick={event => { close(true); onSourceOpen?.(event, artifact); }} onAuxClick={event => { if (event.button === 1 && onSourceOpen) { close(true); onSourceOpen(event, artifact); } }}><Icon name="external" size={16}/> <span>View source</span></a>}
         {showInternal && <button type="button" role="menuitem" onClick={() => {
           close(false);
           try { navigate('/research/radar' + new URL(artifact.url, window.location.origin).search); }
@@ -164,12 +166,12 @@ function ResearchCardActions({ artifact, displayTitle, onOpen, onWatch, onCompar
   </>;
 }
 
-export default function ResearchArtifactCard({ artifact, onOpen, onWatch, onCompare, watched, compared, watchPending }) {
+export default function ResearchArtifactCard({ artifact, onOpen, onWatch, onCompare, watched, compared, watchPending, onSourceOpen, active = true, className = '', contextLabel = '' }) {
   const kind = artifact.kind || 'paper';
   const displayTitle = researchArtifactTitle(artifact);
   const handleOpen = () => onOpen?.(artifact);
   return (
-    <article className={`sampark-research-artifact is-${kind} is-compact-evidence`}
+    <article className={`sampark-research-artifact is-${kind} is-compact-evidence ${className}`}
       onClick={event => {
         // The full card opens the existing dossier. Interactive footer controls
         // and portaled menu actions never trigger an accidental dossier.
@@ -180,6 +182,7 @@ export default function ResearchArtifactCard({ artifact, onOpen, onWatch, onComp
         <ResearchArtifactIdentity kind={kind} source={artifact.source} starter={artifact.starter_snapshot}/>
       </button>
       <div className="sampark-research-artifact-body">
+        {contextLabel && <span className="tax-fy-research-context">{contextLabel}</span>}
         <button type="button" className="sampark-research-artifact-title" onClick={handleOpen}>
           <h4>{displayTitle}</h4>
         </button>
@@ -187,7 +190,7 @@ export default function ResearchArtifactCard({ artifact, onOpen, onWatch, onComp
         <div className="sampark-research-card-footer">
           <ArtifactMetrics kind={kind} metrics={artifact.metrics}/>
           <ResearchCardActions artifact={artifact} displayTitle={displayTitle} onOpen={onOpen} onWatch={onWatch}
-            onCompare={onCompare} watched={watched} compared={compared} watchPending={watchPending}/>
+            onCompare={onCompare} watched={watched} compared={compared} watchPending={watchPending} onSourceOpen={onSourceOpen} active={active}/>
         </div>
       </div>
     </article>
