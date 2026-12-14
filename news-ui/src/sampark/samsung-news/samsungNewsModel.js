@@ -6,7 +6,7 @@ import {
 
 export const SAMPARK_SAMSUNG_CHANNELS = [
   { id: 'internal', label: 'SRI-D Internal', icon: 'layers' },
-  { id: 'local', label: 'Samsung Local', icon: 'radar' },
+  { id: 'local', label: 'Samsung India', icon: 'radar' },
   { id: 'global', label: 'Samsung Global', icon: 'globe' },
 ];
 const CONTENT_LABELS = {
@@ -177,6 +177,6 @@ export function buildSamparkSamsungModel({ feed, published }) {
       hero: internalHero, stream: internalStream,
     }),
     global: buildChannel({ id: 'global', label: 'Samsung Global', items: global, retainOrder: pagedChronologicalFeed }),
-    local: buildChannel({ id: 'local', label: 'Samsung Local', items: local, retainOrder: pagedChronologicalFeed }),
+    local: buildChannel({ id: 'local', label: 'Samsung India', items: local, retainOrder: pagedChronologicalFeed }),
   };
 }
