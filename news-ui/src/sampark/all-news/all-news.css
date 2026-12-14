@@ -964,3 +964,8 @@ html[data-theme] .tsan-card-review-check:checked {
 .tsan-important-vote:disabled{opacity:.5;cursor:default}
 html[data-theme="dark"] .tsan-important-reason.is-personal,html[data-theme="dark"] .tsan-important-vote.is-active:not(.is-dislike){color:#8edac5}
 html[data-theme="dark"] .tsan-important-vote.is-dislike.is-active{color:#f0a3a3}
+
+/* All News date groups: relative calendar labels rather than repeated NEWS headings. */
+.tsan-daywise .tsan-day-header h3 { text-transform: none; letter-spacing: 0; color: var(--text, #1a1a2e); }
+.tsan-daywise .tsan-day-rule { background: var(--line, #e5e7eb); min-width: 12px; }
+.tsan-daywise .tsan-day-count { color: var(--muted, #6b7280); font-variant-numeric: tabular-nums; }
