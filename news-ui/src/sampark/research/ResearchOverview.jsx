@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
-import ResearchArtifactCard from './ResearchArtifactCard.jsx';
+import ResearchArtifactCard, { researchArtifactTitle } from './ResearchArtifactCard.jsx';
 import { refreshVentureLens } from '../../venture-lens/api.js';
 import { createSingleFlight } from '../shared/researchHelper.js';
 
@@ -195,7 +195,7 @@ export default function ResearchOverview({ discovery, discoveryError, discoveryL
               <div className="sampark-research-lane-preview">
                 {(items || []).slice(0, 2).map((art) => (
                   <button key={`${art.kind}:${art.id}`} className="sampark-research-lane-item" onClick={() => onOpen(art)} type="button">
-                    <strong>{art.title}</strong>
+                    <strong>{researchArtifactTitle(art)}</strong>
                     <small>{art.source} · {art.category}</small>
                   </button>
                 ))}
