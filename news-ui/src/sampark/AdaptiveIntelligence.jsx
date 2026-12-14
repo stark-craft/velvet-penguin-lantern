@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CardVisual, { ResearchArtwork } from './shared/CardVisual.jsx';
 import { ResearchArtifactIdentity } from './research/ResearchArtifactCard.jsx';
+import { researchArtifactTitle } from './shared/researchHelper.js';
 import Icon from '../news-scrapper/components/Icon.jsx';
 import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
 import { apiRequest } from '../shared/api/client.js';
@@ -13,7 +14,7 @@ export const isResearch = item => Boolean(item?.artifact_id && LANES[item?.conte
 function Story({ item }) {
   const summary = typeof item.summary_lead === 'string' ? item.summary_lead : typeof item.summary === 'string' ? item.summary : '';
   const source = typeof item.source === 'string' ? item.source : typeof item.src === 'string' ? item.src : 'TechAXis';
-  return <><span className="tax-adaptive-type">{item.emerging_signal ? 'Emerging signal · ' : ''}{LABELS[item.content_type] || 'News'} · {source}</span><strong>{item.title}</strong>{summary && <p>{summary}</p>}{item.briefing_read_state && <small>{item.briefing_read_state === 'recorded' ? 'Previously explored' : 'No recorded read'}</small>}</>;
+  return <><span className="tax-adaptive-type">{item.emerging_signal ? 'Emerging signal · ' : ''}{LABELS[item.content_type] || 'News'} · {source}</span><strong>{researchArtifactTitle(item)}</strong>{summary && <p>{summary}</p>}{item.briefing_read_state && <small>{item.briefing_read_state === 'recorded' ? 'Previously explored' : 'No recorded read'}</small>}</>;
 }
 function metricLine(item) {
   const metrics = item.research_metrics || {};
@@ -22,9 +23,9 @@ function metricLine(item) {
   return pair && metrics[pair[0]] != null ? Number(metrics[pair[0]]).toLocaleString() + ' ' + pair[1] : '';
 }
 export function ResearchFeedCard({ item, large, onOpen, featured = false }) {
-  return <button type="button" className={'tax-adaptive-research-card' + (large ? ' is-large' : '') + (featured ? ' is-featured' : '')} onClick={() => onOpen?.(item)} aria-label={'Open ' + item.title}>
+  return <button type="button" className={'tax-adaptive-research-card' + (large ? ' is-large' : '') + (featured ? ' is-featured' : '')} onClick={() => onOpen?.(item)} aria-label={'Open ' + researchArtifactTitle(item)}>
     <div className="tax-adaptive-research-media"><ResearchArtwork kind={item.content_type} source={item.src || item.source || LABELS[item.content_type]}/></div>
-    <div className="tax-adaptive-research-body"><span className="tax-adaptive-type">{item.emerging_signal ? 'Emerging signal · ' : ''}{LABELS[item.content_type]}{item.category ? ' · ' + item.category : ''}</span><strong>{item.title}</strong>{item.summary && <p>{item.summary}</p>}<div className="tax-adaptive-research-meta"><span>{metricLine(item)}</span>{item.research_momentum != null && <span>{item.research_momentum >= 0 ? '+' : ''}{item.research_momentum}% momentum</span>}</div><small>{item.research_status}</small><span className="tax-adaptive-open">Open research dossier <Icon name="chevR" size={13}/></span></div>
+    <div className="tax-adaptive-research-body"><span className="tax-adaptive-type">{item.emerging_signal ? 'Emerging signal · ' : ''}{LABELS[item.content_type]}{item.category ? ' · ' + item.category : ''}</span><strong>{researchArtifactTitle(item)}</strong>{item.summary && <p>{item.summary}</p>}<div className="tax-adaptive-research-meta"><span>{metricLine(item)}</span>{item.research_momentum != null && <span>{item.research_momentum >= 0 ? '+' : ''}{item.research_momentum}% momentum</span>}</div><small>{item.research_status}</small><span className="tax-adaptive-open">Open research dossier <Icon name="chevR" size={13}/></span></div>
   </button>;
 }
 const WORLD_DESCRIPTIONS = {
@@ -109,7 +110,7 @@ export function AdaptiveOnboarding({ open, options, initial, onClose, onSaved })
           <span className="tax-adaptive-choice-copy"><strong>{w.label}</strong><small>{WORLD_DESCRIPTIONS[w.id]}</small>{w.headline && <span className="tax-adaptive-example"><span>In the news</span><b>{w.headline}</b></span>}</span>
         </button>) : stories.map((item,index) => <button aria-pressed={ids.includes(item.article_id)} className={'tax-adaptive-choice' + (ids.includes(item.article_id) ? ' is-selected' : '')} disabled={saving} key={item.article_id} onClick={() => toggleStory(item.article_id)} type="button">
           <div className="tax-adaptive-choice-media">{isResearch(item) ? <ResearchArtifactIdentity kind={item.content_type} source={item.source || item.src}/> : <CardVisual item={item} paletteIndex={index}/>}<span className="tax-adaptive-check" aria-hidden="true"><Icon name={ids.includes(item.article_id) ? 'check' : 'plus'} size={16}/></span></div>
-          <span className="tax-adaptive-choice-copy"><small className="tax-adaptive-story-kicker">{LABELS[item.content_type] || 'News'}{item.source || item.src ? ' · ' + (item.source || item.src) : ''}</small><strong>{item.title}</strong>{isResearch(item) && metricLine(item) && <small>{metricLine(item)}</small>}</span>
+          <span className="tax-adaptive-choice-copy"><small className="tax-adaptive-story-kicker">{LABELS[item.content_type] || 'News'}{item.source || item.src ? ' · ' + (item.source || item.src) : ''}</small><strong>{researchArtifactTitle(item)}</strong>{isResearch(item) && metricLine(item) && <small>{metricLine(item)}</small>}</span>
         </button>)}
 
         {!options && <p role="status">Your latest intelligence is not available. You can continue with a balanced feed.</p>}
@@ -152,11 +153,11 @@ function EditionBulletin({ item, onOpen, index }) {
     <span className="tax-bulletin-index" aria-hidden="true">{String(index+1).padStart(2,'0')}</span>
     <div className="tax-bulletin-copy">
       <span className="tax-bulletin-kicker">{LABELS[item.content_type] || (typeof item.category === 'string' ? item.category : 'News')} · {source}</span>
-      <h6>{item.title}</h6>
+      <h6>{researchArtifactTitle(item)}</h6>
       <p>{summary || 'Open the dossier for the available details.'}</p>
       <FollowExplanation item={item}/>
     </div>
-    <button type="button" className="tax-bulletin-dossier" onClick={() => onOpen(item)} aria-label={`View dossier: ${item.title}`}>View dossier <Icon name="chevR" size={14}/></button>
+    <button type="button" className="tax-bulletin-dossier" onClick={() => onOpen(item)} aria-label={`View dossier: ${researchArtifactTitle(item)}`}>View dossier <Icon name="chevR" size={14}/></button>
   </article>;
 }
 const editionItemId = item => String(item.article_id || item.article_key || item.id || item.url || '');
@@ -220,7 +221,7 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
       </div>
       {lead && <button type="button" className="tax-edition-preview" key={editionItemId(lead)} onClick={() => openStory(lead)}>
         <CardVisual item={lead} className="tax-edition-preview-visual" label={isResearch(lead)}/>
-        <div className="tax-edition-preview-copy"><span>{followLabel(lead) || 'IN THE SPOTLIGHT'}</span><strong>{lead.title}</strong><small>Open dossier <Icon name="arrowRight" size={12}/></small></div>
+        <div className="tax-edition-preview-copy"><span>{followLabel(lead) || 'IN THE SPOTLIGHT'}</span><strong>{researchArtifactTitle(lead)}</strong><small>Open dossier <Icon name="arrowRight" size={12}/></small></div>
       </button>}
     </div>
     {expanded && <div id="tax-edition-reader" className="tax-edition-reader">
