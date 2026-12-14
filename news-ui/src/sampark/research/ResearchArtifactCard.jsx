@@ -86,8 +86,12 @@ function ResearchCardActions({ artifact, displayTitle, onOpen, onWatch, onCompar
     const maxHeight = Math.max(40, (flip ? above : below) - 6);
     const top = flip ? Math.max(8, trigger.top - Math.min(height, maxHeight) - 6) : trigger.bottom + 6;
     setPosition({ left: Math.max(8, Math.min(trigger.right - width, window.innerWidth - width - 8)), top, maxHeight });
-    menu.querySelector('[role="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
   }, [open]);
+
+  // Focus only after the positioning pass removes visibility:hidden.
+  useLayoutEffect(() => {
+    if (open && position) menuRef.current?.querySelector('[role="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
+  }, [open, position]);
 
   useEffect(() => {
     if (!open) return undefined;
