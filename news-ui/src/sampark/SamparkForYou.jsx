@@ -31,6 +31,7 @@ import { DailyIntelligence, ResearchFeedCard, isResearch } from './AdaptiveIntel
 import CardVisual from './shared/CardVisual.jsx';
 import { newsCategoryLabel } from './shared/newsMetadata.js';
 import ForYouResearchDossier from './research/ForYouResearchDossier.jsx';
+import { researchArtifactTitle } from './shared/researchHelper.js';
 
 function imageOf(item) {
   return item?.image_url || item?.imageUrl || item?.thumbnail_url || item?.og_image || item?.top_image || '';
@@ -78,7 +79,7 @@ function SamparkFollowingModal({ open, onClose, threads, loading, error, onRetry
                 <section className="sampark-thread" key={thread.id}>
                   <article className="sampark-thread-anchor">
                     <span className="sampark-thread-label">Following</span>
-                    <button className="sampark-thread-title" onClick={() => onOpenArticle(thread.anchor)} type="button">{thread.anchor.title}</button>
+                    <button className="sampark-thread-title" onClick={() => onOpenArticle(thread.anchor)} type="button">{researchArtifactTitle(thread.anchor)}</button>
                     <p className="sampark-thread-summary">{thread.anchor.summary_lead || thread.anchor.summary || 'The original story you chose to follow.'}</p>
                     <div className="sampark-thread-meta">
                       <small>{thread.anchor.src || thread.anchor.source || 'Source'}</small>
@@ -93,7 +94,7 @@ function SamparkFollowingModal({ open, onClose, threads, loading, error, onRetry
                     {thread.updates.length ? thread.updates.map((item) => (
                       <button className="sampark-thread-update" key={articleKey(item)} onClick={() => onOpenArticle(item)} type="button">
                         <span className="sampark-thread-update-source">{item.src || item.source || 'Intelligence'}</span>
-                        <strong className="sampark-thread-update-title">{item.title}</strong>
+                        <strong className="sampark-thread-update-title">{researchArtifactTitle(item)}</strong>
                         <small className="sampark-thread-update-score">{Math.round(Number(item.follow_match?.score || 0) * 100)}% story match</small>
                       </button>
                     )) : <p className="sampark-thread-waiting">We will add an update only when its meaning is genuinely close to this story.</p>}
