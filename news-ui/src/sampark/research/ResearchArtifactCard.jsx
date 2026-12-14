@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { isCompareSupported, isWatchSupported } from './researchCapabilities.js';
 import { ResearchArtwork } from '../shared/CardVisual.jsx';
+import { researchArtifactTitle } from '../shared/researchHelper.js';
+export { researchArtifactTitle } from '../shared/researchHelper.js';
 
 const KIND_LABEL = {
   repository: 'Repository',
@@ -17,23 +19,6 @@ const KIND_LABEL = {
 // Keep the existing component contract, but render the canonical For You artwork.
 export function ResearchArtifactIdentity({ kind = 'paper', source, starter = false }) {
   return <ResearchArtwork kind={kind} source={source} starter={starter}/>;
-}
-
-// Presentation only: preserve artifact IDs and source URLs for every action.
-export function researchArtifactTitle(artifact) {
-  const clean = value => typeof value === 'string' ? value.trim() : '';
-  const title = clean(artifact?.title);
-  const kind = artifact?.kind;
-  if (!['repository', 'model', 'dataset'].includes(kind)) return title;
-  const id = clean(artifact?.id) || clean(artifact?.full_name);
-  const fullName = clean(artifact?.full_name);
-  const name = clean(artifact?.name);
-  const isQualifiedName = value => /^[^/\s]+\/[^/\s]+$/.test(value);
-  // Keep a genuine title when provided; only shorten namespace-qualified identifiers.
-  if (title && title !== id && title !== fullName && !(isQualifiedName(title) && !id)) return title;
-  if (name && !isQualifiedName(name) && !/^Untitled\b/i.test(name)) return name;
-  const value = title || id || name;
-  return isQualifiedName(value) ? value.split('/')[1] : value;
 }
 
 function formatMetric(kind, metrics) {
