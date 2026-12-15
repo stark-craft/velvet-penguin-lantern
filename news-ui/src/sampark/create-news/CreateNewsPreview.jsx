@@ -1,6 +1,7 @@
 import React from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { previewParagraphs, STORY_TEMPLATES } from './createNewsModel.js';
+import { LeadershipMessageCard } from '../samsung-news/LeadershipMessageHero.jsx';
 
 function StoryPreview({ coverUrl, form }) {
   const paragraphs = previewParagraphs(form.body);
@@ -30,6 +31,7 @@ function MessagePreview({ contentType, coverUrl, form }) {
 export default function CreateNewsPreview({
   contentType,
   coverUrl,
+  coverName,
   form,
   hasCover,
   isEditable,
@@ -44,7 +46,7 @@ export default function CreateNewsPreview({
     <div className="sampark-create-preview-screen">
       <header className="sampark-create-preview-head"><div><span className="sampark-create-eyebrow">Live preview</span><h1>Review before submitting</h1><p>This preview updates from the current draft.</p></div><button className="sampark-create-secondary" onClick={onBack} type="button"><Icon name="chevL" size={14} /> Back to editing</button></header>
       <div className="sampark-create-preview-canvas">
-        {contentType === 'story' ? <StoryPreview coverUrl={coverUrl} form={form} /> : <MessagePreview contentType={contentType} coverUrl={coverUrl} form={form} />}
+        {contentType === 'leadership' ? <><LeadershipMessageCard item={{...form,image_url:coverUrl}} coverName={coverName} portraitFrame={form.portraitFrame} /><div className="tax-leader-full-copy" style={{whiteSpace:'pre-wrap',paddingTop:16}}>{form.body || form.summary}</div></> : contentType === 'story' ? <StoryPreview coverUrl={coverUrl} form={form} /> : <MessagePreview contentType={contentType} coverUrl={coverUrl} form={form} />}
       </div>
       <div className="sampark-create-readiness" aria-label="Submission readiness">
         <span className={form.title.trim() ? 'is-ready' : ''}><Icon name={form.title.trim() ? 'check2' : 'clock'} size={14} /> Title</span>

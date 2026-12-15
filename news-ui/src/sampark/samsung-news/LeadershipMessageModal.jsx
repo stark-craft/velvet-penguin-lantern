@@ -1,13 +1,9 @@
-import { contentUrl } from '../../shared/deployment.js';
+import { LeadershipPortrait } from './LeadershipPortrait.jsx';
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import DossierReactionActions from '../shared/DossierReactionActions.jsx';
 import useModalFocus from '../../news-scrapper/components/modals/useModalFocus.js';
-
-function imageScaleOf(item) {
-  return Math.min(1.8, Math.max(0.6, Number(item?.imageScale ?? item?.image_scale ?? 1) || 1));
-}
 
 export default function LeadershipMessageModal({ item, onClose, feedback }) {
   const dialogRef = useModalFocus(Boolean(item), onClose);
@@ -22,7 +18,6 @@ export default function LeadershipMessageModal({ item, onClose, feedback }) {
   // Use the author's published name; do not infer the signature from the viewer.
   const authorName = String(item?.signatureAuthor || '').trim();
   const signature = authorName ? `— ${authorName}` : '—';
-  const imageScale = imageScaleOf(item);
   return createPortal(
     <div className="modal-overlay" onClick={onClose}>
       <section aria-labelledby="sri-leadership-title" aria-modal="true" className="sri-leadership-modal"
@@ -30,9 +25,9 @@ export default function LeadershipMessageModal({ item, onClose, feedback }) {
         <button aria-label="Close leadership message" className="sri-content-modal-close"
           onClick={onClose} type="button"><Icon name="x" size={18} /></button>
         <div className="sri-leadership-layout">
-          {image && <div className="sri-leadership-portrait">
-            <img alt="" src={contentUrl(image)} style={{ transform: `scale(${imageScale})` }} />
-          </div>}
+          <div className="sri-leadership-portrait">
+            <LeadershipPortrait url={image} name={item.cover?.name} alt={authorName ? 'Portrait of '+authorName : 'Leadership portrait'} />
+          </div>
           <div className="sri-leadership-copy">
             <h1 id="sri-leadership-title">{item.title}</h1>
             <div className="sri-leadership-message">{message}</div>

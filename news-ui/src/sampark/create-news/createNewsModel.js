@@ -1,3 +1,5 @@
+import { DEFAULT_PORTRAIT_FRAME, portraitFrame } from '../samsung-news/leadershipPortrait.js';
+
 export const URL_LIMIT = 20;
 
 export const SRI_CREATE_OPTIONS = Object.freeze([
@@ -39,6 +41,7 @@ export function blankCreateForm(contentType = 'story') {
     team: '',
     layout: contentType === 'story' ? 'two-column' : contentType === 'leadership' ? 'feature-card' : 'text-top',
     displaySection: contentType === 'leadership' ? 'hero' : 'srid',
+    portraitFrame: {...DEFAULT_PORTRAIT_FRAME},
   };
 }
 
@@ -69,6 +72,7 @@ export function cleanCreateSnapshot(form, coverPreview = '') {
     layout: form.layout || '',
     displaySection: form.displaySection || '',
     coverPreview: coverPreview || '',
+    portraitFrame: portraitFrame(form.portraitFrame),
   };
 }
 

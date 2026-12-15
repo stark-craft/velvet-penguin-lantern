@@ -25,6 +25,7 @@ import useAutoDismiss from './shared/useAutoDismiss.js';
 import CreateNewsDrafts from './create-news/CreateNewsDrafts.jsx';
 import CreateNewsLanding from './create-news/CreateNewsLanding.jsx';
 import CreateNewsPreview from './create-news/CreateNewsPreview.jsx';
+import { composeLeadershipCover, DEFAULT_PORTRAIT_FRAME, portraitFrame } from './samsung-news/leadershipPortrait.js';
 import CreateNewsStoryEditor from './create-news/CreateNewsStoryEditor.jsx';
 import OriginalDocumentPreview from './create-news/OriginalDocumentPreview.jsx';
 import SriCreateOptions from './create-news/SriCreateOptions.jsx';
@@ -157,7 +158,7 @@ export default function SamparkCreate({
     setCleanSnapshot(cleanCreateSnapshot(nextForm, nextCover));
     setCoverFile(null);
     setCoverPreview(nextCover);
-    setCoverMeta({ width: record.cover?.width || 0, height: record.cover?.height || 0 });
+    setCoverMeta({ width: record.cover?.width || 0, height: record.cover?.height || 0, name: record.cover?.name || '' });
     setSourceDocument(record.sourceDocument || null);
     setRecordStatus(record.status || 'draft');
     setReviewNote(record.reviewNote || '');
@@ -209,11 +210,14 @@ export default function SamparkCreate({
     if (!fileCheck.ok) { setProblem(fileCheck.message); return; }
     try {
       const dimensions = await readImageDimensions(file);
-      const dimensionCheck = validateCoverDimensions(dimensions.width, dimensions.height);
+      const dimensionCheck = contentType === 'leadership'
+        ? {ok: dimensions.width > 0 && dimensions.height > 0 && dimensions.width * dimensions.height <= 40000000, message: 'Choose a readable portrait under 40 megapixels.'}
+        : validateCoverDimensions(dimensions.width, dimensions.height);
       if (!dimensionCheck.ok) { setProblem(dimensionCheck.message); return; }
       if (coverPreview.startsWith('blob:')) URL.revokeObjectURL(coverPreview);
       setCoverFile(file);
-      setCoverMeta(dimensions);
+      setCoverMeta({...dimensions, name:file.name});
+      if (contentType === 'leadership') patch({portraitFrame:{...DEFAULT_PORTRAIT_FRAME}});
       setCoverPreview(URL.createObjectURL(file));
       setProblem('');
       setNotice(`${file.name} is ready as the cover image.`);
@@ -247,7 +251,7 @@ export default function SamparkCreate({
       setForm(imported);
       setCleanSnapshot(cleanCreateSnapshot(imported, record.cover?.url || ''));
       setCoverPreview(record.cover?.url || '');
-      setCoverMeta({ width: record.cover?.width || 0, height: record.cover?.height || 0 });
+      setCoverMeta({ width: record.cover?.width || 0, height: record.cover?.height || 0, name: record.cover?.name || '' });
       setSourceDocument(record.sourceDocument || null);
       setRecordStatus(record.status || 'draft');
       setNotice(`${file.name} is now editable. Review the extracted copy before submitting.`);
@@ -262,6 +266,12 @@ export default function SamparkCreate({
   const persistDraft = async () => {
     if (!isEditable) throw new Error('This record is read-only in its current state.');
     const fields = { ...form, contentType, displaySection: contentType === 'leadership' && form.displaySection === 'hero' ? 'hero' : 'srid' };
+    const framingChanged = JSON.stringify(portraitFrame(form.portraitFrame)) !== JSON.stringify(portraitFrame(cleanSnapshot?.portraitFrame));
+    // Bake only a new/adjusted leadership photo. An unchanged saved photo is
+    // never re-encoded; the existing upload endpoint still receives 1600×900.
+    const preparedCover = contentType === 'leadership' && coverPreview && (coverFile || framingChanged)
+      ? await composeLeadershipCover(coverPreview, form.portraitFrame, coverMeta.name)
+      : coverFile;
     let record;
     if (form.id) {
       try {
@@ -273,16 +283,16 @@ export default function SamparkCreate({
     } else {
       record = await createContributionDraft(fields);
     }
-    if (coverFile) record = await uploadContributionCover(record.id, coverFile, 0.5, 0.5);
+    if (preparedCover) record = await uploadContributionCover(record.id, preparedCover, 0.5, 0.5);
     const savedForm = { ...formFromContribution(record), layout: form.layout, displaySection: fields.displaySection };
-    const savedCover = record.cover?.url || (coverFile ? coverPreview : '');
+    const savedCover = record.cover?.url || (preparedCover ? coverPreview : '');
     setForm(savedForm);
     setRecordStatus(record.status || 'draft');
     setReviewNote(record.reviewNote || '');
     setSourceDocument(record.sourceDocument || sourceDocument);
     setCoverFile(null);
     setCoverPreview(savedCover);
-    setCoverMeta({ width: record.cover?.width || coverMeta.width, height: record.cover?.height || coverMeta.height });
+    setCoverMeta({ width: record.cover?.width || coverMeta.width, height: record.cover?.height || coverMeta.height, name: record.cover?.name || '' });
     return { record, savedCover, savedForm };
   };
 
@@ -422,7 +432,7 @@ export default function SamparkCreate({
   } else if (view === 'composer') {
     content = <CreateNewsStoryEditor contentType={contentType} coverMeta={coverMeta} coverPreview={coverPreview} docInputRef={docInputRef} fileInputRef={fileInputRef} form={form} hasCover={hasCover} isEditable={isEditable} onBack={leaveEditor} onChooseCover={handleCover} onImportDocument={handleDocumentImport} onPreview={() => setView('preview')} onPreviewDocument={() => setView('document-preview')} onRemoveCover={handleRemoveCover} onSave={handleSave} patch={patch} processingDocument={processingDocument} saving={saving} sourceDocument={sourceDocument} />;
   } else if (view === 'preview') {
-    content = <CreateNewsPreview contentType={contentType} coverUrl={coverPreview} form={form} hasCover={hasCover} isEditable={isEditable} onBack={() => setView('composer')} onSave={handleSave} onSubmit={handleSubmit} saving={saving} submitting={submitting} />;
+    content = <CreateNewsPreview contentType={contentType} coverUrl={coverPreview} coverName={coverMeta.name} form={form} hasCover={hasCover} isEditable={isEditable} onBack={() => setView('composer')} onSave={handleSave} onSubmit={handleSubmit} saving={saving} submitting={submitting} />;
   } else if (view === 'document-preview') {
     content = <OriginalDocumentPreview body={form.body} onBack={() => setView('composer')} sourceDocument={sourceDocument} />;
   } else {

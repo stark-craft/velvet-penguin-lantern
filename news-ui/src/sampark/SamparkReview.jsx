@@ -1,8 +1,25 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { LeadershipMessageCard } from './samsung-news/LeadershipMessageHero.jsx';
+import { publishedRecordToSignal } from './samsung-news/samsungNewsModel.js';
+import { coverUrl } from '../news-scrapper/internal/samsungInternalModel.js';
+import useModalFocus from '../news-scrapper/components/modals/useModalFocus.js';
 import Icon from '../news-scrapper/components/Icon.jsx';
 import { getWorkflow, getInternalReviewQueue, publishInternalContent, requestInternalContentChanges, rejectInternalContent, unlockInternalReview, lockInternalReview } from '../news-scrapper/api.js';
 import SamparkWorkspaceShell from './shared/SamparkWorkspaceShell.jsx';
 import useAutoDismiss from './shared/useAutoDismiss.js';
+
+function LeadershipReviewPreview({ record, onClose }) {
+  const ref = useModalFocus(Boolean(record), onClose);
+  if (!record) return null;
+  const item = publishedRecordToSignal(record);
+  return createPortal(<div className="modal-overlay" onClick={onClose}>
+    <section className="tax-leader-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="leadership-review-preview" ref={ref} tabIndex={-1} onClick={event=>event.stopPropagation()}>
+      <header><h2 id="leadership-review-preview">Leadership message — published banner preview</h2><button type="button" className="btn-secondary" onClick={onClose} aria-label="Close preview"><Icon name="x" size={16}/></button></header>
+      <LeadershipMessageCard item={item} />
+      <div className="tax-leader-full-copy">{item.body || item.summary}</div>
+    </section></div>,document.body);
+}
 
 function formatDate(v){ try{ return new Date(v).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});}catch{ return ''; } }
 
@@ -16,6 +33,7 @@ export default function SamparkReview({ capabilities = [] }) {
   const [confirmReject, setConfirmReject] = useState('');
   const [noteDraft, setNoteDraft] = useState({}); // id -> note
   const [rowErrors, setRowErrors] = useState({}); // id -> error
+  const [previewRecord, setPreviewRecord] = useState(null);
 
   useAutoDismiss(internalState.notice, () => setInternalState((state) => ({ ...state, notice: '' })));
 
@@ -156,7 +174,7 @@ export default function SamparkReview({ capabilities = [] }) {
                     {rec.body && <div className="sampark-review-full-body" style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 8, padding: 8, marginTop: 8 }}><strong>Full submission</strong><p style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{rec.body}</p></div>}
                     <div className="sampark-review-meta"><Icon name="eye" size={12} /> {rec.author || 'Unnamed author'}{rec.team ? ` · ${rec.team}` : ''}{rec.owner_name ? ` · ${rec.owner_name}` : ''} · {rec.content_type || ''}{rec.category ? ` · ${rec.category}` : ''}</div>
                     {rec.source_document?.name && <div className="sampark-review-meta"><small>Imported document: {rec.source_document.name}{rec.source_document.page_count ? ` · ${rec.source_document.page_count} pages` : ''}</small></div>}
-                    {rec.cover && <div className="sampark-review-cover" style={{ marginTop: 8 }}>{rec.cover?.url || rec.id ? <img alt={`Cover for ${rec.title}`} src={rec.cover?.url || `/internal-content/${rec.id}/cover`} style={{ maxWidth: '100%', maxHeight: 160, borderRadius: 8 }} /> : <span><Icon name="eye" size={12} /> Cover attached ✓</span>}</div>}
+                    {rec.content_type === 'leadership' ? <button type="button" className="btn-secondary" onClick={()=>setPreviewRecord(rec)}><Icon name="eye" size={14}/> Preview leadership message</button> : rec.cover && <div className="sampark-review-cover" style={{marginTop:8}}><img alt={`Cover for ${rec.title}`} src={coverUrl(rec)} style={{maxWidth:'100%',maxHeight:160,borderRadius:8}} /></div>}
                     {rowErrors[rec.id] && <div className="sampark-review-error" role="alert" style={{ color: '#b91c1c', fontSize: 13, marginTop: 6 }}>{rowErrors[rec.id]}</div>}
                     <div className="sampark-review-note">
                       <label>
@@ -180,6 +198,7 @@ export default function SamparkReview({ capabilities = [] }) {
           </>
         )}
       </div>
+      <LeadershipReviewPreview record={internalState.unlocked && internalState.items.some(row=>row.id===previewRecord?.id) ? previewRecord : null} onClose={()=>setPreviewRecord(null)} />
     </SamparkWorkspaceShell>
   );
 }

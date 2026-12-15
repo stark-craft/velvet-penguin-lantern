@@ -2,6 +2,7 @@ import React from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import { CONTRIBUTION_LIMITS } from '../../news-scrapper/internal/contributionModel.js';
 import DocumentImportPanel from './DocumentImportPanel.jsx';
+import { LeadershipPortraitEditor } from '../samsung-news/LeadershipPortrait.jsx';
 import { STORY_TEMPLATES } from './createNewsModel.js';
 
 function TemplateThumbnail({ layout }) {
@@ -117,15 +118,15 @@ export default function CreateNewsStoryEditor({
           </div>
 
           <section className="sampark-create-image-panel">
-            <div className="sampark-create-image-heading"><div><strong>Cover image {coverRequired && <em>Required</em>}</strong><p>JPG, PNG or WebP · 10 MB maximum · 16:9 crop</p></div>{hasCover && <span>{coverMeta.width ? `${coverMeta.width} × ${coverMeta.height}` : 'Ready'}</span>}</div>
+            <div className="sampark-create-image-heading"><div><strong>Cover image {coverRequired && <em>Required</em>}</strong><p>JPG, PNG or WebP · 10 MB maximum · {isLeadership ? 'Portrait framing' : '16:9 crop'}</p></div>{hasCover && <span>{coverMeta.width ? `${coverMeta.width} × ${coverMeta.height}` : 'Ready'}</span>}</div>
             <input ref={fileInputRef} accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="sr-only" onChange={(event) => onChooseCover(event.target.files?.[0])} type="file" />
             {hasCover ? (
               <div className="sampark-create-image-preview">
-                <img alt="Selected cover preview" src={coverPreview} />
+                {isLeadership ? <LeadershipPortraitEditor url={coverPreview} name={coverMeta.name} value={form.portraitFrame} onChange={portraitFrame=>patch({portraitFrame})} disabled={!isEditable} /> : <img alt="Selected cover preview" src={coverPreview} />}
                 <div><button className="sampark-create-secondary" disabled={!isEditable} onClick={() => fileInputRef.current?.click()} type="button">Replace image</button><button className="sampark-create-link-danger" disabled={!isEditable} onClick={onRemoveCover} type="button">Remove</button></div>
               </div>
             ) : (
-              <button className="sampark-create-image-drop" disabled={!isEditable} onClick={() => fileInputRef.current?.click()} type="button"><Icon name="upload" size={20} /><strong>Choose cover image</strong><small>Use a high-resolution landscape image</small></button>
+              <button className="sampark-create-image-drop" disabled={!isEditable} onClick={() => fileInputRef.current?.click()} type="button"><Icon name="upload" size={20} /><strong>Choose cover image</strong><small>{isLeadership ? 'Choose the original high-resolution portrait' : 'Use a high-resolution landscape image'}</small></button>
             )}
           </section>
         </section>
