@@ -78,7 +78,7 @@ html[data-theme="dark"] .tax-edition .tax-edition-explored{color:#8edac5}
   --edition-panel-shadow:0 4px 18px rgba(23,35,59,.065);
   --edition-card-shadow:0 2px 8px rgba(23,35,59,.075);
   --edition-hover-shadow:0 4px 12px rgba(23,35,59,.12);
-  --edition-open-shadow:0 5px 15px rgba(23,35,59,.16);
+  --edition-open-shadow:0 9px 24px rgba(0,0,0,.18),0 2px 5px rgba(0,0,0,.09);
   margin:12px 0 24px;border:1px solid transparent;border-radius:16px;background:var(--edition-panel);color:var(--edition-ink);container-type:inline-size;box-shadow:var(--edition-panel-shadow)
 }
 /* Keep the pre-redesign desktop cover grid, padding, typography and full
@@ -110,7 +110,7 @@ html[data-theme="dark"] .tax-edition .tax-edition-explored{color:#8edac5}
 .tax-edition-v2 .tax-edition-estimate{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--edition-muted);font-weight:600;white-space:nowrap}
 .tax-edition-v2 .tax-edition-estimate svg{width:12px;height:12px;flex:none}
 .tax-edition-v2 .tax-edition-tile-chevron{display:grid;place-items:center;width:15px;height:20px;flex:none;color:var(--edition-muted);transition:transform .16s}
-.tax-edition-v2 .tax-edition-tile.is-active .tax-edition-tile-chevron{transform:rotate(180deg);color:var(--edition-accent)}
+.tax-edition-v2 .tax-edition-tile.is-active .tax-edition-tile-chevron{transform:rotate(180deg)}
 .tax-edition-v2 .tax-edition-cover button:focus-visible{outline:2px solid var(--edition-accent);outline-offset:2px}
 .tax-edition-v2>.tax-edition-reader{position:relative;margin:0 24px;padding:18px 0 12px;background:transparent;color:var(--edition-ink);border-top:1px solid var(--edition-line);animation:tax-edition-reader-in .2s ease-out}
 .tax-edition-v2 .tax-edition-reader-head>div>span{color:var(--edition-accent)}
@@ -139,7 +139,7 @@ html[data-theme="dark"] .tax-edition .tax-edition-explored{color:#8edac5}
 .tax-edition-v2 .tax-edition-empty button{display:inline-flex;align-items:center;gap:5px;margin-top:10px;border:0;padding:0;background:transparent;color:var(--edition-accent);font-size:12px;font-weight:650;cursor:pointer}
 .tax-edition-v2 .tax-edition-footer{border-color:var(--edition-line);color:var(--edition-muted)}
 .tax-edition-v2 .tax-edition-footer button{color:var(--edition-accent)}
-html[data-theme="dark"] .tax-edition-v2{--edition-panel:#222a38;--edition-card:#293242;--edition-ink:#e3e9f3;--edition-muted:#acb8cc;--edition-line:#3d485a;--edition-accent:#b2c4ff;--edition-active:#303b50;--edition-active-line:#8296ce;--edition-panel-shadow:0 4px 18px #0003;--edition-card-shadow:0 2px 8px #0003;--edition-hover-shadow:0 4px 12px #0005;--edition-open-shadow:0 5px 15px #0006}
+html[data-theme="dark"] .tax-edition-v2{--edition-panel:#222a38;--edition-card:#293242;--edition-ink:#e3e9f3;--edition-muted:#acb8cc;--edition-line:#3d485a;--edition-accent:#b2c4ff;--edition-active:#303b50;--edition-active-line:#8296ce;--edition-panel-shadow:0 4px 18px #0003;--edition-card-shadow:0 2px 8px #0003;--edition-hover-shadow:0 4px 12px #0005;--edition-open-shadow:0 9px 24px rgba(0,0,0,.48),0 2px 5px rgba(0,0,0,.24)}
 /* When the actual panel (not the window) is too narrow for four tiles
    beside the spotlight, wrap only the tile row; preserve the original
    spotlight responsive behavior and avoid clipping long labels. */

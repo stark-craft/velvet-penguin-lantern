@@ -2284,3 +2284,8 @@ Before copying, owner clarified all four accordion tiles must live INSIDE the le
 ### 2026-12-15 — Borderless Daily Intelligence refinement
 
 Design-team follow-up: remove visible outer panel, spotlight, accordion tile and summary group card outlines; retain subtle shadows, stronger active-tile elevation, a small downward pointer underneath the selected tile, and rotating chevron. Transparent borders reserve existing dimensions, so no layout change. Retain internal reading separators, filter styling and keyboard focus outlines. Dark-mode shadows adapted. CSS-only follow-up (daily-intelligence.css); cumulative Daily Intelligence handoff still four files. Static checks confirm four-column layout and chevron/focus rules retained; visual verification pending in DEV.
+
+
+### 2026-12-15 — Neutral active-tile elevation
+
+Design follow-up: strengthen the selected Daily Intelligence accordion tile's shadow with two neutral black shadow layers in light and dark modes. Keep its background, text and chevron color identical to inactive tiles; selection is indicated by elevation, downward pointer and chevron rotation, not colored highlights. Existing keyboard focus outlines, filter styling and geometry unchanged. CSS-only refinement; cumulative handoff remains four frontend files. Static checks passed, visual verification pending.
