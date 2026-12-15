@@ -762,12 +762,12 @@ export default function SamparkForYou({ active = true } = {}) {
       {actionNotice && <div className="sampark-for-you-feedback" role="status"><span>{actionNotice.message}</span><button aria-label="Dismiss" onClick={() => setActionNotice(null)} type="button"><Icon name="x" size={14} /></button></div>}
       {['error', 'stale-error'].includes(savedState.status) && <div className="sampark-for-you-feedback is-error" role="alert"><span>{savedState.error}</span> <button onClick={loadSavedState} type="button">Retry</button></div>}
 
-      <section className="tax-fy-activity-strip" aria-label="Your activity">
-        <div className="tax-fy-activity-intro"><Icon name="sparkle" size={19}/><div><strong>Your intelligence desk</strong><small>Stay informed. Stay ahead.</small></div></div>
-        <div className="tax-fy-activity-metrics">
-          <div className="tax-fy-metric"><span className="tax-fy-metric-icon is-read"><Icon name="eye" size={17}/></span><span><small>News read</small><strong>{activity?.news_read?.today ?? '—'}</strong></span><small className="tax-fy-metric-period">Today</small></div>
-          <div className="tax-fy-metric"><span className="tax-fy-metric-icon is-like"><Icon name="thumbsUp" size={17}/></span><span><small>Likes</small><strong>{activity?.likes?.this_week ?? '—'}</strong></span><small className="tax-fy-metric-period">This week</small></div>
-          <button className="tax-fy-metric is-follow" type="button" onClick={openFollowing} aria-label={`View ${activity?.following?.total ?? savedKeys.size} followed stories`}><span className="tax-fy-metric-icon is-follow"><Icon name="bookmark" size={17}/></span><span><small>Following</small><strong>{activity?.following?.total ?? savedKeys.size}</strong></span><Icon name="chevR" size={13}/></button>
+      <section className="tax-fy-activity-strip is-compact" aria-label="Your activity">
+        <div className="tax-fy-activity-intro"><Icon name="sparkle" size={17}/><strong>Your intelligence desk</strong></div>
+        <div className="tax-fy-activity-metrics" role="group" aria-label="Personal activity">
+          <span className="tax-fy-metric" title="News read today"><Icon name="eye" size={16}/><span className="tax-fy-metric-label">News read today</span><strong>{activity?.news_read?.today ?? '—'}</strong></span>
+          <span className="tax-fy-metric" title="Likes this week"><Icon name="thumbsUp" size={16}/><span className="tax-fy-metric-label">Likes this week</span><strong>{activity?.likes?.this_week ?? '—'}</strong></span>
+          <button className="tax-fy-metric is-follow" type="button" onClick={openFollowing} title="View followed stories" aria-label={`View ${activity?.following?.total ?? savedKeys.size} followed stories`}><Icon name="bookmark" size={16}/><strong>{activity?.following?.total ?? savedKeys.size}</strong><Icon name="chevR" size={12}/></button>
         </div>
       </section>
       {status?.adaptive_enabled && feed?.daily_intelligence && <DailyIntelligence edition={feed.daily_intelligence} onFollowing={openFollowing} onOpen={item => openDossier(normalizeList([item])[0] || item)} onExpand={() => { record("daily_briefing_open", null, { section: "daily_intelligence" }); flush(); }} />}

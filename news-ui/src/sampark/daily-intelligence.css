@@ -68,3 +68,83 @@ html[data-theme="dark"] .tax-edition .tax-edition-explored{color:#8edac5}
 .tax-edition .tax-edition-story:focus-visible,.tax-edition .tax-edition-nav button:focus-visible,.tax-edition .tax-edition-close:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 @media(max-width:560px){.tax-edition .tax-edition-progress{gap:6px}.tax-edition .tax-edition-progress>span svg{display:none}}
 @media(prefers-reduced-motion:reduce){.tax-edition-cover .tax-edition-sweep,.tax-edition > .tax-edition-reader{animation:none}.tax-edition .tax-edition-progress-track i{transition:none}}
+
+/* Daily Intelligence v2: one quiet, continuous editorial surface. The
+   reader shares the cover background and never introduces a second card. */
+.tax-edition-v2{
+  --edition-panel:#f2f4f7;--edition-card:#fff;--edition-ink:#233249;
+  --edition-muted:#657185;--edition-line:#dce2ea;--edition-accent:#253e86;
+  --edition-active:#f9faff;--edition-active-line:#a8b8e2;
+  margin:8px 0 24px;border:1px solid var(--edition-line);border-radius:14px;background:var(--edition-panel);color:var(--edition-ink)
+}
+.tax-edition-v2 .tax-edition-cover{grid-template-columns:minmax(0,1fr) minmax(210px,30%);align-items:center;gap:16px 24px;padding:22px 24px 18px;background:transparent;color:var(--edition-ink)}
+.tax-edition-v2 .tax-edition-main{gap:9px}
+.tax-edition-v2 .tax-edition-masthead{justify-content:flex-start;gap:6px 16px;color:var(--edition-muted);font-size:10px;letter-spacing:.075em}
+.tax-edition-v2 .tax-edition-main h3{font-size:clamp(25px,3vw,35px);line-height:1.15;color:var(--edition-ink);letter-spacing:-.035em}
+.tax-edition-v2 .tax-edition-main h3>span{color:var(--edition-accent)}
+.tax-edition-v2 .tax-edition-main>p{font-size:13px;color:var(--edition-muted);line-height:1.55;max-width:58ch}
+.tax-edition-v2 .tax-edition-preview{display:grid;grid-template-columns:minmax(76px,36%) minmax(0,1fr);align-self:center;min-height:100px;max-height:none;border:1px solid var(--edition-line);background:var(--edition-card);color:var(--edition-ink);border-radius:10px}
+.tax-edition-v2 .tax-edition-preview:hover{border-color:var(--edition-active-line)}
+.tax-edition-v2 .tax-edition-preview-visual{height:100%;min-height:100px;max-height:none}
+.tax-edition-v2 .tax-edition-preview-copy{padding:10px 12px;gap:5px}
+.tax-edition-v2 .tax-edition-preview-copy>span{color:var(--edition-accent);font-size:9px}
+.tax-edition-v2 .tax-edition-preview-copy strong{font-size:13px;line-height:1.35;-webkit-line-clamp:3}
+.tax-edition-v2 .tax-edition-preview-copy small{font-size:10px;color:var(--edition-muted)}
+.tax-edition-v2 .tax-edition-tiles{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;min-width:0}
+.tax-edition-v2 .tax-edition-tile{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-width:0;min-height:80px;text-align:left;padding:12px 14px;border:1px solid var(--edition-line);border-radius:10px;background:var(--edition-card);color:var(--edition-ink);cursor:pointer;transition:background .16s,border-color .16s,box-shadow .16s}
+.tax-edition-v2 .tax-edition-tile:hover{border-color:var(--edition-active-line);box-shadow:0 2px 8px #17233b0b}
+.tax-edition-v2 .tax-edition-tile.is-active{border-color:var(--edition-active-line);background:var(--edition-active);box-shadow:0 2px 7px #17233b0c}
+.tax-edition-v2 .tax-edition-tile-label{display:flex;align-items:center;gap:7px;color:var(--edition-muted);font-size:11px;line-height:1.4;font-weight:650}
+.tax-edition-v2 .tax-edition-tile-label svg{flex:none;color:var(--edition-accent)}
+.tax-edition-v2 .tax-edition-tile-bottom{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:27px}
+.tax-edition-v2 .tax-edition-tile-bottom>strong{font-size:24px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}
+.tax-edition-v2 .tax-edition-tile.is-summary .tax-edition-tile-label{font-size:13px;color:var(--edition-ink);font-weight:750}
+.tax-edition-v2 .tax-edition-estimate{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--edition-muted);font-weight:600;white-space:nowrap}
+.tax-edition-v2 .tax-edition-tile-chevron{display:grid;place-items:center;width:23px;height:23px;flex:none;color:var(--edition-muted);transition:transform .16s}
+.tax-edition-v2 .tax-edition-tile.is-active .tax-edition-tile-chevron{transform:rotate(180deg);color:var(--edition-accent)}
+.tax-edition-v2 .tax-edition-cover button:focus-visible{outline:2px solid var(--edition-accent);outline-offset:2px}
+.tax-edition-v2>.tax-edition-reader{position:relative;margin:0 24px;padding:18px 0 12px;background:transparent;color:var(--edition-ink);border-top:1px solid var(--edition-line);animation:tax-edition-reader-in .2s ease-out}
+.tax-edition-v2 .tax-edition-reader-head>div>span{color:var(--edition-accent)}
+.tax-edition-v2 .tax-edition-reader-head h4,.tax-edition-v2 .tax-edition-group-head h5{color:var(--edition-ink)}
+.tax-edition-v2 .tax-edition-reader-head p,.tax-edition-v2 .tax-edition-group-head p,.tax-edition-v2 .tax-edition-group-head>span{color:var(--edition-muted)}
+.tax-edition-v2 .tax-edition-close{border-color:var(--edition-line);background:var(--edition-card);color:var(--edition-muted)}
+.tax-edition-v2 .tax-edition-nav{border-bottom:1px solid var(--edition-line)}
+.tax-edition-v2 .tax-edition-nav button{background:var(--edition-card);color:var(--edition-muted);border-color:var(--edition-line)}
+.tax-edition-v2 .tax-edition-nav button[aria-pressed=true]{background:var(--edition-active);border-color:var(--edition-active-line);color:var(--edition-accent)}
+.tax-edition-v2 .tax-edition-progress{color:var(--edition-muted)}
+.tax-edition-v2 .tax-edition-progress>strong{color:var(--edition-ink)}
+.tax-edition-v2 .tax-edition-progress-track{background:var(--edition-line)}
+.tax-edition-v2 .tax-edition-groups{gap:24px;padding:18px 0}
+.tax-edition-v2 .tax-edition-group-head{margin-bottom:10px}
+.tax-edition-v2 .tax-edition-reader .tax-bulletin-list{background:var(--edition-card);border:1px solid var(--edition-line);border-radius:10px;padding:0 16px;overflow:hidden}
+.tax-edition-v2 .tax-edition-reader .tax-bulletin-row{padding:16px 0;gap:12px;border-bottom:1px solid var(--edition-line)}
+.tax-edition-v2 .tax-edition-reader .tax-bulletin-row:last-child{border-bottom:0}
+.tax-edition-v2 .tax-bulletin-index{font-size:15px}
+.tax-edition-v2 .tax-bulletin-kicker{color:var(--edition-muted);font-size:10px}
+.tax-edition-v2 .tax-bulletin-copy h6{font-size:15px;line-height:1.4;color:var(--edition-ink)}
+.tax-edition-v2 .tax-bulletin-copy p{font-size:13px;line-height:1.65;color:var(--edition-muted)}
+.tax-edition-v2 .tax-bulletin-dossier{color:var(--edition-accent);background:transparent;border-color:var(--edition-line);font-size:11px}
+.tax-edition-v2 .tax-bulletin-dossier:hover{border-color:var(--edition-active-line);background:var(--edition-active)}
+.tax-edition-v2 .tax-edition-empty{padding:16px;border:1px solid var(--edition-line);border-radius:10px;background:var(--edition-card);color:var(--edition-muted);font-size:12px}
+.tax-edition-v2 .tax-edition-empty p{margin:0}
+.tax-edition-v2 .tax-edition-empty button{display:inline-flex;align-items:center;gap:5px;margin-top:10px;border:0;padding:0;background:transparent;color:var(--edition-accent);font-size:12px;font-weight:650;cursor:pointer}
+.tax-edition-v2 .tax-edition-footer{border-color:var(--edition-line);color:var(--edition-muted)}
+.tax-edition-v2 .tax-edition-footer button{color:var(--edition-accent)}
+html[data-theme="dark"] .tax-edition-v2{--edition-panel:#222a38;--edition-card:#293242;--edition-ink:#e3e9f3;--edition-muted:#acb8cc;--edition-line:#3d485a;--edition-accent:#b2c4ff;--edition-active:#303b50;--edition-active-line:#8296ce}
+@media(max-width:840px){
+  .tax-edition-v2 .tax-edition-cover{padding:18px;gap:14px}
+  .tax-edition-v2 .tax-edition-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tax-edition-v2>.tax-edition-reader{margin:0 18px}
+}
+@media(max-width:560px){
+  .tax-edition-v2 .tax-edition-cover{grid-template-columns:minmax(0,1fr);padding:15px;gap:12px}
+  .tax-edition-v2 .tax-edition-preview{grid-template-columns:88px minmax(0,1fr)}
+  .tax-edition-v2 .tax-edition-tiles{gap:8px}
+  .tax-edition-v2 .tax-edition-tile{padding:10px;min-height:76px;gap:7px}
+  .tax-edition-v2 .tax-edition-tile-label{font-size:10px;gap:5px}
+  .tax-edition-v2 .tax-edition-tile.is-summary .tax-edition-tile-label{font-size:12px}
+  .tax-edition-v2>.tax-edition-reader{margin:0 15px}
+  .tax-edition-v2 .tax-edition-reader .tax-bulletin-list{padding:0 12px}
+  .tax-edition-v2 .tax-edition-reader .tax-bulletin-row{gap:8px;padding:12px 0}
+}
+@media(prefers-reduced-motion:reduce){.tax-edition-v2 .tax-edition-tile,.tax-edition-v2 .tax-edition-tile-chevron,.tax-edition-v2>.tax-edition-reader{transition:none;animation:none}}

@@ -298,11 +298,19 @@ function EditionBulletin({ item, onOpen, index }) {
 }
 const editionItemId = item => String(item.article_id || item.article_key || item.id || item.url || '');
 
+// The four cover tiles own one shared reader. A second click on the same
+// tile closes it; switching tiles keeps the reader open and changes its lens.
+function dailyTileSelection(current, tile) {
+  if (current === tile) return { tile: '', filter: 'all' };
+  return { tile, filter: tile === 'following' || tile === 'emerging' ? tile : 'all' };
+}
+
 export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
-  const [expanded, setExpanded] = useState(false);
+  const [activeTile, setActiveTile] = useState('');
   const [filter,setFilter] = useState('all');
   const [opened, setOpened] = useState({ date: '', ids: [] });
-  const coverRef = useRef(null);
+  const tileRefs = useRef({});
+  const expanded = Boolean(activeTile) && !(edition?.personalization_paused && activeTile === 'following');
   const editionDate = edition?.date || '';
   const section = edition?.sections || {};
   const all = Object.values(section).flat();
@@ -316,9 +324,11 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
     onOpen(item);
   }
   function closeEdition() {
-    setExpanded(false);
-    coverRef.current?.focus({ preventScroll: true });
-    coverRef.current?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    const trigger = tileRefs.current[activeTile];
+    setActiveTile('');
+    setFilter('all');
+    trigger?.focus({ preventScroll: true });
+    trigger?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }
   const followRows = all.filter(item => Boolean(item.briefing_follow));
   const followCount = followRows.length;
@@ -326,52 +336,72 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
   // A trending story can also be followed. Show it in the radar filter
   // without duplicating it in the full edition.
   const tabs = SECTIONS.filter(group => group.id === 'following' ? followCount > 0 : (section[group.id] || []).length);
-  const selected = filter === 'all' || tabs.some(tab=>tab.id===filter) ? filter : 'all';
+  const selected = filter === 'all' || tabs.some(tab=>tab.id===filter) ||
+    (filter === 'following' && !edition?.personalization_paused) || filter === 'emerging' ? filter : 'all';
   const groups = selected === 'all' ? sections : [{...SECTIONS.find(group=>group.id===selected),rows:selected === 'following' ? followRows : section[selected] || []}];
   const date = edition?.date ? new Date(edition.date + 'T12:00:00').toLocaleDateString('en-IN', { weekday:'long', day:'numeric',month:'long',year:'numeric' }) : '';
   const words = all.reduce((n,item)=> n+String(item.summary_lead || item.summary || '').split(/\s+/).length+12,0);
   const minutes = Math.max(1, Math.ceil(words / 200));
   const lead = followRows[0] || section.trending?.[0] || section.personal?.[0] || all[0];
   const emerging = (section.emerging || []).length;
-  function toggle(nextFilter = 'all') {
-    if(!expanded) onExpand?.();
-    setFilter(nextFilter);
-    setExpanded(true);
+  const tiles = [
+    { id:'developments', label:'Key developments', value:all.length, icon:'layers' },
+    ...(!edition?.personalization_paused ? [{ id:'following', label:'On your radar', value:followCount, icon:'bookmark' }] : []),
+    { id:'emerging', label:'Emerging signals', value:emerging, icon:'radar' },
+    { id:'summary', label:'Your Summary', value:minutes + ' min read', icon:'file' },
+  ];
+  function toggle(tile) {
+    const next = dailyTileSelection(expanded ? activeTile : '', tile);
+    if (!next.tile) { closeEdition(); return; }
+    if (!expanded) onExpand?.();
+    setFilter(next.filter);
+    setActiveTile(next.tile);
   }
   if (!edition?.count || !all.length) return null;
-  return <section className="tax-edition" aria-labelledby="tax-edition-title">
+  return <section className={'tax-edition tax-edition-v2' + (expanded ? ' is-expanded' : '')} aria-labelledby="tax-edition-title">
     <div className="tax-edition-cover">
-      <div className="tax-edition-decoration" aria-hidden="true"><i/><i/><i/><span className="tax-edition-sweep"/></div>
       <div className="tax-edition-main">
         <div className="tax-edition-masthead"><span>TECHAXIS / THE DAILY EDITION</span><time dateTime={edition.date}>{date}</time></div>
         <h3 id="tax-edition-title">Your Daily Intelligence<span>.</span></h3>
         <p>{edition.personalization_paused ? 'A global view of significant news and emerging technology.' : 'The developments that matter to you, and the ones you shouldn’t miss.'}</p>
-        <div className="tax-edition-stats">
-          <button type="button" onClick={()=>toggle('all')}><strong>{all.length}</strong><span>Key developments</span></button>
-          {!edition.personalization_paused && <button type="button" onClick={()=>followCount ? toggle('following') : onFollowing?.()}><strong>{followCount}</strong><span>On your radar</span></button>}
-          <button type="button" onClick={()=>toggle(emerging?'emerging':'all')}><strong>{emerging}</strong><span>Emerging signals</span></button>
-        </div>
-        <button ref={coverRef} type="button" className="tax-edition-cta" aria-expanded={expanded} aria-controls={expanded ? "tax-edition-reader" : undefined} onClick={()=>{if(expanded)closeEdition();else toggle();}}>
-          <Icon name="file" size={17}/><span>{expanded?'Close daily edition':'Explore today’s intelligence'}</span><small>{minutes} min read</small><Icon name={expanded?'chevL':'arrowRight'} size={17}/>
-        </button>
+
       </div>
       {lead && <button type="button" className="tax-edition-preview" key={editionItemId(lead)} onClick={() => openStory(lead)}>
         <CardVisual item={lead} className="tax-edition-preview-visual" label={isResearch(lead)}/>
         <div className="tax-edition-preview-copy"><span>{followLabel(lead) || 'IN THE SPOTLIGHT'}</span><strong>{researchArtifactTitle(lead)}</strong><small>Open dossier <Icon name="arrowRight" size={12}/></small></div>
       </button>}
+      <div className="tax-edition-tiles" role="group" aria-label="Daily intelligence sections">
+        {tiles.map(tile=>{
+          const open = expanded && activeTile === tile.id;
+          return <button key={tile.id} ref={node=>{tileRefs.current[tile.id]=node;}} type="button"
+            className={'tax-edition-tile'+(tile.id==='summary'?' is-summary':'')+(open?' is-active':'')}
+            aria-expanded={open} aria-controls={open?'tax-edition-reader':undefined}
+            onClick={()=>toggle(tile.id)}>
+            <span className="tax-edition-tile-label"><Icon name={tile.icon} size={16}/>{tile.label}</span>
+            <span className="tax-edition-tile-bottom">
+              {tile.id==='summary' ? <span className="tax-edition-estimate"><Icon name="clock" size={13}/>{tile.value}</span> : <strong>{tile.value}</strong>}
+              <span className="tax-edition-tile-chevron" aria-hidden="true"><Icon name="chevD" size={16}/></span>
+            </span>
+          </button>;
+        })}
+      </div>
     </div>
-    {expanded && <div id="tax-edition-reader" className="tax-edition-reader">
-      <header className="tax-edition-reader-head"><div><span>THE DAILY EDITION</span><h4>The industry briefing</h4><p>Key developments at a glance. Open a dossier for the full context.</p></div><button type="button" className="tax-edition-close" onClick={closeEdition} aria-label="Close daily edition"><Icon name="x" size={18}/></button></header>
+    {expanded && <div id="tax-edition-reader" className="tax-edition-reader" role="region" aria-label="Daily intelligence briefing">
+      <header className="tax-edition-reader-head"><div><span>THE DAILY EDITION</span><h4>{selected==='all'?'The industry briefing':SECTIONS.find(group=>group.id===selected)?.title}</h4><p>Key developments at a glance. Open a dossier for the full context.</p></div><button type="button" className="tax-edition-close" onClick={closeEdition} aria-label="Close daily edition"><Icon name="x" size={18}/></button></header>
       <div className="tax-edition-reader-tools">
         {!edition.personalization_paused && <div className="tax-edition-progress"><span><Icon name="file" size={13}/> Edition progress</span><div className="tax-edition-progress-track" role="progressbar" aria-label="Stories explored or opened" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><i style={{width:progress + "%"}}/></div><strong>{exploredCount} / {all.length} explored</strong></div>}
       <nav className="tax-edition-nav" aria-label="Daily intelligence sections">
         <button type="button" aria-pressed={selected==='all'} onClick={()=>setFilter('all')}>Full edition <span>{all.length}</span></button>
-        {tabs.map(group=><button key={group.id} type="button" aria-pressed={selected===group.id} onClick={()=>setFilter(group.id)}><Icon name={group.icon} size={14}/>{group.title}<span>{group.id==='following'?followCount:(section[group.id]||[]).length}</span></button>)}
+        {tabs.filter(group=>!edition.personalization_paused || group.id!=='following').map(group=><button key={group.id} type="button" aria-pressed={selected===group.id} onClick={()=>setFilter(group.id)}><Icon name={group.icon} size={14}/>{group.title}<span>{group.id==='following'?followCount:(section[group.id]||[]).length}</span></button>)}
       </nav>
       </div>
       <div className="tax-edition-groups">{groups.map((group,groupIndex)=><section key={group.id} className={'tax-edition-group tone-'+group.tone}>
         <div className="tax-edition-group-head"><div className="tax-edition-group-icon"><Icon name={group.icon} size={20}/></div><div><h5>{group.title}</h5><p>{group.description}</p></div><span>{String(group.rows.length).padStart(2,'0')}</span></div>
-        <div className="tax-bulletin-list">{group.rows.map((item,index)=><EditionBulletin key={editionItemId(item)} item={item} index={groups.slice(0,groupIndex).reduce((n,g)=>n+g.rows.length,0)+index} onOpen={openStory}/>)}</div>
+        {group.rows.length ? <div className="tax-bulletin-list">{group.rows.map((item,index)=><EditionBulletin key={editionItemId(item)} item={item} index={groups.slice(0,groupIndex).reduce((n,g)=>n+g.rows.length,0)+index} onOpen={openStory}/>)}</div> :
+          <div className="tax-edition-empty">
+            <p>{group.id==='following'?'No followed developments in this edition yet.':'No emerging signals in this edition yet.'}</p>
+            {group.id==='following' && onFollowing && <button type="button" onClick={onFollowing}>View followed stories <Icon name="arrowRight" size={14}/></button>}
+          </div>}
       </section>)}</div>
       {!edition.personalization_paused && <footer className="tax-edition-footer"><span>Following is private to you. Related stories are similarity-based, not verified event updates.</span>{onFollowing && <button type="button" onClick={onFollowing}>View all followed stories <Icon name="arrowRight" size={14}/></button>}</footer>}
     </div>}
