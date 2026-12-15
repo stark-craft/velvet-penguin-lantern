@@ -25,7 +25,7 @@ import useAutoDismiss from './shared/useAutoDismiss.js';
 import CreateNewsDrafts from './create-news/CreateNewsDrafts.jsx';
 import CreateNewsLanding from './create-news/CreateNewsLanding.jsx';
 import CreateNewsPreview from './create-news/CreateNewsPreview.jsx';
-import { composeLeadershipCover, DEFAULT_PORTRAIT_FRAME, portraitFrame } from './samsung-news/leadershipPortrait.js';
+import { composeLeadershipCover, DEFAULT_PORTRAIT_FRAME, portraitFrame } from './samsung-news/leadershipPortraitModel.js';
 import CreateNewsStoryEditor from './create-news/CreateNewsStoryEditor.jsx';
 import OriginalDocumentPreview from './create-news/OriginalDocumentPreview.jsx';
 import SriCreateOptions from './create-news/SriCreateOptions.jsx';

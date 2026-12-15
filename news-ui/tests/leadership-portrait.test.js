@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { portraitGeometry, portraitFrame, isFramedPortrait, PORTRAIT_FILENAME, PORTRAIT_WIDTH, PORTRAIT_HEIGHT } from '../src/sampark/samsung-news/leadershipPortrait.js';
+import { portraitGeometry, portraitFrame, isFramedPortrait, PORTRAIT_FILENAME, PORTRAIT_WIDTH, PORTRAIT_HEIGHT } from '../src/sampark/samsung-news/leadershipPortraitModel.js';
 test('default fit preserves all pixels of a tall portrait',()=>{
   const g=portraitGeometry(718,960,{});
   assert.equal(g.sy,0); assert.equal(g.sh,960);

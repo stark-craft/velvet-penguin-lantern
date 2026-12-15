@@ -1,4 +1,4 @@
-import { DEFAULT_PORTRAIT_FRAME, portraitFrame } from '../samsung-news/leadershipPortrait.js';
+import { DEFAULT_PORTRAIT_FRAME, portraitFrame } from '../samsung-news/leadershipPortraitModel.js';
 
 export const URL_LIMIT = 20;
 

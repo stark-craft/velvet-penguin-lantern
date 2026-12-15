@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { contentUrl } from '../../shared/deployment.js';
-import { PORTRAIT_WIDTH, PORTRAIT_HEIGHT, DEFAULT_PORTRAIT_FRAME, portraitFrame, isFramedPortrait, drawPortrait, loadPortraitImage } from './leadershipPortrait.js';
+import { PORTRAIT_WIDTH, PORTRAIT_HEIGHT, DEFAULT_PORTRAIT_FRAME, portraitFrame, isFramedPortrait, drawPortrait, loadPortraitImage } from './leadershipPortraitModel.js';
 import './leadership-portrait.css';
 
 export function LeadershipPortrait({ url, name, frame, alt = '' }) {
