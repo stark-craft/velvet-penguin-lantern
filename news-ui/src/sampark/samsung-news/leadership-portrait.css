@@ -38,3 +38,11 @@
 @media(hover:none){.tax-leader-nav{opacity:.75}.tax-leader-nav button{pointer-events:auto}}
 @media(max-width:760px){.tax-leadership-card.samsung-leadership-hero{height:auto;grid-template-columns:minmax(0,1fr)}.tax-leadership-card .samsung-leadership-image{height:240px}.tax-leadership-card .samsung-leadership-copy{padding:22px}.tax-leader-editor{grid-template-columns:minmax(0,1fr)}.tax-leader-drag{max-width:238px}}
 @media(prefers-reduced-motion:reduce){.tax-leader-nav{transition:none}}
+
+/* The story cover grid has a side action column; leadership needs the full
+   editor width so the portrait and sliders are usable at every breakpoint. */
+.sampark-create-image-preview.is-leadership{grid-template-columns:minmax(0,1fr);align-items:start}
+.sampark-create-image-preview.is-leadership>.tax-leader-editor{display:grid;grid-template-columns:minmax(140px,238px) minmax(0,1fr);gap:20px}
+.sampark-create-image-preview.is-leadership>div:not(.tax-leader-editor){display:flex;flex-wrap:wrap;gap:9px}
+.tax-leadership-card .samsung-leadership-read:disabled{opacity:1;cursor:default}
+@media(max-width:760px){.sampark-create-image-preview.is-leadership>.tax-leader-editor{grid-template-columns:minmax(0,1fr)}}

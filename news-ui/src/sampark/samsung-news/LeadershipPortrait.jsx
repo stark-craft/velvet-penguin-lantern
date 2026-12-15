@@ -18,7 +18,10 @@ export function LeadershipPortrait({ url, name, frame, alt = '' }) {
     return () => { alive = false; };
   }, [src, editing]);
   useEffect(() => {
-    if (editing && image && canvasRef.current) drawPortrait(canvasRef.current.getContext('2d'), image, {zoom,x,y}, framed);
+    if (editing && image && canvasRef.current) {
+      try { drawPortrait(canvasRef.current.getContext('2d'), image, {zoom,x,y}, framed); }
+      catch { setFailed(true); }
+    }
   }, [editing,image,zoom,x,y,framed]);
   return <div className="tax-leader-portrait">
     {!src || failed ? <span className="tax-leader-photo-placeholder">{failed ? 'Portrait unavailable' : 'Leadership portrait'}</span> :

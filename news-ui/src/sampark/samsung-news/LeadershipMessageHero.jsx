@@ -29,7 +29,7 @@ export function LeadershipMessageCard({ item, onOpen, portraitFrame, coverName, 
 
 export default function LeadershipMessageHero({ items = [], onOpen }) {
   const [selectedKey, setSelectedKey] = useState('');
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);

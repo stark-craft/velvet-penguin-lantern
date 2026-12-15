@@ -121,7 +121,7 @@ export default function CreateNewsStoryEditor({
             <div className="sampark-create-image-heading"><div><strong>Cover image {coverRequired && <em>Required</em>}</strong><p>JPG, PNG or WebP · 10 MB maximum · {isLeadership ? 'Portrait framing' : '16:9 crop'}</p></div>{hasCover && <span>{coverMeta.width ? `${coverMeta.width} × ${coverMeta.height}` : 'Ready'}</span>}</div>
             <input ref={fileInputRef} accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="sr-only" onChange={(event) => onChooseCover(event.target.files?.[0])} type="file" />
             {hasCover ? (
-              <div className="sampark-create-image-preview">
+              <div className={`sampark-create-image-preview${isLeadership ? ' is-leadership' : ''}`}>
                 {isLeadership ? <LeadershipPortraitEditor url={coverPreview} name={coverMeta.name} value={form.portraitFrame} onChange={portraitFrame=>patch({portraitFrame})} disabled={!isEditable} /> : <img alt="Selected cover preview" src={coverPreview} />}
                 <div><button className="sampark-create-secondary" disabled={!isEditable} onClick={() => fileInputRef.current?.click()} type="button">Replace image</button><button className="sampark-create-link-danger" disabled={!isEditable} onClick={onRemoveCover} type="button">Remove</button></div>
               </div>
