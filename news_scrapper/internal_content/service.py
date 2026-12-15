@@ -101,7 +101,7 @@ def _base_record(owner_id: str, content_type: str, fields: dict) -> dict:
         "owner_id": owner_id,
         "content_type": safe_type,
         "layout": layout if layout in LAYOUTS else default_layout,
-        "display_section": display_section if display_section in DISPLAY_SECTIONS else default_section,
+        "display_section": (display_section if display_section in DISPLAY_SECTIONS else default_section) if safe_type == "leadership" else "srid",
         "title": _clean(fields.get("title"), TITLE_MAX),
         "summary": _clean(fields.get("summary"), SUMMARY_MAX),
         "body": _clean(fields.get("body")),
@@ -224,7 +224,7 @@ def update_draft(owner_id: str, record_id: str, fields: dict) -> dict:
             "team": _clean(fields.get("team"), FIELD_MAX["team"]),
             "author": _clean(fields.get("author"), FIELD_MAX["author"]),
             "layout": _clean(fields.get("layout"), 40) if _clean(fields.get("layout"), 40) in LAYOUTS else record.get("layout", "two-column"),
-            "display_section": _clean(fields.get("display_section"), 40) if _clean(fields.get("display_section"), 40) in DISPLAY_SECTIONS else record.get("display_section", "srid"),
+            "display_section": (_clean(fields.get("display_section"), 40) if _clean(fields.get("display_section"), 40) in DISPLAY_SECTIONS else record.get("display_section", "hero")) if record.get("content_type") == "leadership" else "srid",
             "publish_at": _optional_timestamp(fields.get("publish_at")),
             "expires_at": _optional_timestamp(fields.get("expires_at")),
             "updated_at": utc_now(),
@@ -502,20 +502,10 @@ def publish_record(record_id: str) -> dict:
         record["previous_status"] = "submitted"
         record["reviewed_at"] = now
         record["updated_at"] = now
-        # Leadership messages are a channel of one: publishing a new vision
-        # retires the previous one so readers never see two competing visions.
-        retired_ids: list[str] = []
-        if record["content_type"] == "leadership":
-            for other_id, other in items.items():
-                if (
-                    other_id != record_id
-                    and isinstance(other, dict)
-                    and other.get("content_type") == "leadership"
-                    and other.get("status") == "published"
-                ):
-                    other["status"] = "archived"
-                    other["updated_at"] = now
-                    retired_ids.append(other_id)
+        # Publishing a leadership message must never archive another author’s
+        # published message. Explicit archive/delete actions retain their rules.
+        if record.get("content_type") != "leadership":
+            record["display_section"] = "srid"
         items[record_id] = record
         storage.write_records(items)
     _add_owner_notification(str(record.get("owner_id") or ""), "published", record)

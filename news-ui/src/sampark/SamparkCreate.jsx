@@ -242,7 +242,7 @@ export default function SamparkCreate({
         summary: form.summary || record.summary || '',
         category: record.category || form.category || 'General',
         layout: form.layout,
-        displaySection: form.displaySection,
+        displaySection: 'srid',
       };
       setForm(imported);
       setCleanSnapshot(cleanCreateSnapshot(imported, record.cover?.url || ''));
@@ -261,7 +261,7 @@ export default function SamparkCreate({
 
   const persistDraft = async () => {
     if (!isEditable) throw new Error('This record is read-only in its current state.');
-    const fields = { ...form, contentType };
+    const fields = { ...form, contentType, displaySection: contentType === 'leadership' && form.displaySection === 'hero' ? 'hero' : 'srid' };
     let record;
     if (form.id) {
       try {
@@ -274,7 +274,7 @@ export default function SamparkCreate({
       record = await createContributionDraft(fields);
     }
     if (coverFile) record = await uploadContributionCover(record.id, coverFile, 0.5, 0.5);
-    const savedForm = { ...formFromContribution(record), layout: form.layout, displaySection: form.displaySection };
+    const savedForm = { ...formFromContribution(record), layout: form.layout, displaySection: fields.displaySection };
     const savedCover = record.cover?.url || (coverFile ? coverPreview : '');
     setForm(savedForm);
     setRecordStatus(record.status || 'draft');

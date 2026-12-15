@@ -37,6 +37,7 @@ export default function CreateNewsStoryEditor({
   const isLeadership = contentType === 'leadership';
   const title = isLeadership ? 'Leadership Message' : contentType === 'announcement' ? 'Announcement' : 'Create Story';
   const coverRequired = contentType !== 'announcement';
+  const displaySection = isLeadership && form.displaySection === 'hero' ? 'hero' : 'srid';
 
   return (
     <div className="sampark-create-composer">
@@ -79,16 +80,16 @@ export default function CreateNewsStoryEditor({
         )}
 
         <section className="sampark-create-form" aria-label={`${title} editor`}>
-          <fieldset className="sampark-create-section-choice" disabled={!isEditable || !isStory}>
+          <fieldset className="sampark-create-section-choice" disabled={!isEditable}>
             <legend>Choose Display Section</legend>
-            <p>{isStory ? 'Choose the presentation you want the review desk to consider.' : 'This format uses its established SRI-D placement.'}</p>
+            <p>{isLeadership ? 'Hero Banner adds this message to the leadership carousel without replacing existing messages.' : 'Hero Banner is reserved for leadership messages. This content appears in SRI-D News.'}</p>
             <div>
-              <label className={form.displaySection === 'hero' ? 'is-selected' : ''}>
-                <input checked={form.displaySection === 'hero'} name="create-display-section" onChange={() => patch({ displaySection: 'hero' })} type="radio" />
+              <label className={!isLeadership ? 'is-disabled' : displaySection === 'hero' ? 'is-selected' : ''}>
+                <input checked={displaySection === 'hero'} disabled={!isLeadership} name="create-display-section" onChange={() => { if (isLeadership) patch({ displaySection: 'hero' }); }} type="radio" />
                 <span><Icon name="star" size={15} /><strong>Hero Banner</strong></span>
               </label>
-              <label className={form.displaySection === 'srid' ? 'is-selected' : ''}>
-                <input checked={form.displaySection === 'srid'} name="create-display-section" onChange={() => patch({ displaySection: 'srid' })} type="radio" />
+              <label className={displaySection === 'srid' ? 'is-selected' : ''}>
+                <input checked={displaySection === 'srid'} name="create-display-section" onChange={() => patch({ displaySection: 'srid' })} type="radio" />
                 <span><Icon name="layers" size={15} /><strong>SRI-D News</strong></span>
               </label>
             </div>

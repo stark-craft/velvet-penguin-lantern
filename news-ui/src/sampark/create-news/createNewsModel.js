@@ -54,7 +54,7 @@ export function formFromContribution(record = {}) {
     author: record.author || '',
     team: record.team || '',
     layout: record.layout || blankCreateForm(contentType).layout,
-    displaySection: record.displaySection || blankCreateForm(contentType).displaySection,
+    displaySection: contentType === 'leadership' && (record.displaySection || record.display_section) !== 'srid' ? 'hero' : 'srid',
   };
 }
 

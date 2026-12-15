@@ -1,7 +1,7 @@
 import { contentUrl } from '../../shared/deployment.js';
 import { normalizeList } from '../../news-scrapper/utils/normalize.js';
 import {
-  activeLeadership, coverUrl, groupSignalsByDate, rankTrending, resolveInternalImage,
+  coverUrl, groupSignalsByDate, rankTrending, resolveInternalImage,
 } from '../../news-scrapper/internal/samsungInternalModel.js';
 
 export const SAMPARK_SAMSUNG_CHANNELS = [
@@ -34,15 +34,32 @@ function recordContentType(record) {
 }
 function recordDisplaySection(record) {
   const value = String(record?.displaySection ?? record?.display_section ?? '').trim().toLowerCase();
-  if (value === 'hero' || value === 'srid') return value;
+  if (recordContentType(record) !== 'leadership') return 'srid';
   // Compatibility: leadership historically defaults to Hero.
-  return recordContentType(record) === 'leadership' ? 'hero' : 'srid';
+  return value === 'srid' ? 'srid' : 'hero';
 }
 function signalContentType(item) {
   return String(item?.contentType ?? item?.content_type ?? item?.samsung_internal_kind ?? '').trim().toLowerCase();
 }
 function recordStamp(record) {
   return record?.publishedAt || record?.published_at || record?.updatedAt || record?.updated_at || '';
+}
+// Prefer an explicitly identified MD message; otherwise preserve the original
+// first message by oldest publication date. Later leaders append, not replace.
+function isManagingDirectorMessage(record) {
+  const label = [record?.title, record?.designation, record?.role, record?.author]
+    .filter(Boolean).join(' ');
+  return /\b(?:managing\s+director|m\.?\s*d\.?)\b/i.test(label);
+}
+export function selectLeadershipSlides(records) {
+  return dedupe((records || []).filter(record =>
+    record?.status === 'published' && !record.archived_at &&
+    recordContentType(record) === 'leadership' && recordDisplaySection(record) === 'hero'
+  ).sort((a,b) =>
+    Number(isManagingDirectorMessage(b)) - Number(isManagingDirectorMessage(a)) ||
+    (Date.parse(recordStamp(a)) || 0) - (Date.parse(recordStamp(b)) || 0) ||
+    String(a.id || '').localeCompare(String(b.id || ''))
+  ).map(publishedRecordToSignal));
 }
 function itemStamp(item) {
   const value = item?.published_at || item?.first_seen || item?.date || '';
@@ -162,13 +179,7 @@ export function buildSamparkSamsungModel({ feed, published }) {
   const feedPublishedSignals = publishedSignals.filter((item) =>
     !(signalContentType(item) === 'leadership' && item.displaySection === 'hero'));
   const internalItems = newestFirst(dedupe([...inside, ...feedPublishedSignals]));
-  const heroLeadershipRecords = publishedRecords.filter((record) =>
-    recordContentType(record) === 'leadership' && recordDisplaySection(record) === 'hero');
-  const leadershipRecord = activeLeadership(heroLeadershipRecords);
-  const leadershipSignal = leadershipRecord ? publishedRecordToSignal(leadershipRecord) : null;
-  const internalTrending = rankTrending(internalItems.filter((item) =>
-    signalContentType(item) !== 'leadership'));
-  const internalHero = dedupe([leadershipSignal, ...internalTrending]).filter(Boolean).slice(0, 5);
+  const internalHero = selectLeadershipSlides(publishedRecords);
   const internalStream = rankTrending(internalItems.filter((item) =>
     signalContentType(item) !== 'leadership')).slice(0, 10);
   return {

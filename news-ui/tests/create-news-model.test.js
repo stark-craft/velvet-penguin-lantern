@@ -35,7 +35,10 @@ test('Create forms choose sensible SRI-D defaults and retain saved placement', (
     title: 'Display roadmap',
   });
   assert.equal(saved.layout, 'list-view');
-  assert.equal(saved.displaySection, 'hero');
+  assert.equal(saved.displaySection, 'srid');
+  assert.equal(formFromContribution({contentType: 'announcement', displaySection: 'hero'}).displaySection, 'srid');
+  assert.equal(formFromContribution({contentType: 'leadership', displaySection: 'hero'}).displaySection, 'hero');
+  assert.equal(formFromContribution({contentType: 'leadership', displaySection: 'srid'}).displaySection, 'srid');
   assert.equal(saved.title, 'Display roadmap');
 });
 

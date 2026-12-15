@@ -281,8 +281,8 @@ export default function SamsungChannelContent({
   return (
     <div className={`samsung-channel-content${isInternal ? ' is-internal' : ''}${isLocal ? ' is-local' : ''}${isWorldCompact ? ' is-world-compact' : ''}`}>
       <div className="tsan-featured-rail samsung-news-featured-rail">
-        {isInternal && heroItems?.[0]?.contentType === 'leadership' ? (
-          <LeadershipMessageHero item={heroItems[0]} onOpen={onOpen} />
+        {isInternal ? (
+          <LeadershipMessageHero items={heroItems} onOpen={onOpen} />
         ) : (
           <FeaturedCarousel items={heroItems} onOpen={onOpen} showRegionTag={!hideScopeBadge} />
         )}

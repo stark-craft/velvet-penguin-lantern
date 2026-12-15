@@ -338,3 +338,6 @@ html[data-theme="dark"] .sampark-create-sticky-footer { border-color: #3a3a50; b
 @media (prefers-reduced-motion: reduce) {
   .sampark-create-path-card, .sampark-create-job-progress span { transition: none; }
 }
+
+.sampark-create-section-choice label.is-disabled { cursor: not-allowed; opacity: .48; }
+.sampark-create-section-choice label:has(input:focus-visible) > span { outline: 2px solid #1428a0; outline-offset: 2px; }

@@ -1488,3 +1488,12 @@ Keep reload inside the reader; do not reload the Samsung News page.
   line-height: 1.4;
   white-space: nowrap;
 }
+
+/* Leadership carousel preserves the existing portrait/message banner geometry. */
+.samsung-news-page .samsung-leadership-hero.is-empty { grid-template-columns: minmax(0, 1fr); }
+.samsung-news-page .samsung-leadership-controls { display: flex; align-items: center; gap: 5px; margin-right: auto; flex-wrap: wrap; }
+.samsung-news-page .samsung-leadership-controls button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; min-height: 26px; padding: 4px; border: 1px solid #dce1ea; border-radius: 6px; color: #1428a0; background: transparent; cursor: pointer; font-size: 11px; }
+.samsung-news-page .samsung-leadership-controls button:focus-visible { outline: 2px solid #1428a0; outline-offset: 2px; }
+.samsung-news-page .samsung-leadership-position { color: #667085; font-size: 11px; white-space: nowrap; }
+.samsung-news-page .samsung-leadership-controls .samsung-leadership-play { padding-inline: 7px; }
+@media (max-width: 600px) { .samsung-news-page .samsung-leadership-controls { margin-right: 0; } }
