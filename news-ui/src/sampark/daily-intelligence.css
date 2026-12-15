@@ -75,32 +75,34 @@ html[data-theme="dark"] .tax-edition .tax-edition-explored{color:#8edac5}
   --edition-panel:#f2f4f7;--edition-card:#fff;--edition-ink:#233249;
   --edition-muted:#657185;--edition-line:#dce2ea;--edition-accent:#253e86;
   --edition-active:#f9faff;--edition-active-line:#a8b8e2;
-  margin:8px 0 24px;border:1px solid var(--edition-line);border-radius:14px;background:var(--edition-panel);color:var(--edition-ink)
+  margin:12px 0 24px;border:1px solid var(--edition-line);border-radius:16px;background:var(--edition-panel);color:var(--edition-ink);container-type:inline-size
 }
-.tax-edition-v2 .tax-edition-cover{grid-template-columns:minmax(0,1fr) minmax(210px,30%);align-items:center;gap:16px 24px;padding:22px 24px 18px;background:transparent;color:var(--edition-ink)}
-.tax-edition-v2 .tax-edition-main{gap:9px}
-.tax-edition-v2 .tax-edition-masthead{justify-content:flex-start;gap:6px 16px;color:var(--edition-muted);font-size:10px;letter-spacing:.075em}
-.tax-edition-v2 .tax-edition-main h3{font-size:clamp(25px,3vw,35px);line-height:1.15;color:var(--edition-ink);letter-spacing:-.035em}
+/* Keep the pre-redesign desktop cover grid, padding, typography and full
+   height spotlight geometry. Only the left-hand controls are rearranged.
+   Original removed CTA used ~39px plus a 12px flex gap; reserve that space
+   above the tiles to keep them aligned lower without shrinking the cover. */
+.tax-edition-v2 .tax-edition-cover{background:transparent;color:var(--edition-ink)}
+.tax-edition-v2 .tax-edition-masthead{color:var(--edition-muted)}
+.tax-edition-v2 .tax-edition-main h3{color:var(--edition-ink)}
 .tax-edition-v2 .tax-edition-main h3>span{color:var(--edition-accent)}
-.tax-edition-v2 .tax-edition-main>p{font-size:13px;color:var(--edition-muted);line-height:1.55;max-width:58ch}
-.tax-edition-v2 .tax-edition-preview{display:grid;grid-template-columns:minmax(76px,36%) minmax(0,1fr);align-self:center;min-height:100px;max-height:none;border:1px solid var(--edition-line);background:var(--edition-card);color:var(--edition-ink);border-radius:10px}
+.tax-edition-v2 .tax-edition-main>p{color:var(--edition-muted)}
+.tax-edition-v2 .tax-edition-preview{border-color:var(--edition-line);background:var(--edition-card);color:var(--edition-ink)}
 .tax-edition-v2 .tax-edition-preview:hover{border-color:var(--edition-active-line)}
-.tax-edition-v2 .tax-edition-preview-visual{height:100%;min-height:100px;max-height:none}
-.tax-edition-v2 .tax-edition-preview-copy{padding:10px 12px;gap:5px}
-.tax-edition-v2 .tax-edition-preview-copy>span{color:var(--edition-accent);font-size:9px}
-.tax-edition-v2 .tax-edition-preview-copy strong{font-size:13px;line-height:1.35;-webkit-line-clamp:3}
-.tax-edition-v2 .tax-edition-preview-copy small{font-size:10px;color:var(--edition-muted)}
-.tax-edition-v2 .tax-edition-tiles{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;min-width:0}
-.tax-edition-v2 .tax-edition-tile{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-width:0;min-height:80px;text-align:left;padding:12px 14px;border:1px solid var(--edition-line);border-radius:10px;background:var(--edition-card);color:var(--edition-ink);cursor:pointer;transition:background .16s,border-color .16s,box-shadow .16s}
+.tax-edition-v2 .tax-edition-preview-copy>span{color:var(--edition-accent)}
+.tax-edition-v2 .tax-edition-preview-copy small{color:var(--edition-muted)}
+.tax-edition-v2 .tax-edition-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;min-width:0;margin:4px 0;padding-top:51px}
+.tax-edition-v2 .tax-edition-tiles:has(> :nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+.tax-edition-v2 .tax-edition-tile{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:5px;min-width:0;min-height:70px;text-align:left;padding:10px 9px;border:1px solid var(--edition-line);border-radius:10px;background:var(--edition-card);color:var(--edition-ink);cursor:pointer;transition:background .16s,border-color .16s,box-shadow .16s}
 .tax-edition-v2 .tax-edition-tile:hover{border-color:var(--edition-active-line);box-shadow:0 2px 8px #17233b0b}
 .tax-edition-v2 .tax-edition-tile.is-active{border-color:var(--edition-active-line);background:var(--edition-active);box-shadow:0 2px 7px #17233b0c}
-.tax-edition-v2 .tax-edition-tile-label{display:flex;align-items:center;gap:7px;color:var(--edition-muted);font-size:11px;line-height:1.4;font-weight:650}
-.tax-edition-v2 .tax-edition-tile-label svg{flex:none;color:var(--edition-accent)}
-.tax-edition-v2 .tax-edition-tile-bottom{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:27px}
-.tax-edition-v2 .tax-edition-tile-bottom>strong{font-size:24px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}
-.tax-edition-v2 .tax-edition-tile.is-summary .tax-edition-tile-label{font-size:13px;color:var(--edition-ink);font-weight:750}
-.tax-edition-v2 .tax-edition-estimate{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--edition-muted);font-weight:600;white-space:nowrap}
-.tax-edition-v2 .tax-edition-tile-chevron{display:grid;place-items:center;width:23px;height:23px;flex:none;color:var(--edition-muted);transition:transform .16s}
+.tax-edition-v2 .tax-edition-tile-label{display:flex;align-items:center;gap:4px;color:var(--edition-muted);font-size:11px;line-height:1.3;font-weight:650;overflow-wrap:normal}
+.tax-edition-v2 .tax-edition-tile-label svg{width:13px;height:13px;flex:none;color:var(--edition-accent)}
+.tax-edition-v2 .tax-edition-tile-bottom{display:flex;align-items:center;justify-content:space-between;gap:3px;min-height:27px}
+.tax-edition-v2 .tax-edition-tile-bottom>strong{font-size:27px;line-height:1;font-weight:650;font-variant-numeric:tabular-nums}
+.tax-edition-v2 .tax-edition-tile.is-summary .tax-edition-tile-label{font-size:11px;color:var(--edition-ink);font-weight:750}
+.tax-edition-v2 .tax-edition-estimate{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--edition-muted);font-weight:600;white-space:nowrap}
+.tax-edition-v2 .tax-edition-estimate svg{width:12px;height:12px;flex:none}
+.tax-edition-v2 .tax-edition-tile-chevron{display:grid;place-items:center;width:15px;height:20px;flex:none;color:var(--edition-muted);transition:transform .16s}
 .tax-edition-v2 .tax-edition-tile.is-active .tax-edition-tile-chevron{transform:rotate(180deg);color:var(--edition-accent)}
 .tax-edition-v2 .tax-edition-cover button:focus-visible{outline:2px solid var(--edition-accent);outline-offset:2px}
 .tax-edition-v2>.tax-edition-reader{position:relative;margin:0 24px;padding:18px 0 12px;background:transparent;color:var(--edition-ink);border-top:1px solid var(--edition-line);animation:tax-edition-reader-in .2s ease-out}
@@ -131,18 +133,20 @@ html[data-theme="dark"] .tax-edition .tax-edition-explored{color:#8edac5}
 .tax-edition-v2 .tax-edition-footer{border-color:var(--edition-line);color:var(--edition-muted)}
 .tax-edition-v2 .tax-edition-footer button{color:var(--edition-accent)}
 html[data-theme="dark"] .tax-edition-v2{--edition-panel:#222a38;--edition-card:#293242;--edition-ink:#e3e9f3;--edition-muted:#acb8cc;--edition-line:#3d485a;--edition-accent:#b2c4ff;--edition-active:#303b50;--edition-active-line:#8296ce}
+/* When the actual panel (not the window) is too narrow for four tiles
+   beside the spotlight, wrap only the tile row; preserve the original
+   spotlight responsive behavior and avoid clipping long labels. */
+@container(max-width:860px){
+  .tax-edition-v2 .tax-edition-tiles{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:0}
+}
 @media(max-width:840px){
-  .tax-edition-v2 .tax-edition-cover{padding:18px;gap:14px}
-  .tax-edition-v2 .tax-edition-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tax-edition-v2 .tax-edition-tiles{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:0}
   .tax-edition-v2>.tax-edition-reader{margin:0 18px}
 }
 @media(max-width:560px){
-  .tax-edition-v2 .tax-edition-cover{grid-template-columns:minmax(0,1fr);padding:15px;gap:12px}
-  .tax-edition-v2 .tax-edition-preview{grid-template-columns:88px minmax(0,1fr)}
   .tax-edition-v2 .tax-edition-tiles{gap:8px}
-  .tax-edition-v2 .tax-edition-tile{padding:10px;min-height:76px;gap:7px}
-  .tax-edition-v2 .tax-edition-tile-label{font-size:10px;gap:5px}
-  .tax-edition-v2 .tax-edition-tile.is-summary .tax-edition-tile-label{font-size:12px}
+  .tax-edition-v2 .tax-edition-tile{padding:9px;min-height:68px}
+  .tax-edition-v2 .tax-edition-tile-bottom>strong{font-size:22px}
   .tax-edition-v2>.tax-edition-reader{margin:0 15px}
   .tax-edition-v2 .tax-edition-reader .tax-bulletin-list{padding:0 12px}
   .tax-edition-v2 .tax-edition-reader .tax-bulletin-row{gap:8px;padding:12px 0}

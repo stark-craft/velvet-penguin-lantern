@@ -364,27 +364,27 @@ export function DailyIntelligence({ edition, onOpen, onExpand, onFollowing }) {
         <div className="tax-edition-masthead"><span>TECHAXIS / THE DAILY EDITION</span><time dateTime={edition.date}>{date}</time></div>
         <h3 id="tax-edition-title">Your Daily Intelligence<span>.</span></h3>
         <p>{edition.personalization_paused ? 'A global view of significant news and emerging technology.' : 'The developments that matter to you, and the ones you shouldn’t miss.'}</p>
-
+        <div className="tax-edition-tiles" role="group" aria-label="Daily intelligence sections">
+          {tiles.map(tile=>{
+            const open = expanded && activeTile === tile.id;
+            return <button key={tile.id} ref={node=>{tileRefs.current[tile.id]=node;}} type="button"
+              className={'tax-edition-tile'+(tile.id==='summary'?' is-summary':'')+(open?' is-active':'')}
+              aria-expanded={open} aria-controls={open?'tax-edition-reader':undefined}
+              onClick={()=>toggle(tile.id)}>
+              <span className="tax-edition-tile-label"><Icon name={tile.icon} size={16}/>{tile.label}</span>
+              <span className="tax-edition-tile-bottom">
+                {tile.id==='summary' ? <span className="tax-edition-estimate"><Icon name="clock" size={13}/>{tile.value}</span> : <strong>{tile.value}</strong>}
+                <span className="tax-edition-tile-chevron" aria-hidden="true"><Icon name="chevD" size={16}/></span>
+              </span>
+            </button>;
+          })}
+        </div>
       </div>
       {lead && <button type="button" className="tax-edition-preview" key={editionItemId(lead)} onClick={() => openStory(lead)}>
         <CardVisual item={lead} className="tax-edition-preview-visual" label={isResearch(lead)}/>
         <div className="tax-edition-preview-copy"><span>{followLabel(lead) || 'IN THE SPOTLIGHT'}</span><strong>{researchArtifactTitle(lead)}</strong><small>Open dossier <Icon name="arrowRight" size={12}/></small></div>
       </button>}
-      <div className="tax-edition-tiles" role="group" aria-label="Daily intelligence sections">
-        {tiles.map(tile=>{
-          const open = expanded && activeTile === tile.id;
-          return <button key={tile.id} ref={node=>{tileRefs.current[tile.id]=node;}} type="button"
-            className={'tax-edition-tile'+(tile.id==='summary'?' is-summary':'')+(open?' is-active':'')}
-            aria-expanded={open} aria-controls={open?'tax-edition-reader':undefined}
-            onClick={()=>toggle(tile.id)}>
-            <span className="tax-edition-tile-label"><Icon name={tile.icon} size={16}/>{tile.label}</span>
-            <span className="tax-edition-tile-bottom">
-              {tile.id==='summary' ? <span className="tax-edition-estimate"><Icon name="clock" size={13}/>{tile.value}</span> : <strong>{tile.value}</strong>}
-              <span className="tax-edition-tile-chevron" aria-hidden="true"><Icon name="chevD" size={16}/></span>
-            </span>
-          </button>;
-        })}
-      </div>
+
     </div>
     {expanded && <div id="tax-edition-reader" className="tax-edition-reader" role="region" aria-label="Daily intelligence briefing">
       <header className="tax-edition-reader-head"><div><span>THE DAILY EDITION</span><h4>{selected==='all'?'The industry briefing':SECTIONS.find(group=>group.id===selected)?.title}</h4><p>Key developments at a glance. Open a dossier for the full context.</p></div><button type="button" className="tax-edition-close" onClick={closeEdition} aria-label="Close daily edition"><Icon name="x" size={18}/></button></header>
