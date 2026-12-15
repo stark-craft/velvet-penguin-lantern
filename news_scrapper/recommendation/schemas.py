@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 
 class ViewerPreferences(BaseModel):
@@ -13,6 +13,7 @@ class ViewerPreferences(BaseModel):
     source_families: list[str] = Field(default_factory=list)
     regions: list[str] = Field(default_factory=lambda: ["balanced"])
     surprise_me: bool = True
+    show_research_artifacts: StrictBool = False
     remember_search_history: bool = True
 
 

@@ -297,6 +297,7 @@ export default function SamparkForYou({ active = true } = {}) {
   const actionLocks = useRef(new Set());
   const savedRequest = useRef(0);
   const dailyRequest = useRef(0);
+  const feedGeneration = useRef(0);
 
   useAutoDismiss(actionNotice, () => setActionNotice(null));
   const researchActions = useResearchFeedActions({ active, items, onNotice: message => setActionNotice({ message }) });
@@ -331,7 +332,9 @@ export default function SamparkForYou({ active = true } = {}) {
 
   const loadFeed = useCallback(async () => {
     dailyRequest.current += 1;
+    const generation = ++feedGeneration.current;
     const result = await getForYou({ limit: 20 });
+    if (generation !== feedGeneration.current) return result;
     const normalized = normalizeList(result?.items || []);
     setFeed({ ...result, items: normalized });
     setItems(normalized);
@@ -351,11 +354,14 @@ export default function SamparkForYou({ active = true } = {}) {
 
   const loadMore = useCallback(async () => {
     if (!feed?.cursor || loadingMore) return;
+    const generation = feedGeneration.current;
     setLoadingMore(true);
     try {
       const result = await getForYou({ cursor: feed.cursor, limit: 20 });
+      if (generation !== feedGeneration.current) return;
       if (result?.cursor_reset) {
         const fresh = await getForYou({ limit: 20 });
+        if (generation !== feedGeneration.current) return;
         const normalized = normalizeList(fresh?.items || []);
         setFeed({ ...fresh, items: normalized });
         setItems(normalized);
@@ -369,9 +375,9 @@ export default function SamparkForYou({ active = true } = {}) {
       });
       setFeed((cur) => ({ ...cur, cursor: result?.cursor || null, total: result?.total ?? cur?.total, items: [...(cur?.items || []), ...nextItems] }));
     } catch (e) {
-      setError(e?.message || 'Could not load more.');
+      if (generation === feedGeneration.current) setError(e?.message || 'Could not load more.');
     } finally {
-      setLoadingMore(false);
+      if (generation === feedGeneration.current) setLoadingMore(false);
     }
   }, [feed?.cursor, loadingMore]);
 
@@ -848,7 +854,20 @@ export default function SamparkForYou({ active = true } = {}) {
       <SamparkPreferencesModal
         initial={preferences}
         onClose={() => setPrefsOpen(false)}
-        onSaved={next => setPreferences(next)}
+        onSaved={next => {
+          // Preference changes invalidate the ranked snapshot and pending pages.
+          feedGeneration.current += 1;
+          dailyRequest.current += 1;
+          setPreferences(next);
+          setOpenResearch(null);
+          setResearchSourceNotice('');
+          setFeed(null);
+          setItems([]);
+          setLoadingMore(false);
+          setError('');
+          setLoading(true);
+          setLoadAttempt(current => current + 1);
+        }}
         open={active && prefsOpen}
         taxonomy={status?.taxonomy}
       />

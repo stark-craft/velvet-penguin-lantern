@@ -142,8 +142,8 @@ export default function AllNewsPage({ capabilities=[], active=true, viewerName='
     () => selectImportantNews(filtered, {
       featured,
       votes,
-      limit: 12,
       minimumLikes: 1,
+      minimumCards: 5,
     }),
     [filtered, featured, votes],
   );

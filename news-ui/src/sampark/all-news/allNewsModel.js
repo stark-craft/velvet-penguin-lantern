@@ -45,7 +45,7 @@ export function selectFeatured(articles, limit = 5) {
 
   // Same ordering as the original FeedScreen sortForCarousel.
   const sorted = [...safe].sort((a, b) => {
-    const cov = (b?.source_count || 1) - (a?.source_count || 1);
+    const cov = coverageCount(b) - coverageCount(a);
     if (cov) return cov;
     const sc = scoreOf(b) - scoreOf(a);
     if (sc) return sc;
@@ -132,10 +132,26 @@ export function groupByDatePreservingOrder(articles) {
   return [...map.entries()];
 }
 
+/** Recover coverage from distinct publishers even if the reported count is stale. */
+export function coverageCount(item) {
+  const reported = Number(item?.source_count);
+  const list = [item?.sources, item?.source_list].flatMap(value => Array.isArray(value) ? value : []);
+  const publishers = new Set();
+  for (const source of list) {
+    let name = typeof source === 'string' ? source : source?.name || source?.source || source?.publisher;
+    if (!name || /^https?:\/\//i.test(String(name))) {
+      try { name = new URL(name || source?.url || source?.link).hostname.replace(/^www\./i, ''); }
+      catch { continue; }
+    }
+    const key = String(name).trim().toLowerCase();
+    if (key && key !== 'unknown') publishers.add(key);
+  }
+  return Math.max(1, Number.isFinite(reported) ? Math.floor(reported) : 1, publishers.size);
+}
+
 /** Importance signals. Hydrated reactions override stale article snapshots. */
 export function importanceSignals(item, votes = {}) {
-  const reported = Number(item?.source_count);
-  const sourceCount = Number.isFinite(reported) && reported > 0 ? Math.max(1, Math.floor(reported)) : Math.max(1, Array.isArray(item?.sources) ? item.sources.length : 1);
+  const sourceCount = coverageCount(item);
   const reaction = votes[articleKey(item)] || item?.reactions || {};
   const count = value => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
   const likes = count(reaction.like_count ?? item?.like_count);
@@ -146,26 +162,38 @@ export function importanceSignals(item, votes = {}) {
 }
 
 /**
- * A single like or multiple sources qualify. Personally liked items are
- * pinned and retained beyond the ordinary limit, even when already featured.
- * Chronological news is not modified.
+ * Keep qualifying non-hero stories and retain the existing personal-like pin.
+ * Fill sparse rails with a stable pseudorandom sample of other eligible news.
+ * Never fabricate reactions/coverage or reshuffle on reaction hydration.
  */
-export function selectImportantNews(articles, {featured=[], votes={}, limit=12, minimumLikes=1} = {}) {
+function fallbackOrder(key) {
+  let hash = 2166136261;
+  for (const char of String(key)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return hash >>> 0;
+}
+export function selectImportantNews(articles, {featured=[], votes={}, limit=Infinity, minimumLikes=1, minimumCards=5} = {}) {
   const featuredKeys = new Set(featured.map(articleKey).filter(Boolean));
   const featuredReferences = new Set(featured);
   const seen = new Set();
   const ranked = [];
+  const fallback = [];
   (articles || []).filter(Boolean).forEach((item,index)=>{
     const key = articleKey(item);
-    if (key && seen.has(key)) return;
+    const identity = key || item;
+    if (seen.has(identity)) return;
+    seen.add(identity);
     const signals = importanceSignals(item,votes);
     if (!signals.personal && (featuredReferences.has(item) || (key && featuredKeys.has(key)))) return;
-    if (!signals.personal && signals.sourceCount < 2 && signals.likes < minimumLikes) return;
-    if (key) seen.add(key);
-    ranked.push({item,index,...signals});
+    const row = {item,index,...signals};
+    if (!signals.personal && signals.sourceCount < 2 && signals.likes < minimumLikes) fallback.push(row);
+    else ranked.push(row);
   });
   ranked.sort((a,b)=> Number(b.personal)-Number(a.personal) || b.score-a.score ||
     publishedTime(b.item)-publishedTime(a.item) || scoreOf(b.item)-scoreOf(a.item) || a.index-b.index);
   const own = ranked.filter(x=>x.personal).length;
-  return ranked.slice(0,Math.max(own,Math.max(0,limit))).map(x=>x.item);
+  const cap = Math.max(own, Math.max(0, limit));
+  const selected = ranked.slice(0, cap);
+  const needed = Math.max(0, Math.min(cap, minimumCards) - selected.length);
+  fallback.sort((a,b)=> fallbackOrder(articleKey(a.item)) - fallbackOrder(articleKey(b.item)) || a.index-b.index);
+  return [...selected, ...fallback.slice(0, needed)].map(x=>x.item);
 }

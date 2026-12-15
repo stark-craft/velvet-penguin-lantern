@@ -14,6 +14,7 @@ export default function SamparkPreferencesModal({ open, onClose, taxonomy, initi
     source_families: initial?.source_families || [],
     regions: initial?.regions || ['balanced'],
     surprise_me: initial?.surprise_me !== false,
+    show_research_artifacts: initial?.show_research_artifacts === true,
   }));
 
   const pages = useMemo(() => [
@@ -33,6 +34,7 @@ export default function SamparkPreferencesModal({ open, onClose, taxonomy, initi
       source_families: initial?.source_families || [],
       regions: initial?.regions || ['balanced'],
       surprise_me: initial?.surprise_me !== false,
+      show_research_artifacts: initial?.show_research_artifacts === true,
     });
   }, [open, initial]);
 
@@ -79,6 +81,7 @@ export default function SamparkPreferencesModal({ open, onClose, taxonomy, initi
       source_families: families.length ? families : ['primary', 'research', 'tech_press', 'business_press', 'industry_trade', 'public_sector', 'india_regional'],
       regions: ['balanced'],
       surprise_me: true,
+      show_research_artifacts: false,
     });
   };
 
@@ -136,6 +139,10 @@ export default function SamparkPreferencesModal({ open, onClose, taxonomy, initi
                   ))}
                 </div>
               </div>
+              <label className="sampark-surprise">
+                <input checked={value.show_research_artifacts} onChange={(e) => setValue((c) => ({ ...c, show_research_artifacts: e.target.checked }))} type="checkbox" />
+                <span><strong>Research &amp; Developer Intelligence</strong><small>Include research papers, AI model listings, datasets, GitHub repositories and patents in For You. Regular AI news remains available without this option.</small></span>
+              </label>
               <label className="sampark-surprise">
                 <input checked={value.surprise_me} onChange={(e) => setValue((c) => ({ ...c, surprise_me: e.target.checked }))} type="checkbox" />
                 <span><strong>Surprise me</strong><small>Keep a small window open to signals outside your usual lane.</small></span>

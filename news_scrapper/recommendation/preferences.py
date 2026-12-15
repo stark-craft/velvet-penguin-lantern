@@ -82,6 +82,7 @@ def empty_state() -> dict[str, Any]:
             "source_families": [],
             "regions": ["balanced"],
             "surprise_me": True,
+            "show_research_artifacts": False,
             "completed_at": "",
             "professional_worlds": [],
             "onboarding_story_ids": [],
@@ -131,6 +132,9 @@ def sanitize_preferences(payload: dict[str, Any]) -> dict[str, Any]:
         base["regions"] = regions
     if "surprise_me" in payload:
         base["surprise_me"] = bool(payload.get("surprise_me"))
+    if "show_research_artifacts" in payload:
+        # Inferred interests and older profiles never opt in automatically.
+        base["show_research_artifacts"] = payload["show_research_artifacts"] is True
     from .adaptive import WORLDS
     if "professional_worlds" in payload:
         base["professional_worlds"] = keep(payload["professional_worlds"], WORLDS)

@@ -119,6 +119,13 @@ class RecommendationService:
         adaptive=False,
     ) -> dict[str, Any]:
         state = self.repository.read(viewer_key)
+        # Explicit content-format opt-in, independent of learned/selected topics.
+        # Filter before scoring, pagination and daily-edition generation.
+        if (state.get("preferences") or {}).get("show_research_artifacts") is not True:
+            articles = [item for item in articles if not (
+                isinstance(item, dict) and item.get("content_type") in
+                ("repository", "paper", "model", "dataset", "patent")
+            )]
         candidates = collect_candidates(
             articles,
             entitled_audiences=entitled_audiences,
@@ -133,7 +140,8 @@ class RecommendationService:
         cursor_reset = bool(cursor and not legacy_cursor and snapshot is None)
         preference_signature = hashlib.sha256(json.dumps(
             [state.get("preferences") or {},bool(state.get("personalization_paused")),
-             state.get("timing_resume_at") or "",state.get("search_history_updated_at") or "", bool(adaptive)],
+             state.get("timing_resume_at") or "",state.get("search_history_updated_at") or "", bool(adaptive),
+             "research-opt-in-v1"],
             sort_keys=True, default=str).encode()).hexdigest()
         if self.ranking_v2 and snapshot and snapshot.get("ranking_context") != preference_signature:
             snapshot = None

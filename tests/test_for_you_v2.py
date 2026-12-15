@@ -162,6 +162,40 @@ class ForYouV2Tests(unittest.TestCase):
             self.assertEqual(paused["mode"],"paused")
             self.assertFalse(paused["diagnostics"]["semantic_used"])
 
+    def test_research_artifacts_require_explicit_opt_in_across_pages_and_daily(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = ViewerRepository(Path(directory))
+            service = RecommendationService(repo, ranking_v2=True)
+            kinds = ("repository", "paper", "model", "dataset", "patent")
+            artifacts = [item("AI research " + kind, content_type=kind,
+                              artifact_id=kind, emerging_signal=True) for kind in kinds]
+            articles = self.articles + artifacts
+            repo.update_preferences("a", {"topics": ["ai_models"], "outcomes": ["research"],
+                                           "source_families": ["research"]})
+            self.assertIs(repo.read("a")["preferences"]["show_research_artifacts"], False)
+            first = service.build_feed("a", articles, [], adaptive=True, limit=50)
+            self.assertEqual(first["total"], len(self.articles))
+            self.assertTrue(all(row.get("content_type", "news") == "news" for row in first["items"]))
+            self.assertTrue(all(row.get("content_type", "news") == "news"
+                                for section in first["daily_intelligence"]["sections"].values() for row in section))
+            repo.update_preferences("a", {"show_research_artifacts": True})
+            repo.update_preferences("a", {"surprise_me": False})
+            self.assertIs(repo.read("a")["preferences"]["show_research_artifacts"], True)
+            enabled = service.build_feed("a", articles, [], adaptive=True, limit=1)
+            self.assertEqual(enabled["total"], len(articles))
+            self.assertTrue(enabled["cursor"])
+            rest = service.build_feed("a", articles, [], adaptive=True, cursor=enabled["cursor"], limit=50)
+            self.assertEqual({row.get("content_type") for row in enabled["items"] + rest["items"]
+                              if row.get("artifact_id")}, set(kinds))
+            self.assertIs(repo.read("b")["preferences"]["show_research_artifacts"], False)
+            repo.update_preferences("a", {"show_research_artifacts": False})
+            disabled = service.build_feed("a", articles, [], adaptive=True, cursor=enabled["cursor"], limit=50)
+            self.assertTrue(disabled["cursor_reset"])
+            self.assertEqual(disabled["total"], len(self.articles))
+            self.assertTrue(all(not row.get("artifact_id") for row in disabled["items"]))
+            self.assertTrue(all(not row.get("artifact_id")
+                                for section in disabled["daily_intelligence"]["sections"].values() for row in section))
+
     def test_hidden_state_and_restore(self):
         state={"events":[event(self.ai,"hide")]}
         hidden={**self.ai,"hidden_at":NOW.isoformat()}

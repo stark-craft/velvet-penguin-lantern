@@ -241,6 +241,7 @@ export default function ForYouScreen({ onWorkspaceMeta, searchQuery = '', resetP
       source_families: sourceFamilies.length ? sourceFamilies : ['primary', 'research', 'tech_press', 'business_press', 'industry_trade', 'public_sector', 'india_regional'],
       regions: ['balanced'],
       surprise_me: true,
+      show_research_artifacts: false,
     });
     setActionNotice({ message: 'Balanced starter mix saved. You can tune it at any time.' });
   };

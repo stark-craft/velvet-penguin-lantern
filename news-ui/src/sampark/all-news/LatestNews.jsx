@@ -23,7 +23,7 @@ export default function LatestNews({ items=[], onOpen, onLike, onDislike, onFoll
   return (
     <section className="tsan-latest tsan-important" aria-label="Important News">
       <header className="tsan-latest-header">
-        <div className="tsan-important-heading"><div><h3>Important News <span className="tsan-latest-count">({count} stories)</span></h3><p>Highlighted by employee engagement and breadth of coverage.</p></div></div>
+        <div className="tsan-important-heading"><div><h3>Important News <span className="tsan-latest-count">({count} stories)</span></h3><p>Highlighted by employee engagement and breadth of coverage, with additional stories when needed.</p></div></div>
         <div className="tsan-latest-controls">
           <button aria-label="Scroll important news left" className="tsan-latest-arrow" onClick={()=> scroll(-1)} type="button"><Icon name="chevL" size={16} /></button>
           <button aria-label="Scroll important news right" className="tsan-latest-arrow" onClick={()=> scroll(1)} type="button"><Icon name="chevR" size={16} /></button>

@@ -26,6 +26,7 @@ export default function InterestSetup({ open, taxonomy, initial, onClose, onComp
     topics: initial?.topics || [], outcomes: initial?.outcomes || [],
     source_families: initial?.source_families || [], regions: initial?.regions || ['balanced'],
     surprise_me: initial?.surprise_me !== false,
+    show_research_artifacts: initial?.show_research_artifacts === true,
   }));
   const pages = useMemo(() => [
     { key: 'topics', eyebrow: '01 · Intelligence beats', title: 'What deserves your attention?', note: 'Pick three to five. You can change this whenever you want.' },
@@ -42,6 +43,7 @@ export default function InterestSetup({ open, taxonomy, initial, onClose, onComp
       topics: initial?.topics || [], outcomes: initial?.outcomes || [],
       source_families: initial?.source_families || [], regions: initial?.regions || ['balanced'],
       surprise_me: initial?.surprise_me !== false,
+      show_research_artifacts: initial?.show_research_artifacts === true,
     });
     const previous = document.activeElement;
     window.setTimeout(() => dialogRef.current?.querySelector('button')?.focus(), 0);
@@ -97,6 +99,7 @@ export default function InterestSetup({ open, taxonomy, initial, onClose, onComp
         {step === 2 && (
           <div className="fy-setup-extras">
             <div><strong>Region balance</strong><div className="fy-region-choices">{(taxonomy?.regions || []).map((region) => <button className={value.regions.includes(region.id) ? 'active' : ''} key={region.id} onClick={() => setValue((current) => ({ ...current, regions: [region.id] }))} type="button">{region.label}</button>)}</div></div>
+            <label><input checked={value.show_research_artifacts} onChange={(event) => setValue((current) => ({ ...current, show_research_artifacts: event.target.checked }))} type="checkbox" /> <span><strong>Research &amp; Developer Intelligence</strong><small>Include research papers, AI model listings, datasets, GitHub repositories and patents in For You.</small></span></label>
             <label><input checked={value.surprise_me} onChange={(event) => setValue((current) => ({ ...current, surprise_me: event.target.checked }))} type="checkbox" /> <span><strong>Surprise me</strong><small>Keep a small window open to important intelligence outside your usual lane.</small></span></label>
           </div>
         )}

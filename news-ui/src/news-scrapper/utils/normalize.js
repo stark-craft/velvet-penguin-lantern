@@ -152,9 +152,10 @@ export function normalizeArticle(raw, idx = 0) {
   const summaryLead = summaryContract.lead;
   const summary = summaryLead;
   const summaryPoints = summaryContract.points;
-  const src     = decodeHtmlEntities(raw.src || raw.source || (Array.isArray(raw.sources) && (raw.sources[0]?.name || raw.sources[0])) || 'unknown');
-  const sources = Array.isArray(raw.sources)
-    ? raw.sources.map(decodeSource)
+  const rawSources = Array.isArray(raw.sources) && raw.sources.length ? raw.sources : Array.isArray(raw.source_list) ? raw.source_list : [];
+  const src     = decodeHtmlEntities(raw.src || raw.source || (rawSources[0]?.name || rawSources[0]?.source || rawSources[0]?.publisher || (typeof rawSources[0] === 'string' ? rawSources[0] : '')) || 'unknown');
+  const sources = rawSources.length
+    ? rawSources.map(decodeSource)
     : (src ? [{ name: src }] : []);
   const keywords = decodeTextArray(Array.isArray(raw.keywords) ? raw.keywords
                  : Array.isArray(raw.keywords_found) ? raw.keywords_found
