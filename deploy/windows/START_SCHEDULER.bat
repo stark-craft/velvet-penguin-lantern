@@ -19,8 +19,13 @@ if not exist "%BACKEND%\news_scrapper\scheduler_worker.py" (
 )
 cd /d "%BACKEND%" || exit /b 1
 if "%~1"=="" (
-    "%PYTHON%" -B -m news_scrapper.scheduler_worker --check
+    "%PYTHON%" -B -m news_scrapper.scheduler_worker --run
 ) else (
     "%PYTHON%" -B -m news_scrapper.scheduler_worker %*
 )
-exit /b %ERRORLEVEL%
+set "RC=%ERRORLEVEL%"
+if "%~1"=="" if not "%RC%"=="0" (
+    echo [ERROR] Worker exited with code %RC%. Review the output before retrying.
+    pause
+)
+exit /b %RC%
