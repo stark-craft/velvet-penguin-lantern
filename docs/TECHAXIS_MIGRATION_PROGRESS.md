@@ -2636,3 +2636,8 @@ Deployment: on Traxon check Get-NetIPAddress -IPAddress 107.109.202.178 and Get-
 ### 2026-12-16 — Standalone launch notice distribution branch created
 
 Owner could not download the chat ZIP and requested a dedicated GitHub branch. Created `techaxis-launch-notice` commit 0c465ea1bd6377063177c763a429349a6bb775f9, verified tree contains exactly README.md, START_LEGACY_LANDING.bat and legacy_landing.py. Branch snapshot only, shares repository history; do not merge into Phoenix. Download via GitHub Code > Download ZIP or copy files individually. Install both files directly at C:\TechAXis_Landing, confirm IP and port 80 availability, double-click notice BAT and verify legacy link from a peer PC. Actual Traxon deployment remains pending. Scheduler Step 6B unchanged; no restart or config modifications.
+
+
+### 2026-12-16 — Launch notice visual refresh
+
+Owner requested an improved design without preview. Updated embedded HTML/CSS and decorative inline SVG only; existing HTTP handler, headers, bind settings, launcher, scheduler and sync unchanged. Planned launch date remains 18 December 2026. Deployment-only branch `techaxis-launch-notice` updated at c713a156bca6bf3e907e98b9f11a01156b1f10f8. Replace only C:\TechAXis_Landing\legacy_landing.py and restart only the standalone landing notice console; no worker or Linux restart. Static checks: ASCII bytes literal, no external asset loads, no scripts/forms, server implementation unchanged. No Windows or browser visual verification performed. Earlier package hashes apply to prior design, not this refresh. Step 6B remains pending.
