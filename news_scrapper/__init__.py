@@ -1,1 +1,0 @@
-"""NewsScrapper backend package."""

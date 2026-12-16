@@ -1,1 +1,0 @@
-"""Venture Lens backend package."""
