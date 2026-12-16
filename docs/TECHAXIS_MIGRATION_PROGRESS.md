@@ -1,8 +1,18 @@
 # TechAXis production migration — live engineering checkpoint
 
-Updated: 2026-12-11 IST. Owner: Vineet Singh.
+Updated: 2026-12-16 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
 **Current checkpoint (supersedes earlier status and next-step instructions below): 2026-12-11 IST — Step 7.6.1 Linux durable remote execution job queue installed and readiness owner-confirmed; Step 7.6.2 gated restricted SSH job transport installed (owner-confirmed, terminal details absent); Step 7.6.3 executor import-path correction and readiness owner-confirmed; 7.6.4A Traxon Report adapters installed (owner-confirmed, transcript absent); 7.6.4B source-aware Linux Report API recovery owner-confirmed complete (individual output not supplied); 7.6.5A all six Traxon execution adapters ready (owner-confirmed); next 7.6.5B Linux persistent Jira draft/insight/publication job bridge preserving authenticated ownership and existing frontend job format. All activation gates remain disabled.** Existing App_Portable remains sole authorized production intelligence scheduler; C:\TechAXis_Worker is independent standby. Linux application-only backend deployed; trusted-gateway Knox negative security tests passed, Sampark browser CORS/positive gateway authentication and session/ingress acceptance pending. Stage 6 forward intelligence sync working in interactive Traxon session (latest supplied task run 13:15:14 IST, exit 0, next 13:20:13); last supplied SSH checkpoint generation 1796965515897326800 and SHA-256 eed1c982a9b0af5b6207a6c2560f5e8bf86ff68db1198cd298ecd25f5e5fbdb4; no fresh generation advancement or unattended reboot/logoff proof. Stage 7.3–7.5 reverse Gatekeeper implementation staged: cross-host synthetic SSH receipt/ack/replay passed; authoritative eligible corpus check 5417 IDs/zero ambiguous at recorded check; strict reaction snapshot reader, conservative retention, gated queue producer/export guard, production SSH handler, Traxon client and disabled five-minute task, scheduler-owned training hook installed (some installation evidence owner-reported); all five synthetic materializer assertions passed; reverse task Disabled and training marker False. No production reaction store at last check, live export/training not proven or enabled. Remaining Gatekeeper activation gates: actual production inbox/protocol compatibility, strict payload bounds, effective consensus 5/70 config, explicit invalidation versus expiry and safe blocked-batch recovery, continuity/restore, exact source versioning, approved unattended execution and owner authorization. Step 7.6 source review: Phoenix reports/router.py and jira_integration/router.py inspected; shared durable job queue/claim/result engine installed; gated restricted SSH job claim/result transport installed; next Traxon executor, Linux employee authorization/ownership, Report AI and Jira draft/publish adapters with unknown-outcome reconciliation and no blind external create retry. No live remote job submissions or adapter execution yet. Later employee-store isolation and persistence, backup/restore, remaining external dependencies, Sampark acceptance, 600–800 concurrent load test, P0 final consistent corpus/learning handoff, publisher source switch and explicit single-scheduler cutover/rollback. Do not modify App_Portable, enable second scheduler/trainer, activate reverse tasks or markers, restart live services, or change existing forward sync without approved plan. Work only on Phoenix. All earlier step-specific evidence retained below; documentation commits are not proof of deployed source parity.
+
+## CURRENT HANDOFF — 2026-12-16 IST — P0 cutover, awaiting Step 3 output
+
+**This section supersedes the December 11 checkpoint and all older next-step instructions.** Owner explicitly authorized transferring production scheduler ownership from App_Portable to TechAXis_Worker on December 16. Steps 1 and 2 are verified by actual owner terminal output. Step 3 was issued in chat and the owner is running it now. Do not mark Step 3 complete, reissue it blindly, or enable a scheduler until its output is reviewed. See the final section "P0 Step 3 — issued procedure and exact continuation" below for the full command and next gates.
+
+- Traxon Windows: C:\App_Portable (legacy stopped; preserve as rollback), C:\TechAXis_Worker (new scheduler standby). No Python processes detected in the last supplied output; legacy OS lock acquired/released. Forward TechAXis-Intelligence-Sync disabled during cutover; TechAXis-Feedback-Sync remains disabled. Worker role scheduler_worker, scheduler false, cutover approval false, Samsung pipeline true. No worker activation yet.
+- Final old authoritative SQLite snapshot: C:\TechAXis_Worker\sync\backups\cutover_20261216_123036\intelligence.db; 173 briefings, 22,656 occurrences, latest briefing_2026-12-16_08-56-06.json, 199 articles, mtime_ns 1797398105826809400, SHA256 b972074cdc347496c2ed04533d8a3542d8134148a7ec875c426c414a31a2f5d0. Three core learning files staged with matching hashes. Previous standby worker 181 briefings / 23,222 occurrences, latest Dec15. Fewer historical rows must be explained by retention check, not assumed safe. Legacy scheduler state complete/complete, completion-v1.
+- Publisher source_database already points at C:\TechAXis_Worker\backend\news_scrapper\runtime\intelligence_store\intelligence.db; poll interval 300. No source path change needed. Preserve generation history/current manifest/SSH trust/receiver checkpoint.
+- **Exact next action in a replacement chat:** obtain and interpret Step 3 output (especially retention, pending restore jobs, previous-worker backup, fingerprint match, PRECHECK PASSED). If unavailable, inspect host state read-only, do not assume failure/success. If successful, verify Linux committed replica/checkpoint and send final worker snapshot before enabling the new scheduler. Keep both schedulers stopped until final pre-activation gates pass.
+- Linux application-only backend remains at 107.108.92.189:18080, /data/AUTO/s.vineet/techaxis/releases/production. No routine restart or SSO/env change required for source cutover. Reverse feedback/training activation and remote Report/Jira execution are separately gated, not part of this scheduler cutover. Preserve employee stores. No private credentials or employee data in GitHub.
 
 ## P0 — Mandatory scheduler cutover / replication source handoff (OWNER APPROVAL REQUIRED)
 
@@ -2299,3 +2309,231 @@ Owner explicitly requested switch from App_Portable to TechAXis_Worker. Actual T
 ### 2026-12-16 — P0 Step 2 final snapshot staged and legacy lock released
 
 Owner ran Step 2 twice. Ready-state guard threw in interactive PowerShell, then subsequent statements continued; sync disabled and no Python processes detected. Actual config key source_database points at worker runtime/intelligence_store/intelligence.db; poll interval 300, so no config source change required. Legacy one-byte OS lock acquired and released. Old authoritative source and staged snapshot match on integrity/FK/membership/count/latest: 173 briefings, 22656 occurrences, latest briefing_2026-12-16_08-56-06.json with 199 articles, mtime_ns 1797398105826809400. Standby worker before promotion 181 briefings, 23222 occurrences, latest briefing_2026-12-15_07-36-38.json with 179 articles. Do not infer fewer rows are harmless without checking expired/missing retained editions. Staged snapshot C:\TechAXis_Worker\sync\backups\cutover_20261216_123036\intelligence.db SHA256 b972074cdc347496c2ed04533d8a3542d8134148a7ec875c426c414a31a2f5d0. Three learning seed hashes matched (model, trainingData, seen_registry); optional applied digest not reported. Legacy scheduler_state status/stage complete, completion-v1. region_learning, not_interested_store, dropped_articles, gatekeeper_restore_queue and Samsung pipeline cache present. Next validate retention differences and exact source/snapshot logical parity, reconcile shared scheduler state, preserve prior worker state and install verified snapshot under legacy interlock with both engines stopped and sync disabled. Check Linux committed replica before publication, then explicit worker activation and first-cycle verification. No worker activation, Linux restart, or employee-state transfer yet.
+
+
+### P0 Step 3 — issued procedure and exact continuation (2026-12-16 IST)
+
+**Status: ISSUED / owner running; output pending.** This is the same promotion procedure already supplied to the owner. Not a second instruction to run it. The owner asked to checkpoint it now in case the chat reaches its limit. If a new chat starts, first request or inspect the result; if interrupted, inspect staging/backup/live paths before any retry. The script intentionally refuses existing previous_worker or promotion_staging directories, which may indicate a previous attempt. No evidence of Step 3 success is recorded yet.
+
+Step 2 was run twice. The interactive Ready guard threw but later pasted statements continued. Latest snapshot is the one at 123036; task disabled and no Python processes detected before successful backup. Step 3 wraps commands in a PowerShell script block to make errors stop subsequent statements.
+
+Previously issued Step 3, on Traxon (Windows PowerShell):
+
+~~~powershell
+& {
+    $ErrorActionPreference = "Stop"
+    $Worker = "C:\TechAXis_Worker"
+    $Python = "$Worker\python_embed\python.exe"
+
+    if ((Get-ScheduledTask -TaskName "TechAXis-Intelligence-Sync").State -ne "Disabled") {
+        throw "Forward sync must remain disabled."
+    }
+    if (Get-CimInstance Win32_Process |
+        Where-Object { $_.Name -match '^python.*\.exe$' }) {
+        throw "Python processes detected. Stop."
+    }
+
+    @'
+from pathlib import Path
+from contextlib import closing
+from dotenv import dotenv_values
+import sqlite3
+import hashlib
+import shutil
+import msvcrt
+import json
+import time
+import os
+
+worker = Path(r"C:\TechAXis_Worker")
+old = Path(r"C:\App_Portable\backend\news_scrapper\runtime")
+new = worker / "backend/news_scrapper/runtime"
+snapshot = worker / "sync/backups/cutover_20261216_123036"
+backup = snapshot / "previous_worker"
+stage = snapshot / "promotion_staging"
+source_db = old / "intelligence_store/intelligence.db"
+worker_db = new / "intelligence_store/intelligence.db"
+snapshot_db = snapshot / "intelligence.db"
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def connect(path):
+    return sqlite3.connect(
+        path.resolve().as_uri() + "?mode=ro",
+        uri=True, timeout=10
+    )
+
+def fingerprint(path):
+    digest = hashlib.sha256()
+    with closing(connect(path)) as db:
+        for line in db.iterdump():
+            digest.update(line.encode("utf-8"))
+            digest.update(b"\n")
+    return digest.hexdigest()
+
+def validate_db(path):
+    with closing(connect(path)) as db:
+        assert db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        return db.execute(
+            """SELECT COUNT(*), SUM(article_count)
+               FROM briefings"""
+        ).fetchone()
+
+lock = old / "scheduler_owner.lock.oslock"
+with lock.open("r+b") as handle:
+    handle.seek(0)
+    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    try:
+        print("LEGACY LOCK VERIFIED")
+        config = json.loads(
+            (worker / "sync/sync_config.json").read_text(encoding="utf-8-sig")
+        )
+        assert Path(config["source_database"]).resolve() == worker_db.resolve()
+        print("Publisher source verified")
+        assert validate_db(snapshot_db) == (173, 22656)
+        assert fingerprint(source_db) == fingerprint(snapshot_db)
+        print("FINAL SOURCE FINGERPRINT MATCH")
+
+        print("\n=== RETENTION VALIDATION ===")
+        settings = dotenv_values(r"C:\App_Portable\backend\.env")
+        days = int(settings.get("HISTORY_RETENTION_DAYS") or 30)
+        cutoff = int((time.time() - days * 86400) * 10**9)
+        with closing(connect(worker_db)) as db:
+            previous = dict(db.execute("SELECT filename, mtime_ns FROM briefings"))
+        with closing(connect(snapshot_db)) as db:
+            current = dict(db.execute("SELECT filename, mtime_ns FROM briefings"))
+        missing = set(previous) - set(current)
+        unexpected = [name for name in missing if previous[name] >= cutoff]
+        print("Retention days:", days)
+        print("Removed historical editions:", len(missing))
+        print("Unexpected non-expired removals:", len(unexpected))
+        if unexpected:
+            for name in sorted(unexpected):
+                print("REVIEW REQUIRED:", name)
+            raise RuntimeError("Unexplained corpus removals")
+        print("RETENTION CHECK PASSED")
+
+        state = json.loads(
+            (old / "scheduler_state.json").read_text(encoding="utf-8-sig")
+        )
+        assert state["status"] == "complete"
+        queue = json.loads(
+            (old / "gatekeeper_restore_queue.json").read_text(encoding="utf-8-sig")
+        )
+        pending = [
+            item for item in queue
+            if item.get("status") in ("queued", "processing")
+        ]
+        print("Pending Gatekeeper restore jobs:", len(pending))
+        assert not pending, "Unfinished Gatekeeper restore jobs"
+
+        files = {
+            "intelligence_store/intelligence.db": snapshot_db,
+            "bouncer_model.pkl": snapshot / "bouncer_model.pkl",
+            "trainingData.json": snapshot / "trainingData.json",
+            "seen_registry.json": snapshot / "seen_registry.json",
+        }
+        for name in (
+            "scheduler_state.json",
+            "region_learning.json",
+            "not_interested_store.json",
+            "dropped_articles.json",
+            "gatekeeper_restore_queue.json",
+            "gatekeeper_training_applied.json",
+            "samsung_pipeline_cache/web_search_success.json",
+            "samsung_pipeline_cache/chat_summary_success.json"
+        ):
+            files[name] = old / name if (old / name).is_file() else None
+
+        for suffix in ("-wal", "-shm", "-journal"):
+            assert not Path(str(worker_db) + suffix).exists(), (
+                "Unexpected worker SQLite sidecar: " + suffix
+            )
+
+        backup.mkdir(exist_ok=False)
+        stage.mkdir(exist_ok=False)
+
+        for name, source in files.items():
+            if source is None:
+                continue
+            if name.endswith(".json"):
+                json.loads(source.read_text(encoding="utf-8-sig"))
+            prepared = stage / name
+            prepared.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, prepared)
+            assert sha(source) == sha(prepared)
+            if name in (
+                "bouncer_model.pkl", "trainingData.json", "seen_registry.json"
+            ):
+                assert sha(source) == sha(old / name)
+
+        targets = set(files)
+        targets.update(
+            name + ".bak" for name in files if name.endswith(".json")
+        )
+        for name in targets:
+            target = new / name
+            if target.is_file():
+                saved = backup / name
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(target, saved)
+                assert sha(target) == sha(saved)
+        print("\nWORKER BACKUP COMPLETE")
+
+        try:
+            for name in sorted(targets):
+                target = new / name
+                prepared = stage / name
+                if prepared.is_file():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(prepared, target)
+                    print("Installed:", name)
+                elif target.is_file():
+                    target.unlink()
+            assert validate_db(worker_db) == (173, 22656)
+            assert fingerprint(worker_db) == fingerprint(snapshot_db)
+            print("\nWORKER DATABASE FINGERPRINT MATCH")
+        except Exception:
+            for name in targets:
+                target = new / name
+                saved = backup / name
+                if saved.is_file():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(saved, target)
+                elif target.is_file():
+                    target.unlink()
+            print("PROMOTION FAILED — WORKER FILES RESTORED")
+            raise
+
+        print("\nFINAL WORKER CORPUS INSTALLED")
+        print("Backup:", backup)
+    finally:
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+'@ | & $Python -B -
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Cutover preparation stopped. Do not activate worker."
+    }
+    Set-Location $Worker
+    & .\START_SCHEDULER.bat
+    if ($LASTEXITCODE -ne 0) {
+        throw "Worker precheck failed."
+    }
+}
+~~~
+
+Expected evidence, NOT observed yet: LEGACY LOCK VERIFIED, publisher source verified, FINAL SOURCE FINGERPRINT MATCH, RETENTION CHECK PASSED (zero unexpected non-expired removals), zero pending Gatekeeper restore jobs, WORKER BACKUP COMPLETE, WORKER DATABASE FINGERPRINT MATCH, FINAL WORKER CORPUS INSTALLED, then worker PRECHECK PASSED with 173 briefings, 22656 occurrences and latest briefing_2026-12-16_08-56-06.json. Actual backup path if promotion reaches it: C:\TechAXis_Worker\sync\backups\cutover_20261216_123036\previous_worker. Note script rollback catches normal exceptions during promotion, not a power loss or process termination; inspect before retry if interruption. Existing unexpected missing files or unknown retained-edition removals require reconciliation, not bypassing guards. Python iterdump hash is a logical dump comparison for these snapshots, not a general canonical hash across arbitrary DB layouts.
+
+#### Step 4 — next only after successful Step 3 evidence
+
+1. Verify both scheduler processes remain stopped and the old portal cannot automatically relaunch during cutover; verify legacy installed code uses the same OS byte-lock protocol. The lock anchor existence and one successful acquire are not proof that every legacy entrypoint uses it. Preserve the anchor; never delete it.
+2. Inspect the current Linux replica read-only (integrity, latest, counts, retained membership, logical fingerprint) and actual receiver status/checkpoint. Linux DB: /data/AUTO/s.vineet/techaxis/releases/production/runtime/news_scrapper/intelligence_store/intelligence.db. Linux venv: /data/AUTO/s.vineet/techaxis/venv/bin/python. The old December 11 checkpoint is historical, not current. If replica has unexplained newer or divergent records, stop and reconcile before publication.
+3. With forward task still disabled and neither scheduler running, inspect actual installed Traxon sync scripts/config and use the existing publisher/sender or run_sync.py for one controlled final publication; do not reset current.json or generation history. Config source_database is already worker DB. Verify successful acknowledgement, checkpoint generation/hash and Linux corpus identity including Dec16 edition. If already identical, unchanged-generation replay is valid; do not force a new generation. Confirm application visibility using existing authenticated Sampark route, no new SSO changes.
+4. Only after final source/replica parity and the owner's cutover approval: back up worker .env, set TECHAXIS_LEGACY_SCHEDULER_LOCK to C:\App_Portable\backend\news_scrapper\runtime\scheduler_owner.lock.oslock, SCHEDULER_ENABLED=true, TECHAXIS_WORKER_CUTOVER_APPROVED=true (unique keys, preserve all other settings). Inspect installed START_SCHEDULER.bat and scheduler_worker.py, use documented --run entrypoint, no Uvicorn or new HTTP port. Require headless startup, Gatekeeper loaded, worker-owned runtime and expected completion-based next run; no second scheduler. Determine approved durable execution identity/task mechanism before claiming unattended persistence. Reenable existing five-minute sync only after final source publication is confirmed and worker is running safely. Check first genuine completion, fresh generation and Linux/Sampark visibility before declaring cutover complete.
+5. Keep reverse feedback task and training gate disabled, remote execution disabled, Linux application-only scheduler/pipeline false. Those are separately staged features with unresolved activation prerequisites; do not activate them as part of this transfer. No Linux restart needed for ordinary intelligence publication.
+6. Rollback: pause sync and stop worker gracefully, confirm process/lock release. If worker has generated or trained since cutover, reconcile the newest authoritative corpus and learning state to old runtime before restoring old ownership; never publish stale corpus under a larger generation. Preserve both backups and generation state. If no new work, verified final snapshot remains recovery authority. Obtain owner authorization for rollback. Record actual terminal evidence and status after each milestone.
+
+No host commands executed by assistant. No Step 3 output available at this checkpoint. Continue from Step 3 result, not from the beginning.
