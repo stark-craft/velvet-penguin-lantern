@@ -49,3 +49,7 @@ workflow_store*.json
 /names.xlsm
 /names/
 /employee_directory.db*
+
+# Restricted Discovery Hunt artwork (copy on authorized DEV/build machine only)
+/assets/SQ0[1-6].png
+/news-ui/src/sampark/discovery-hunt/artwork/
