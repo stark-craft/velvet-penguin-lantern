@@ -1,6 +1,6 @@
 # TechAXis — production migration / image recovery handoff
 
-**Checkpoint prepared:** 17 December 2026 IST. Last observed production evidence: 16 December 2026 IST.  
+**Checkpoint prepared:** 17 December 2026 IST. Last observed production evidence: 17 December 2026, 11:58:52 IST.  
 **Owner:** Vineet Singh.  
 **Repository:** stark-craft/velvet-penguin-lantern  
 **Branch:** test/phoenix-workstation-truth-20261112 (Phoenix)
@@ -11,7 +11,9 @@
 
 The original Windows App_Portable scheduler was safely cut over to the independent headless Windows TechAXis_Worker. Database migration, logical parity, ownership interlock, startup and the initial sync were verified. The first real worker edition successfully completed and published locally, but all 155 image metadata extractions failed. The actual stored error samples, and later matching probes from both Windows installations, point to a shared corporate outbound web authentication problem, rather than a proven defect in the new worker. A later fresh probe showed partial access recovery (Engadget succeeds, Samsung News times out, Android Authority returns 403). The worker should continue normal cycles independently while the forward publication task stays paused. The employee-facing Linux serving corpus was temporarily rolled back at owner's request (owner reported done/presentable UI; the final rollback generation and SQLite/portal verification are still needed).
 
-**Next action:** read-only validation of the new editions accumulated overnight/in the meantime on Windows Traxon, starting with the commands in section 7. Do not resume sync, force a scan, change code, redeploy, or restart either machine's backend before assessing output. There is no new December 17 scheduler or database output yet; this is a handoff, not a claim that overnight recovery occurred.
+**New December 17 evidence:** the worker completed briefing_2026-12-17_11-05-41.json at 11:58:52 IST, retaining 168 articles. Image metadata finished with 68 newly fetched, 49 already present, 41 failed, 10 other: 117/168 (69.6%) combined success/presence versus the legacy 123/199 (61.8%) and first worker run 0/155. Samsung Chat completed 167/168 through API/cache, with one local BART fallback. Local atomic and SQLite publication reported successful. This establishes substantial pipeline recovery, not yet verified stored-URL reachability, error mix, remote publication, or Sampark rendering. See section 11.
+
+**Next action:** run the read-only validation of worker editions, starting with section 7, then verify the actual paused sync and Linux serving rollback state. Do not resume sync, force a scan, change code, redeploy, or restart either machine's backend before assessing output.
 
 ## 2. Deployment topology and constraints
 
@@ -226,3 +228,11 @@ On Traxon only, sample a few actual article URLs from recent editions, using a f
 ## 10. New-chat starting prompt
 
 > Continue my Samsung TechAXis production migration from the latest Phoenix checkpoint. Repository: stark-craft/velvet-penguin-lantern; branch: test/phoenix-workstation-truth-20261112. Read docs/TECHAXIS_IMAGE_RECOVERY_HANDOFF_2026-12-17.md first and the latest Dec16 sections of docs/TECHAXIS_MIGRATION_PROGRESS.md; use section 7 to validate the actual new worker editions, images/URLs, error classes, DB health and paused sync before proposing any publication. The Windows Traxon worker is the sole scheduler, Linux is application-only with restricted internet; keep old App_Portable stopped and all forward/reverse gates as recorded. Do not restart the migration, modify production, or re-enable sync until I confirm validation and explicitly approve. Give me one step at a time and record each milestone on Phoenix.
+
+## 11. December 17 — Real scheduler cycle and substantial image metadata recovery (owner terminal evidence)
+
+Actual supplied console output: image metadata 168/168, elapsed 2631.3s; fetched 68, already present 49, failed 41, other 10. Combined fetched/present = 117/168 (69.6%); missing/other = 51/168 (30.4%), including failures 24.4% and other 6.0%. Legacy comparison 123/199 (61.8%); improvement +7.8 percentage points (different article/domain mix; actual DB field coverage to verify). First worker run 155/155 failed. New run recovered 68 fresh image extractions, not merely cached/present items. It is no longer a blanket acquisition failure; exact new failure reasons and image URL validity remain unknown. From the partial progress trace, failures plateaued at 20 while successful fetches increased, then rose again around items 128–148; distribution alone cannot identify the publisher or gateway cause.
+
+Samsung Chat 168/168, 137 API attempts, 136 API successful (99.3%), 31 cache hits, 1 failed and successfully handled by one local BART summary fallback; final retained 168. Local semantic/sentiment models loaded, learner archived 264 rows. final_enrichment 2743.98s (~45m44s), archive_logging 0.02s, atomic_publication 0.03s, sqlite_publication 0.16s. Unified edition C:\TechAXis_Worker\backend\news_scrapper\runtime\intelligence_store\unified\history\briefing_2026-12-17_11-05-41.json. Cycle complete 17 Dec 2026 11:58:52 AM IST, duration 3208.7s (~53m29s), next 03:58:52 PM IST. Image elapsed overlapped Samsung Chat and is not a separate additive cycle duration.
+
+Decision: first genuine post-incident recovery evidence PASS at pipeline/local publication level; operational acceptance still PENDING. No additional full run is necessary to start DB validation, and none should be forced. Section 7 next: check the new edition's actual stored image count, HTTP(S) candidates, error classes and failed publisher hosts, earlier overnight editions, integrity/FKs/membership, source path and task states. Verify the previous Linux rollback checkpoint and UI, then seek owner approval for a single manual normal transactional publication if the corpus passes. Do not auto-enable sync on the basis of these logs. Retain Dec16 failed historical edition; any repair requires separate approval. No production host actions or code/config changes made by assistant.
