@@ -46,14 +46,6 @@
 .dh-tracker-head > span:first-child { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; flex: 1; }
 .dh-timer { display: flex; align-items: center; gap: 6px; font: 600 12px/1.4 ui-monospace, monospace; white-space: nowrap; color: #d9e6ff; }
 .dh-icon-btn { display: grid; place-items: center; background: #ffffff14; border: 0; border-radius: 7px; color: #fff; width: 29px; height: 29px; }
-.dh-milestones { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); list-style: none; padding: 14px 18px 0; margin: 0; }
-.dh-milestones li { display: grid; justify-items: center; gap: 5px; position: relative; color: #8091aa; }
-.dh-milestones li:not(:last-child)::after { content: ""; position: absolute; height: 1px; background: #dce4f0; left: calc(50% + 20px); right: calc(-50% + 20px); top: 17px; }
-.dh-milestones li.done::after { background: #a4d8c2; }
-.dh-milestones li span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #f1f4f9; border: 1px solid #dce4f0; }
-.dh-milestones li.current span { color: var(--dh-blue); background: #eaf0ff; border-color: #91a8e0; box-shadow: 0 0 0 3px #eef3ff; }
-.dh-milestones li.done span { color: var(--dh-mint); background: #e8f6ef; border-color: #a4d8c2; }
-.dh-milestones li small { font: 600 10px/1.2 ui-monospace,monospace; }
 .dh-clue { padding: 19px 20px 17px; animation: dh-reveal .28s ease-out; }
 .dh-mission-number { font: 650 10px/1.5 ui-monospace,monospace; letter-spacing: .11em; color: var(--dh-blue); }
 .dh-clue h2 { margin: 7px 0 13px; font-size: 22px; line-height: 1.19; letter-spacing: -.04em; color: var(--dh-ink); font-weight: 700; }
@@ -76,10 +68,6 @@
 .dh-launcher small { display: block; font-size: 11px; color: #c5d6fc; margin-top: 3px; font-weight: 400; }
 .dh-completion-hero { background: radial-gradient(ellipse at top, #30547d, #142944 68%); }
 .dh-compass.is-complete .dh-compass-core { background: #d7c18c25; color: #ffe6a6; border-color: #f3d69399; }
-.dh-complete-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
-.dh-complete-stats > div { background: #f3f6fb; border: 1px solid var(--dh-line); border-radius: 10px; padding: 14px; text-align: center; display: grid; gap: 5px; }
-.dh-complete-stats strong { font-size: 24px; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.dh-complete-stats span { color: var(--dh-muted); font-size: 12px; }
 .dh-leaderboard { margin: 15px 0; }
 .dh-leaderboard h2 { font-size: 14px; margin: 0 0 9px; }
 .dh-leaderboard ol { max-height: 185px; overflow: auto; padding: 0; margin: 0; list-style: none; }
@@ -125,42 +113,24 @@
 .dh-primary:hover:not(:disabled) { background: #416bd2; }
 .dh-secondary { color: #b7c8e4; }
 .dh-secondary:hover:not(:disabled) { color: #fff; }
-.dh-complete-stats > div { background: #102541; border-color: #284061; color: var(--dh-ink); }
 .dh-preview-label { color: #f2cb89 !important; }
 .dh-error { color: #ffabb5 !important; }
 
 .dh-art-modal {
   --dh-art-ratio: 1.65;
-  --dh-art-room: 186px;
+  --dh-art-room: 110px;
   width: min(1160px, calc(100vw - 28px), max(300px, calc((100dvh - var(--dh-art-room)) * var(--dh-art-ratio))));
   max-width: calc(100vw - 28px);
   max-height: calc(100dvh - 26px);
-  border-radius: 15px;
+  border-radius: 24px;
   overflow: auto;
   background: var(--dh-art-surface);
 }
-.dh-art-completion { --dh-art-room: 285px; }
-.dh-art-header {
-  display: flex; align-items: center; gap: 13px;
-  padding: 12px 17px;
-  background: #07152e; border-bottom: 1px solid #203658;
-  min-height: 52px;
-}
-.dh-art-brand {
-  display: flex; flex: 1; align-items: center; gap: 8px;
-  min-width: 0; font-size: 13px; font-weight: 680; color: #e3edff;
-}
-.dh-art-brand svg { color: #a5bff6; flex: none; }
-.dh-art-kicker {
-  font: 600 10px/1.4 ui-monospace, monospace;
-  letter-spacing: .07em; color: #a6bce1; white-space: nowrap;
-}
-.dh-art-header .dh-timer { font-size: 13px; }
-.dh-art-header .dh-icon-btn { flex: none; border: 1px solid #314a71; background: #142741; }
-.dh-art-header .dh-icon-btn:hover { background: #203b62; }
+.dh-art-completion { --dh-art-room: 210px; }
 .dh-artwork-button {
   display: grid; place-items: center; position: relative;
-  width: 100%; padding: 0; margin: 0; border: 0; border-radius: 0;
+  width: 100%; padding: 0; margin: 0; border: 0; border-radius: 22px;
+  overflow: hidden;
   appearance: none; background: var(--dh-art-surface); color: var(--dh-ink);
   cursor: pointer; text-align: center;
 }
@@ -168,7 +138,7 @@
 .dh-artwork-image {
   display: block; max-width: 100%; width: auto; height: auto;
   max-height: max(145px, calc(100dvh - var(--dh-art-room)));
-  object-fit: contain; user-select: none; pointer-events: none;
+  border-radius: inherit; object-fit: contain; user-select: none; pointer-events: none;
 }
 .dh-artwork-image.is-loading { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .dh-artwork-fallback {
@@ -189,28 +159,16 @@
   border-radius: 9px; background: #365ebd; border: 1px solid #6688d9;
   color: #fff; font-weight: 650; font-size: 14px;
 }
-.dh-art-footer { padding: 12px 17px 13px; background: #07152e; border-top: 1px solid #203658; }
-.dh-art-progress { display: flex; align-items: center; gap: 14px; }
-.dh-art-progress .dh-milestones { margin: 0; padding: 0; flex: 1; max-width: 280px; }
-.dh-art-progress .dh-milestones li { gap: 4px; color: #a7b8d2; }
-.dh-art-progress .dh-milestones li span { width: 29px; height: 29px; background: #10223c; border-color: #304766; }
-.dh-art-progress .dh-milestones li:not(:last-child)::after { top: 14px; left: calc(50% + 17px); right: calc(-50% + 17px); background: #304766; }
-.dh-art-progress .dh-milestones li.done::after { background: #38896e; }
-.dh-art-progress .dh-milestones li.done span { background: #143c37; border-color: #387865; color: #7ce3ba; }
-.dh-art-progress .dh-milestones li.current span { background: #243d6d; border-color: #779ae6; color: #d7e5ff; box-shadow: 0 0 0 3px #2a416b55; }
-.dh-art-count { margin-left: auto; color: #b5c8e8; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.dh-art-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 11px; color: #adbfdd; font-size: 11px; }
-.dh-art-status > span { display: flex; align-items: center; gap: 7px; }
-.dh-art-status i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #9cbdff; box-shadow: 0 0 0 3px #355285; flex: none; }
-.dh-art-status p { margin: 0; }
+.dh-art-footer { padding: 9px 17px 11px; background: var(--dh-art-surface); }
+.dh-art-status { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: #adbfdd; font-size: 11px; }
+.dh-art-status p { margin: 0 auto 0 0; }
 .dh-art-status button { border: 0; padding: 4px; color: #b8cdec; background: transparent; text-decoration: underline; font-size: 11px; flex: none; }
 .dh-art-footer .dh-quit-confirm { margin-top: 10px; color: #c3d1e9; font-size: 12px; }
 .dh-art-footer .dh-quit-confirm button { background: #152a49; border-color: #354c71; color: #dbe6ff; }
 .dh-art-footer .dh-quit-confirm button:first-of-type { color: #ffabb5; }
 .dh-art-completion-body { padding: 15px 19px 9px; background: #07152e; border-top: 1px solid #203658; }
-.dh-art-completion-body .dh-complete-stats > div { padding: 9px; }
-.dh-art-completion-body .dh-complete-stats strong { font-size: 21px; }
 .dh-art-completion-body > p { margin: 10px 0 13px; font-size: 12px; }
+.dh-completion-time { text-align: center; }
 .dh-art-completion-body .dh-primary { min-height: 39px; }
 .dh-art-completion-body .dh-secondary { padding: 8px; }
 .dh-rank { color: #a7c2ff; }
@@ -230,26 +188,13 @@
 .dh-launcher-main strong { font-size: 13px; color: #eef4ff; font-weight: 670; }
 .dh-art-launcher .dh-launcher-main small { display: block; color: #b6c8e4; margin: 0; font-size: 10px; font-weight: 450; }
 .dh-art-launcher .dh-launcher-main .dh-launcher-error { color: #ffabb5; }
-.dh-compact-progress { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; }
-.dh-compact-progress > span { height: 4px; border-radius: 4px; background: #344b6f; }
-.dh-compact-progress > span.done { background: #66dfba; }
-.dh-compact-progress > span.current { background: #96b8ff; }
 .dh-launcher-end { display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 8px; flex: none; color: #a3b8db; }
 .dh-launcher-end .dh-timer { font: 600 12px/1.4 ui-monospace, monospace; }
 .dh-dev-replay { background: #142a49; color: #d8e6ff; border-color: #3b557e; }
 
 @media (max-width: 540px) {
-  .dh-art-modal { --dh-art-room: 192px; border-radius: 11px; }
-  .dh-art-completion { --dh-art-room: 290px; }
-  .dh-art-header { padding: 9px 11px; gap: 8px; min-height: 46px; }
-  .dh-art-brand { font-size: 12px; }
-  .dh-art-kicker { display: none; }
-  .dh-art-header .dh-timer { font-size: 12px; }
+  .dh-art-modal { --dh-art-room: 110px; border-radius: 24px; }
+  .dh-art-completion { --dh-art-room: 210px; }
   .dh-art-footer { padding: 10px 11px; }
-  .dh-art-progress { gap: 8px; }
-  .dh-art-count { font-size: 10px; }
-  .dh-art-progress .dh-milestones li span { width: 25px; height: 25px; }
-  .dh-art-progress .dh-milestones li:not(:last-child)::after { top: 12px; left: calc(50% + 15px); right: calc(-50% + 15px); }
-  .dh-art-progress .dh-milestones li span svg { width: 14px; height: 14px; }
   .dh-artwork-fallback { gap: 13px; }
 }

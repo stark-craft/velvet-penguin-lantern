@@ -39,6 +39,10 @@ export function useDiscoveryHunt(pathname) {
     setSnapshot(next);
     if (showIntro && value.show_intro) setIntro(true);
     if (!value.available || value.status !== 'offered') setIntro(false);
+    // A new clue gets its own large artwork. Same-mission polls and follow
+    // updates must respect the player's choice to minimize the current one.
+    if (value.available && previous?.status === 'playing' && value.status === 'playing'
+      && value.step > previous.step) setExpanded(true);
     if (previous?.status === 'playing' && value.status === 'completed' && value.available) setCompletion(true);
     if (!value.available) { setIntro(false); setCompletion(false); }
   }, []);

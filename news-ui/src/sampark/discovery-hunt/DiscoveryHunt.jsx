@@ -68,15 +68,6 @@ function Modal({ label, onCancel, children, artwork = false, ratio, completion =
     onCancel={e => { e.preventDefault(); onCancel(); }}>{children}</dialog>;
 }
 
-function MissionProgress({ step }) {
-  return <ol className="dh-milestones" aria-label={step + ' of 5 missions completed'}>
-    {MISSIONS.map((m, i) => <li key={m.name} className={i < step ? 'done' : i === step ? 'current' : ''} aria-label={'Mission ' + (i+1) + (i < step ? ' complete' : i === step ? ' current' : ' locked')}>
-      <span><Icon name={i < step ? 'check' : m.icon} size={17}/></span>
-      <small>{String(i+1).padStart(2,'0')}</small>
-    </li>)}
-  </ol>;
-}
-
 // Deliberately use one native button over the entire artwork: there is
 // no dependence on an unknown pixel coordinate or image dimensions.
 function ArtworkButton({ number, label, fallback, onClick, onRatio }) {
@@ -97,13 +88,6 @@ function ArtworkButton({ number, label, fallback, onClick, onRatio }) {
       onError={() => setFailed(true)}/>}
     {!showImage && fallback}
   </button>;
-}
-
-function CompactProgress({ step }) {
-  return <span className="dh-compact-progress" aria-label={step + ' of 5 missions completed'}>
-    {MISSIONS.map((mission, index) => <span key={mission.name}
-      className={index < step ? 'done' : index === step ? 'current' : ''}/>)}
-  </span>;
 }
 
 function Welcome({ onStart, onSkip, busy, error, preview }) {
@@ -140,10 +124,6 @@ function Completion({ snapshot, onClose }) {
     finally { setLoading(false); }
   };
   return <Modal label="Samsung TechAXis Explorer" onCancel={onClose} artwork completion ratio={ratio}>
-    <header className="dh-art-header"><span className="dh-art-brand"><Icon name="check2" size={21}/> Discovery Hunt</span>
-      <span className="dh-art-kicker">5 / 5 COMPLETED</span>
-      <button type="button" className="dh-icon-btn" aria-label="Return to TechAXis" onClick={onClose}><Icon name="x" size={19}/></button>
-    </header>
     <ArtworkButton number={6} onRatio={setRatio} onClick={onClose}
       label="Samsung TechAXis Explorer. All five missions complete. Return to TechAXis."
       fallback={<span className="dh-artwork-fallback dh-fallback-complete">
@@ -153,11 +133,7 @@ function Completion({ snapshot, onClose }) {
         <span className="dh-fallback-cta">Return to TechAXis <Icon name="chevR" size={18}/></span>
       </span>}/>
     <div className="dh-welcome-body dh-art-completion-body">
-      <div className="dh-complete-stats">
-        <div><strong>5 / 5</strong><span>Missions completed</span></div>
-        <div><strong>{formatTime(snapshot.ended_at - snapshot.started_at)}</strong><span>Time taken</span></div>
-      </div>
-      {!board && <p>You've earned your Explorer title and a place on the Discovery Hunt leaderboard.</p>}
+      <p className="dh-completion-time">Time taken: <strong>{formatTime(snapshot.ended_at - snapshot.started_at)}</strong></p>
       {board && <section className="dh-leaderboard" aria-label="Discovery Hunt leaderboard">
         <h2>Discovery Hunt leaderboard</h2>
         {board.length ? <ol>{board.map(row => <li key={row.rank}>
@@ -173,18 +149,12 @@ function Completion({ snapshot, onClose }) {
   </Modal>;
 }
 
-function MissionArtwork({ snapshot, elapsed, onMinimize, onQuit, busy, error, onRetry }) {
+function MissionArtwork({ snapshot, onMinimize, onQuit, busy, error, onRetry }) {
   const [ratio, setRatio] = useState(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const mission = MISSIONS[snapshot.step];
   if (!mission) return null;
   return <Modal label={'Mission ' + (snapshot.step + 1) + ': ' + mission.name} onCancel={onMinimize} artwork ratio={ratio}>
-    <header className="dh-art-header">
-      <span className="dh-art-brand"><Icon name="radar" size={22}/> Discovery Hunt</span>
-      <span className="dh-art-kicker">MISSION {String(snapshot.step+1).padStart(2,'0')} / 05</span>
-      <span className="dh-timer"><Icon name="clock" size={15}/>{elapsed}</span>
-      <button type="button" className="dh-icon-btn" aria-label="Minimize hunt" onClick={onMinimize}><Icon name="chevD" size={20}/></button>
-    </header>
     <ArtworkButton number={snapshot.step+1} onRatio={setRatio} onClick={onMinimize}
       label={'Start mission: ' + mission.name + '. ' + mission.clue + ' ' + mission.action}
       fallback={<span className="dh-artwork-fallback">
@@ -195,14 +165,8 @@ function MissionArtwork({ snapshot, elapsed, onMinimize, onQuit, busy, error, on
         <span className="dh-fallback-cta">Start mission <Icon name="chevR" size={18}/></span>
       </span>}/>
     <footer className="dh-art-footer">
-      <div className="dh-art-progress">
-        <MissionProgress step={snapshot.step}/>
-        <span className="dh-art-count">{snapshot.step}/5 completed</span>
-      </div>
       <div className="dh-art-status">
-        {error ? <p role="alert" className="dh-error">{error} <button type="button" onClick={onRetry}>Retry</button></p>
-          : snapshot.step === 2 ? <span>{snapshot.followed_count}/5 stories followed</span>
-          : <span><i/> Tap the artwork to begin exploring</span>}
+        {error && <p role="alert" className="dh-error">{error} <button type="button" onClick={onRetry}>Retry</button></p>}
         {!confirmQuit && <button type="button" className="dh-quit" onClick={()=>setConfirmQuit(true)}>Quit hunt</button>}
       </div>
       {confirmQuit && <div className="dh-quit-confirm">
@@ -219,15 +183,14 @@ function Tracker({ snapshot, elapsed, expanded, onExpand, onMinimize, onQuit, bu
   if (!mission) return null;
   // The existing server state decides which mission is current. Clicking the
   // image only minimizes the visual; it does NOT award a milestone or reset time.
-  if (expanded) return <MissionArtwork key={snapshot.step} snapshot={snapshot} elapsed={elapsed}
+  if (expanded) return <MissionArtwork key={snapshot.step} snapshot={snapshot}
     onMinimize={onMinimize} onQuit={onQuit} busy={busy} error={error} onRetry={onRetry}/>;
   return <button type="button" className="dh-launcher dh-art-launcher" onClick={onExpand}
-    aria-label={'Open mission ' + (snapshot.step+1) + ': ' + mission.name + '. ' + snapshot.step + ' of 5 completed.'}>
+    aria-label={'Open mission: ' + mission.name}>
     <span className="dh-launcher-emblem"><Icon name="radar" size={26}/></span>
     <span className="dh-launcher-main">
       <strong>Discovery Hunt</strong>
-      <CompactProgress step={snapshot.step}/>
-      <small>{snapshot.step}/5 completed · Mission {snapshot.step+1}{snapshot.step===2 ? ' · '+snapshot.followed_count+'/5 follows' : ''}</small>
+      <small>{mission.name}</small>
       {error && <small className="dh-launcher-error">Progress reconnecting</small>}
     </span>
     <span className="dh-launcher-end"><span className="dh-timer"><Icon name="clock" size={14}/>{elapsed}</span><Icon name="external" size={16}/></span>
