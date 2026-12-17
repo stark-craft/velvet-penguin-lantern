@@ -134,13 +134,32 @@ Owner's preparation plan (authorized, not claimed completed):
 
 Preview constraint: use an isolated DEV/test serving runtime with scheduler disabled and the intended JSON/media working copy. Do not launch the headless worker as a public HTTP portal, enable a second scheduler, weaken Linux SSO, or resurrect App_Portable production scheduling just for the preview. The existing DEV checkout is ahead of Linux and can contain staged Hunt UI, so DEV preview does not prove source equality with Linux.
 
-## Exact next step — no PDF upload required
+## Current next step — install the uploaded App_Portable snapshot
 
-Owner can start cleaning the backed-up working copy now. Before preparing a write/copy command for the PDF, obtain only:
-- the exact path of the JSON being edited (App_Portable versus TechAXis_Worker versus DEV); and
-- the selected story's source_document object (and record ID if needed to target an edit).
+Owner confirmed the cleaned page looks correct and explicitly requested this exact snapshot on Linux for Sampark. Source is now confirmed:
+C:\App_Portable\backend\news_scrapper\runtime\internal_content\contributions.json.
 
-No PDF contents, credentials, full employee records or the entire JSON need be shared. If source_document is present and points to a missing basename, prepare a simple scoped file copy preserving that basename. If it is null/absent, prepare a targeted JSON attachment reference for the existing record after inspecting its structure. Identify which record is intended before any mutation. Then transfer JSON plus just the required media to the correct Linux runtime, preserving Linux-owned state. File edits, PDF replacement, preview and Linux installation are still pending; do not report any as already complete.
+Owner supplied the existing story attachment reference and was instructed to restore the PDF using that source_document contract. The page is owner-accepted; PDF restoration/open/render was not independently inspected. Selected published record is the existing AI code-migration story; the source_document stored basename is da32bf2795cd46c99a9082627297c029.pdf. No story reimport or ID change is required.
+
+Actual terminal evidence at 19:09 IST:
+- Package techaxis-srid-20261217_190903.zip, approximately 21 MB, uploaded successfully using password/keyboard-interactive SCP to s.vineet@107.108.92.189 home directory.
+- SHA256: c275724bcede662bf0683ca6c5404c0842a2b6fa2094d9bf4ed524f1fae273cc.
+- Windows package source is App_Portable (not the headless worker).
+- Packet contains contributions.json and the existing covers/ and originals/ directories; notification and other employee stores were not included.
+- Windows staging archive is under the user's TEMP directory. Linux file expected at ~/techaxis-srid-20261217_190903.zip.
+- Upload is confirmed. Linux extraction/installation, restart and Sampark content verification are NOT yet confirmed.
+
+Data-only installer prepared at deploy/linux/install_srid_snapshot.py:
+- Requires the supplied archive SHA256 and the existing single standalone Uvicorn listener on 18080, correct production backend cwd/owner, application_server + sampark_sso, disabled Linux scheduler/pipeline and explicit configured runtime. Resolves the target from the installed backend configuration, never a guessed backend-local fallback.
+- Reads no application modules/models. Stages and checks the packet before pausing the backend; rejects unexpected archive paths, links and ID mismatches; requires the selected story PDF if its record/reference is present. Other already-missing source media are reported as warnings to preserve the owner's source snapshot policy.
+- Backs up only contribution JSON, media directories and old contributions.json.bak into production/backups/srid_content_<timestamp>_<suffix>/previous. Leaves internal_notifications.json and unrelated runtime content in place. Replaces instead of merging, so deleted mock stories cannot persist.
+- Refreshes the JSON backup to the new snapshot rather than retaining an old fallback that could resurrect mock records.
+- Captures the existing Uvicorn arguments/environment/cwd in memory, gracefully pauses that process, replaces content, and restarts the same command to a new backend_srid log. No .env changes, code deployment, intelligence DB copy, scheduler changes, gateway changes or Discovery Hunt deployment.
+- Includes automatic restoration of the previous contribution components on an ordinary installation/startup error when the port is free. Backups remain if another backend appears or graceful stop cannot complete; it refuses broad kill/force-kill. This is an operational rollback, not a power-loss transaction across all files.
+- Refuses a service-managed backend; if the live deployment has changed from the documented standalone launcher, inspect and use that manager rather than bypassing it.
+- Five isolated fixture tests passed for exact replacement/private-state preservation, whole/partial rollback, bad SHA/missing selected PDF and unsafe ZIP; script compiles. Tests did not exercise the actual Linux listener, process restart or private source ZIP.
+
+Issue the data-only installer with the known ZIP/hash. Wait for actual terminal result before marking installed. After its success, owner should hard-refresh Sampark and check the MD message, removed mock stories and the existing PDF. No frontend rebuild should be needed for business-data-only replacement; installed source compatibility and live cache behavior still require this browser observation. Do not deploy or build Phoenix application changes to Sampark/Linux as part of this repair.
 
 ## Suggested continuation prompt
 
