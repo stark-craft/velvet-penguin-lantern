@@ -15,7 +15,6 @@ import time
 LOGGER = logging.getLogger(__name__)
 WEEK_MS = 7 * 24 * 60 * 60 * 1000
 TOTAL_MISSIONS = 5
-FOLLOW_TARGET = 5
 TRUE = {"1", "true", "yes", "on"}
 
 
@@ -78,7 +77,8 @@ class HuntStore:
     """Single launch, one row per verified employee, no campaign or score fields.
 
     BEGIN IMMEDIATE serializes simultaneous tabs, actions, and completion.
-    The only captured story identifiers are a bounded set of five digests.
+    A successful Like or Follow completes mission three. Only a new Follow
+    stores a story digest; older rows remain compatible without a DB reset.
     """
     def __init__(self, path):
         self.path = Path(path)
@@ -188,13 +188,12 @@ class HuntStore:
                     advance = True
             elif step == 1 and event == "research_visited":
                 advance = True
-            elif step == 2 and event == "story_followed" and article_key:
-                digest = hashlib.sha256(str(article_key).encode("utf-8")).hexdigest()
-                inserted = db.execute("INSERT OR IGNORE INTO followed VALUES(?,?,?)",
-                                      (employee, digest, now)).rowcount
-                if inserted:
-                    db.execute("UPDATE participants SET revision=revision+1 WHERE knox_id=?", (employee,))
-                    advance = self._count(db, employee) >= FOLLOW_TARGET
+            elif step == 2 and event in {"story_followed", "story_liked"} and article_key:
+                if event == "story_followed":
+                    digest = hashlib.sha256(str(article_key).encode("utf-8")).hexdigest()
+                    db.execute("INSERT OR IGNORE INTO followed VALUES(?,?,?)",
+                               (employee, digest, now))
+                advance = True
             elif step == 3 and event == "knox_launch":
                 advance = True
             elif step == 4 and event == "sri_d_visited":

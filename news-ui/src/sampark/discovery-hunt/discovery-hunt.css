@@ -122,16 +122,18 @@
   width: min(1160px, calc(100vw - 28px), max(300px, calc((100dvh - var(--dh-art-room)) * var(--dh-art-ratio))));
   max-width: calc(100vw - 28px);
   max-height: calc(100dvh - 26px);
-  border-radius: 24px;
+  border: 0;
+  border-radius: 0;
   overflow: auto;
-  background: var(--dh-art-surface);
+  background: transparent;
+  box-shadow: none;
 }
 .dh-art-completion { --dh-art-room: 210px; }
 .dh-artwork-button {
   display: grid; place-items: center; position: relative;
   width: 100%; padding: 0; margin: 0; border: 0; border-radius: 22px;
   overflow: hidden;
-  appearance: none; background: var(--dh-art-surface); color: var(--dh-ink);
+  appearance: none; background: transparent; color: var(--dh-ink);
   cursor: pointer; text-align: center;
 }
 .dh-artwork-button:focus-visible { outline-offset: -4px; }
@@ -159,7 +161,7 @@
   border-radius: 9px; background: #365ebd; border: 1px solid #6688d9;
   color: #fff; font-weight: 650; font-size: 14px;
 }
-.dh-art-footer { padding: 9px 17px 11px; background: var(--dh-art-surface); }
+.dh-art-footer { margin: 0; padding: 9px 17px 11px; background: var(--dh-art-surface); border: 1px solid #223957; border-radius: 0 0 16px 16px; }
 .dh-art-status { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: #adbfdd; font-size: 11px; }
 .dh-art-status p { margin: 0 auto 0 0; }
 .dh-art-status button { border: 0; padding: 4px; color: #b8cdec; background: transparent; text-decoration: underline; font-size: 11px; flex: none; }
@@ -193,7 +195,7 @@
 .dh-dev-replay { background: #142a49; color: #d8e6ff; border-color: #3b557e; }
 
 @media (max-width: 540px) {
-  .dh-art-modal { --dh-art-room: 110px; border-radius: 24px; }
+  .dh-art-modal { --dh-art-room: 110px; }
   .dh-art-completion { --dh-art-room: 210px; }
   .dh-art-footer { padding: 10px 11px; }
   .dh-artwork-fallback { gap: 13px; }

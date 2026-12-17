@@ -849,6 +849,8 @@ def update_reaction(payload: ReactionRequest, request: Request, response: Respon
         raise HTTPException(status_code=400, detail=str(error)) from error
     REPOSITORY.set_reaction(key, identifier, payload.reaction, detail)
     if snapshot.get("changed"):
+        if snapshot.get("viewer_reaction") == "like":
+            record_discovery_hunt(request, "story_liked", article_key=identifier)
         try:
             action = {"like": "like", "dislike": "dislike", "neutral": "reaction_clear"}[
                 snapshot["viewer_reaction"]]

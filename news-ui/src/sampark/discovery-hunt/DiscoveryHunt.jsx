@@ -28,8 +28,8 @@ export const MISSIONS = [
   },
   {
     name: 'Build Your Curiosity Trail',
-    clue: 'Found something that caught your eye? Don’t let the discovery end there! Pick five news stories that spark your curiosity and hit FOLLOW button. Let Samsung Tech AXis keep bringing you more of what interests you.',
-    action: 'Find five interesting stories, follow them and unlock your third milestone.',
+    clue: 'Found something that caught your eye? Don’t let the discovery end there! Pick one news story that sparks your curiosity and hit LIKE or FOLLOW. Let Samsung Tech AXis keep bringing you more of what interests you.',
+    action: 'Like or follow one interesting story and unlock your third milestone.',
     icon: 'bookmark',
   },
   {
@@ -199,13 +199,13 @@ function Tracker({ snapshot, elapsed, expanded, onExpand, onMinimize, onQuit, bu
 
 // Visual layer only; the controller remains unchanged when design is replaced.
 export default function DiscoveryHunt({ pathname }) {
-  const { snapshot, intro, expanded, completion, playing, busy, error, elapsed,
+  const { snapshot, intro, expanded, completion, playing, busy, error, elapsed, popupPending,
     command, refresh, setExpanded, setCompletion } = useDiscoveryHunt(pathname);
   if (!snapshot?.available) return null;
   return createPortal(<div className="dh-root" data-no-translate>
     {intro && <Welcome onStart={()=>command('start')} onSkip={()=>command('skip')} busy={busy} error={error} preview={snapshot.preview}/>}
     {playing && <Tracker snapshot={snapshot} elapsed={elapsed} expanded={expanded} onExpand={()=>setExpanded(true)} onMinimize={()=>setExpanded(false)} onQuit={()=>command('quit')} onRetry={refresh} busy={busy} error={error}/>}
     {completion && <Completion snapshot={snapshot} onClose={()=>setCompletion(false)}/>}
-    {snapshot.preview && !intro && !playing && !completion && <button className="dh-dev-replay" disabled={busy} type="button" onClick={()=>command('replay')}>Replay Discovery Hunt (DEV){error ? ' · Retry' : ''}</button>}
+    {snapshot.preview && !intro && !playing && !completion && !popupPending && <button className="dh-dev-replay" disabled={busy} type="button" onClick={()=>command('replay')}>Replay Discovery Hunt (DEV){error ? ' · Retry' : ''}</button>}
   </div>, document.body);
 }

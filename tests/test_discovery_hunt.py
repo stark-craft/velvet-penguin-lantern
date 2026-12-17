@@ -1,9 +1,12 @@
 import concurrent.futures
+import ast
+import __future__
 import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from fastapi import HTTPException, Request, Response
 
@@ -42,8 +45,7 @@ class HuntTests(unittest.TestCase):
         self.event("preferences_saved", user=user)
         self.event("personalized_feed", user=user)
         self.event("research_visited", user=user)
-        for i in range(5):
-            self.event("story_followed", str(i), user)
+        self.event("story_followed", "one-story", user)
         self.event("knox_launch", user=user)
         return self.event("sri_d_visited", user=user, now=finish_time)
 
@@ -67,7 +69,7 @@ class HuntTests(unittest.TestCase):
         self.assertEqual(self.play()["started_at"], START+1)
         self.assertEqual(self.store.transition(USER, WINDOW, "start", now=START+80)["started_at"], START+1)
 
-    def test_progress_requires_order_and_distinct_follows(self):
+    def test_progress_requires_order_and_one_follow(self):
         self.assertEqual(self.event("research_visited")["status"], "unseen")
         self.play()
         self.assertEqual(self.event("personalized_feed")["step"], 0)
@@ -75,13 +77,10 @@ class HuntTests(unittest.TestCase):
         self.event("preferences_saved")
         self.assertEqual(self.event("personalized_feed")["step"], 1)
         self.assertEqual(self.event("research_visited")["step"], 2)
-        for _ in range(6):
-            snapshot = self.event("story_followed", "same")
-        self.assertEqual(snapshot["followed_count"], 1)
-        for i in range(4):
-            snapshot = self.event("story_followed", str(i))
+        snapshot = self.event("story_followed", "one-story")
         self.assertEqual(snapshot["step"], 3)
-        self.assertEqual(snapshot["followed_count"], 5)
+        self.assertEqual(snapshot["followed_count"], 1)
+        self.assertEqual(self.event("story_followed", "one-story")["revision"], snapshot["revision"])
         self.assertEqual(self.event("sri_d_visited")["step"], 3)
         self.assertEqual(self.event("knox_launch")["step"], 4)
         done = self.event("sri_d_visited", now=START+400)
@@ -89,6 +88,35 @@ class HuntTests(unittest.TestCase):
         self.assertEqual(self.event("sri_d_visited", now=START+500)["ended_at"], START+400)
         self.assertFalse(self.store.offer(USER, WINDOW, now=START+600)["show_intro"])
         self.assertEqual(self.store.transition(USER, WINDOW, "start", now=START+600)["status"], "completed")
+
+    def test_mission_three_accepts_one_like_or_one_follow(self):
+        for event in ("story_liked", "story_followed"):
+            with self.subTest(event=event):
+                user = "test." + event
+                self.play(user)
+                self.assertEqual(self.event(event, "early-story", user)["step"], 0)
+                self.event("preferences_saved", user=user)
+                self.event("personalized_feed", user=user)
+                self.event("research_visited", user=user)
+                for invalid, key in ((event, ""), ("story_disliked", "a"), ("reaction_clear", "a")):
+                    self.assertEqual(self.event(invalid, key, user)["step"], 2)
+                done = self.event(event, "real-story", user)
+                self.assertEqual(done["step"], 3)
+                self.assertEqual(done["followed_count"], int(event == "story_followed"))
+                self.assertEqual(self.event(event, "real-story", user)["revision"], done["revision"])
+
+    def test_existing_partial_follow_progress_needs_no_reset(self):
+        self.play()
+        self.event("preferences_saved")
+        self.event("personalized_feed")
+        self.event("research_visited")
+        # Simulate a persisted participant from the former five-Follow rule.
+        with self.store.transaction() as db:
+            db.execute("INSERT INTO followed VALUES(?,?,?)", (USER, "legacy-digest", START+2))
+        done = self.event("story_liked", "new-story")
+        self.assertEqual(done["step"], 3)
+        self.assertEqual(done["started_at"], START+1)
+        self.assertEqual(done["followed_count"], 1)
 
     def test_expiry_blocks_offer_start_and_finish(self):
         self.assertFalse(self.store.offer(USER, WINDOW, now=START-1)["show_intro"])
@@ -158,13 +186,69 @@ class BoundaryTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as ctx:
                 api.offer(request(sec_fetch_site="cross-site"), Response())
             self.assertEqual(ctx.exception.status_code, 403)
-            for event in ["preferences_saved", "personalized_feed", "story_followed"]:
+            for event in ["preferences_saved", "personalized_feed", "story_followed", "story_liked"]:
                 with self.assertRaises(HTTPException) as ctx:
                     api.action(request(), Response(), {"action":event, "knox_id":OTHER})
                 self.assertEqual(ctx.exception.status_code, 422)
             with self.assertRaises(HTTPException) as ctx:
                 api.replay(request(), Response())
             self.assertEqual(ctx.exception.status_code, 404)
+
+
+class LikeHookTests(unittest.TestCase):
+    def setUp(self):
+        # Exercise the actual handler without booting the model-heavy portal.
+        source = Path(__file__).resolve().parents[1] / "news_scrapper/recommendation/router.py"
+        handler = next(node for node in ast.parse(source.read_text()).body
+                       if isinstance(node, ast.FunctionDef) and node.name == "update_reaction")
+        handler.decorator_list = []
+        self.record = Mock()
+        self.reactions = Mock()
+        self.repository = Mock()
+        self.article = {"title": "A real story"}
+        self.resolve_article = Mock(return_value=self.article)
+        self.resolve_user = Mock(return_value=("verified-user", None, None))
+        self.context = {
+            "_resolve": self.resolve_user, "_resolve_shared_article": self.resolve_article,
+            "article_id": lambda article: "canonical-story-id", "article_topics": lambda article: [],
+            "article_outcomes": lambda article: [], "source_family": lambda article: "news",
+            "REACTIONS": self.reactions, "REPOSITORY": self.repository,
+            "record_discovery_hunt": self.record, "_legacy": Mock(), "HTTPException": HTTPException,
+        }
+        module = ast.fix_missing_locations(ast.Module(body=[handler], type_ignores=[]))
+        exec(compile(module, str(source), "exec", flags=__future__.annotations.compiler_flag), self.context)
+
+    def update(self, reaction="like", changed=True):
+        self.reactions.set.return_value = {"changed": changed, "viewer_reaction": reaction}
+        req = request()
+        result = self.context["update_reaction"](SimpleNamespace(article={}, reaction=reaction), req, Response())
+        return req, result
+
+    def test_only_a_new_successful_like_records_progress(self):
+        req, result = self.update()
+        self.assertEqual(result["status"], "success")
+        self.record.assert_called_once_with(req, "story_liked", article_key="canonical-story-id")
+        for reaction, changed in (("like", False), ("dislike", True), ("neutral", True)):
+            with self.subTest(reaction=reaction, changed=changed):
+                self.record.reset_mock()
+                self.update(reaction, changed)
+                self.record.assert_not_called()
+
+    def test_rejected_or_failed_writes_do_not_record_progress(self):
+        self.resolve_article.return_value = None
+        with self.assertRaises(HTTPException):
+            self.update()
+        self.record.assert_not_called()
+        self.resolve_article.return_value = self.article
+        self.repository.set_reaction.side_effect = OSError("write failed")
+        with self.assertRaises(OSError):
+            self.update()
+        self.record.assert_not_called()
+        self.repository.set_reaction.side_effect = None
+        self.resolve_user.side_effect = HTTPException(401, "unauthenticated")
+        with self.assertRaises(HTTPException):
+            self.update()
+        self.record.assert_not_called()
 
 
 if __name__ == "__main__":

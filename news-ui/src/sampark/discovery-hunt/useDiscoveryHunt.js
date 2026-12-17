@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HUNT_SIGNAL, openHunt, readHunt, huntAction, replayHunt, isSriDVisible } from './discoveryHuntApi.js';
+import { REACTION_UPDATED } from '../../news-scrapper/utils/reactionSync.js';
+
+const AUTO_POPUP_DELAY_MS = 2000;
 
 export function formatTime(ms) {
   const seconds = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
@@ -19,6 +22,7 @@ export function useDiscoveryHunt(pathname) {
   const [intro, setIntro] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [completion, setCompletion] = useState(false);
+  const [popupRequest, setPopupRequest] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [, tick] = useState(0);
@@ -27,6 +31,11 @@ export function useDiscoveryHunt(pathname) {
   const alive = useRef(false);
   const operation = useRef(false);
   const unavailable = useRef(false);
+
+  const queuePopup = useCallback((kind, value) => {
+    setIntro(false); setExpanded(false); setCompletion(false);
+    setPopupRequest({ kind, status: value.status, step: value.step, startedAt: value.started_at });
+  }, []);
 
   const apply = useCallback((value, showIntro = false) => {
     if (!alive.current || !value || typeof value.available !== 'boolean') return;
@@ -37,14 +46,41 @@ export function useDiscoveryHunt(pathname) {
     const next = { ...value, receivedAt: performance.now() };
     stateRef.current = next;
     setSnapshot(next);
-    if (showIntro && value.show_intro) setIntro(true);
+    if (showIntro && value.show_intro) queuePopup('intro', value);
     if (!value.available || value.status !== 'offered') setIntro(false);
-    // A new clue gets its own large artwork. Same-mission polls and follow
-    // updates must respect the player's choice to minimize the current one.
-    if (value.available && previous?.status === 'playing' && value.status === 'playing'
-      && value.step > previous.step) setExpanded(true);
-    if (previous?.status === 'playing' && value.status === 'completed' && value.available) setCompletion(true);
-    if (!value.available) { setIntro(false); setCompletion(false); }
+    // Delay automatic artwork changes, without restarting the delay for
+    // same-mission polls, partial progress, or reaction synchronization.
+    if (value.available && value.status === 'playing'
+      && (previous?.status === 'offered' || (previous?.status === 'playing' && value.step > previous.step))) {
+      queuePopup('mission', value);
+    }
+    if (previous?.status === 'playing' && value.status === 'completed' && value.available) queuePopup('completion', value);
+    if (!value.available || value.status === 'quit' || value.status === 'skipped') {
+      setIntro(false); setExpanded(false); setCompletion(false); setPopupRequest(null);
+    }
+  }, [queuePopup]);
+
+  useEffect(() => {
+    if (!popupRequest) return;
+    const timer = window.setTimeout(() => {
+      const current = stateRef.current;
+      if (!alive.current) return;
+      setPopupRequest(null);
+      if (!current?.available || current.status !== popupRequest.status
+        || current.step !== popupRequest.step || current.started_at !== popupRequest.startedAt
+        || (current.ends_at != null && serverTime(current) >= current.ends_at)) return;
+      if (popupRequest.kind === 'intro') setIntro(true);
+      if (popupRequest.kind === 'mission') setExpanded(true);
+      if (popupRequest.kind === 'completion') setCompletion(true);
+    }, AUTO_POPUP_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [popupRequest]);
+
+  const changeExpanded = useCallback(value => {
+    setPopupRequest(null); setExpanded(value);
+  }, []);
+  const changeCompletion = useCallback(value => {
+    setPopupRequest(null); setCompletion(value);
   }, []);
 
   useEffect(() => {
@@ -81,7 +117,7 @@ export function useDiscoveryHunt(pathname) {
       const next = name === 'replay' ? await replayHunt() : await huntAction(name);
       if (!alive.current) return;
       apply(next, name === 'replay');
-      if (name === 'start' && next.status === 'playing') { setIntro(false); setExpanded(true); }
+      if (name === 'start' && next.status === 'playing') setIntro(false);
       if (name === 'replay') { setCompletion(false); setExpanded(false); }
     } catch (e) {
       if (e.status===401 || e.status===403 || e.status===404) { apply({available:false}); return; }
@@ -108,6 +144,7 @@ export function useDiscoveryHunt(pathname) {
       if (url.startsWith('/viewer/saved') || url.startsWith('/viewer/preferences')) void refresh();
     };
     window.addEventListener('sense-workspace-data-change', mutation);
+    window.addEventListener(REACTION_UPDATED, refresh);
     window.addEventListener('focus', focus);
     document.addEventListener('visibilitychange', focus);
     // Backend-only progress hooks are reflected by the next read.
@@ -115,6 +152,7 @@ export function useDiscoveryHunt(pathname) {
       window.removeEventListener(HUNT_SIGNAL, signal);
       window.clearInterval(poll);
       window.removeEventListener('sense-workspace-data-change', mutation);
+      window.removeEventListener(REACTION_UPDATED, refresh);
       window.removeEventListener('focus', focus);
       document.removeEventListener('visibilitychange', focus);
     };
@@ -129,7 +167,7 @@ export function useDiscoveryHunt(pathname) {
   // Render time based on server timestamps and monotonic elapsed time; the
   // server, not this display, decides completion time and the exact deadline.
   useEffect(() => {
-    if (!snapshot?.available || (!intro && !playing && !completion)) return;
+    if (!snapshot?.available || (!intro && !playing && !completion && !popupRequest)) return;
     const pulse = () => {
       const current = stateRef.current;
       if (current?.ends_at != null && serverTime(current) >= current.ends_at) {
@@ -139,9 +177,9 @@ export function useDiscoveryHunt(pathname) {
     };
     const interval = window.setInterval(pulse, 1000);
     return () => window.clearInterval(interval);
-  }, [snapshot?.available, intro, playing, completion, apply]);
+  }, [snapshot?.available, intro, playing, completion, Boolean(popupRequest), apply]);
 
   const elapsed = snapshot ? formatTime(serverTime(snapshot) - (snapshot.started_at || serverTime(snapshot))) : '00:00';
-  return { snapshot, intro, expanded, completion, playing, busy, error, elapsed,
-    command, refresh, setExpanded, setCompletion };
+  return { snapshot, intro, expanded, completion, playing, busy, error, elapsed, popupPending: Boolean(popupRequest),
+    command, refresh, setExpanded: changeExpanded, setCompletion: changeCompletion };
 }
