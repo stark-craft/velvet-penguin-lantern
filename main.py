@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 
 from news_scrapper.application import app, abs_frontend_path
 from news_scrapper.access_control.router import router as access_control_router
+from news_scrapper.discovery_hunt.router import router as discovery_hunt_router
 from news_scrapper.internal_content.router import router as internal_content_router
 from news_scrapper.recommendation import router as recommendation_router
 from news_scrapper.translation import router as translation_router
@@ -30,6 +31,7 @@ app.include_router(translation_router)
 app.include_router(recommendation_router)
 app.include_router(internal_content_router)
 app.include_router(access_control_router)
+app.include_router(discovery_hunt_router)
 app.include_router(reports_router)
 app.include_router(jira_news_router)
 

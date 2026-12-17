@@ -16,6 +16,7 @@ import SamparkCreateModal from './create-news/SamparkCreateModal.jsx';
 import SamparkNotificationBell from './shared/SamparkNotificationBell.jsx';
 import SharedArticleReader from './shared/SharedArticleReader.jsx';
 import CardShareHost from './shared/CardShareHost.jsx';
+import DiscoveryHunt from './discovery-hunt/DiscoveryHunt.jsx';
 import { searchClearTarget, searchSubmitTarget } from './searchNav.js';
 import SamparkLogin from './SamparkLogin.jsx';
 import SamparkFollowing from './SamparkFollowing.jsx';
@@ -407,6 +408,7 @@ export default function SamparkApp() {
       </main>
     </div>
     {!waitingForIdentity && <CardShareHost key={cacheScope+':'+location.key}/>}
+    {auth?.viewer?.principal && isKnoxMode(auth.viewer.identity_mode) && <DiscoveryHunt key={auth.viewer.principal} pathname={location.pathname}/>}
     <SamparkSettingsModal capabilities={capabilities} privilegedSessionActive={Boolean(auth?.privilegedSessionActive)} sessionRole={auth?.sessionRole || ''} onAccessChanged={refreshAccess} onClose={() => setSettingsOpen(false)} onSaved={async (nextSettings, nextViewer) => {
       setSettings(nextSettings); setViewer(nextViewer); if (auth?.refresh) await auth.refresh(); if (!nextSettings.saveSearchHistory) { setSearchHistory({ owner: '', items: [] }); window.localStorage.removeItem(getNamespacedHistoryKey(nextViewer || viewer)); window.localStorage.removeItem(SEARCH_HISTORY_KEY); } else if (nextViewer?.principal) { // refresh namespaced history after viewer change
         setSearchHistory({ owner: nextViewer.principal, items: readSearchHistoryForViewer(nextViewer) });

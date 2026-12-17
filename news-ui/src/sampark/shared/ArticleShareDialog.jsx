@@ -3,6 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import {articleShareUrl,copyArticleLink,knoxCommand,MAX_RECIPIENTS,validKnoxId} from './shareLinks.js';
 import './articleShare.css';
+import { emitHuntSignal } from '../discovery-hunt/discoveryHuntApi.js';
 
 export default function ArticleShareDialog({item,onClose}) {
   const dialog=useRef(null), input=useRef(null), search=useRef(null);
@@ -54,6 +55,8 @@ export default function ArticleShareDialog({item,onClose}) {
   });
   const openKnox=command=>{
     window.location.href=command;
+    // Track only the launch request, never recipients, message text or delivery.
+    emitHuntSignal('knox_launch', {share_id:item.share_id});
     setStatus('Knox launch requested. In the message box, press Ctrl+V to paste the article link, then send.');
     setPrepared(false);
   };

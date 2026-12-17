@@ -68,6 +68,7 @@ from news_scrapper.activity_store import ActivityStore, CLIENT_ACTIVITY
 from news_scrapper.intelligence_store import IntelligenceStore
 from news_scrapper.briefing_repository import BriefingRepository
 from news_scrapper.employee_directory import EmployeeDirectory
+from news_scrapper.discovery_hunt.service import record_best_effort as record_discovery_hunt
 from news_scrapper.article_sharing import SHARE_ID, shared_workspace
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.recommendation.identity import bind_viewer_request, set_viewer_cookie
@@ -6871,6 +6872,8 @@ def save_for_current_viewer(
 
     activity_tracked = False
     if changed:
+        # The saved-store write succeeded; only distinct new story follows count.
+        record_discovery_hunt(request, "story_followed", article_key=article_key)
         activity_detail = {
             key: article_payload.get(key)
             for key in (

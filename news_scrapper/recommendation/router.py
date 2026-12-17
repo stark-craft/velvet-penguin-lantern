@@ -12,6 +12,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 
 from core.settings import NEWS_RUNTIME_DIR
+from news_scrapper.discovery_hunt.service import record_best_effort as record_discovery_hunt
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.samsung_internal_feed import all_news_hero_eligible
 from .identity import clear_viewer_cookie, resolve_viewer
@@ -597,6 +598,7 @@ def complete_preferences(payload: ViewerPreferences, request: Request, response:
     else:
         data = payload.dict(exclude_unset=True)
     state = REPOSITORY.update_preferences(key, data, complete=True)
+    record_discovery_hunt(request, "preferences_saved")
     return {"status": "success", "preferences": state.get("preferences"), "mode": "configured"}
 
 
@@ -616,6 +618,7 @@ def complete_adaptive_onboarding(request: Request, response: Response, payload: 
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     state = REPOSITORY.update_preferences(key, data, complete=True)
+    record_discovery_hunt(request, "preferences_saved")
     try:
         _legacy().ACTIVITY_STORE.record(browser_key=key, device_id="", action="adaptive_onboarding_complete", profile=profile, detail={"surface": "for_you"})
     except Exception:
@@ -1164,4 +1167,6 @@ def for_you(
     if not include_sections:
         result.pop("sections", None)
     result.update({"enabled": True, "profile": serving_profile})
+    if not cursor and result.get("mode") in {"configured", "learned"}:
+        record_discovery_hunt(request, "personalized_feed")
     return result

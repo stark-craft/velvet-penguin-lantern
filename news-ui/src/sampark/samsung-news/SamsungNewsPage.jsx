@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
 import ArticleModal from '../../news-scrapper/components/modals/ArticleModal.jsx';
 import { trackEvent } from '../../news-scrapper/api.js';
+import { setSriDVisible } from '../discovery-hunt/discoveryHuntApi.js';
 import LeadershipMessageModal from './LeadershipMessageModal.jsx';
 import SriDStoryModal from './SriDStoryModal.jsx';
 import SriDInternalModal from './SriDInternalModal.jsx';
@@ -68,6 +69,10 @@ export default function SamsungNewsPage({ active = true } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const [activeChannel, setActiveChannel] = useState('internal');
+  useEffect(() => {
+    setSriDVisible(active && activeChannel === 'internal');
+    return () => setSriDVisible(false);
+  }, [active, activeChannel]);
   const lastChannel = useRef('');
   useEffect(() => {
     if (!active) { lastChannel.current = ''; return; }

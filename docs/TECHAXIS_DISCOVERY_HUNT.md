@@ -1,0 +1,64 @@
+# Samsung TechAXis — The Great Discovery Hunt
+
+Launch-only, one-time, five-mission onboarding. No score, campaign ID, scheduler changes, or new network service. Frontend and backend feature modules are isolated; the FastAPI application uses the current Sampark Knox authentication and /viewer gateway. Feature disabled by default.
+
+## User flow
+
+An authenticated employee receives one atomic invitation per Knox ID, across tabs/devices. Start stamps server UTC time; Skip permanently dismisses. If the welcome is closed without a decision (browser closed), it is not auto-displayed again. A playing employee can minimize the non-blocking tracker or reopen the portal: the tracker resumes without a new welcome. Timer continues until the final discovery or explicit Quit; browser closures cannot reliably be distinguished from temporary suspension. Quit is permanent. The final discovery stops the timer automatically, awards the Explorer title, and opens a one-time completion/leaderboard view. Completed/skipped/quit employees see no hunt UI on subsequent loads, except development-only replay.
+
+Clues are the owner's five original texts; parenthesized implementation answers are not shown. Missions are sequential:
+1. Save preferences via the successful preference completion endpoint, then successfully build the configured/learned personalized feed (not starter/paused).
+2. Visit the active Research route.
+3. Follow five distinct stories via successful new /viewer/saved mutations. Server-derived article identities are hashed, deduplicated, capped at five. Existing follows and duplicate unfollow/refollow actions do not count.
+4. Launch the existing Knox sharing action using a valid, accessible shared article. It is a launch request, not a delivery receipt; no recipients or message contents collected.
+5. Visit the real active Samsung News SRI-D internal channel (not a hidden retained workspace).
+
+Navigation and Knox launch are authenticated client UI signals, not independent proofs of user intent/delivery. This is onboarding recognition, not a high-stakes anti-cheat competition. The two storage-backed actions and personalized feed are recorded by server hooks, not client-supplied completion values. All transitions and timestamps are server-owned. Leaderboard ranks completed explorers by elapsed time; no raw Knox IDs exposed; existing employee directory display names if available, otherwise anonymous Explorer labels.
+
+## Production activation — one week
+
+Deploy backend files to Linux's existing backend tree and build/deploy the normal Sampark frontend through the existing approved release procedure. The API is under /viewer/discovery-hunt (existing gateway prefix and same-origin request helper, no new gateway credentials). Do not change Traxon worker, reverse gates, intelligence synchronization, or existing identity/trusted-peer policy. Feature files are passive when disabled. Enable on Linux only, with the approved start date including timezone, for example (illustrative proposed Dec 18 launch, not independently confirmed):
+
+    DISCOVERY_HUNT_ENABLED=true
+    DISCOVERY_HUNT_START_AT=2026-12-18T00:00:00+05:30
+    DISCOVERY_HUNT_DEV_REPLAY=false
+
+The backend computes exactly seven days from the start instant (example: expires Dec 25 at 00:00 IST). Before start, at/after expiry, or invalid/missing start, all public hunt UI and mutations are disabled; the leaderboard disappears too. Open tabs hide the feature at the server-provided deadline. No scheduled cleanup process needed. Records remain available for authorized recognition/export. Set DISCOVERY_HUNT_ENABLED=false as an emergency disable switch, then perform normal controlled app config reload if required. Existing DB is preserved. Do not delete state to repeat a live hunt.
+
+Dedicated path: NEWS_RUNTIME_DIR/discovery_hunt/discovery_hunt.db. With existing Linux runtime override, this is under the Linux application runtime/news_scrapper directory, **not** inside intelligence_store. DB is created lazily on eligible use. Never copy it from Traxon or to GitHub. The participants table keys on normalized verified Knox ID; columns include offered/start/end timestamps, status, progress step, preferences action timestamp, monotonic revision. Separate followed table has at most five hashed article identities per participant. No score or campaign columns. Use the existing protected runtime directory permissions. After expiry an authorized operator can open it read-only and select completed rows ordered by ended_at-started_at for recognition; do not publicly distribute the raw IDs or DB.
+
+## Windows DEV repeated testing (no production restriction bypass)
+
+Copy the changed/new files in this commit to identical relative paths inside C:\scrappyV3 (or current DEV repo). Back up the DEV .env first. Keep production environment and live databases untouched. Add/update the following in the **DEV backend .env only**:
+
+    NEWSSCRAPPER_ENV=development
+    TECHAXIS_IDENTITY_MODE=knox_development
+    TECHAXIS_DEV_KNOX_ID=discovery.test
+    DISCOVERY_HUNT_ENABLED=true
+    DISCOVERY_HUNT_DEV_REPLAY=true
+
+Use a dedicated dummy DEV ID or your existing DEV test ID. Keep other settings unchanged. Start/restart only DEV backend through the normal dev workflow, listening on loopback (for example uvicorn main:app --host 127.0.0.1 --port 8000 --no-proxy-headers). Run npm run dev in news-ui, open local Sampark UI at http://localhost:5173/. The current production SSO build must not be weakened. Replay is permitted only in NEWSSCRAPPER_ENV=development + TECHAXIS_IDENTITY_MODE=knox_development (existing identity verification requires loopback) with both hunt flags true. It bypasses the launch-window date only in this mode and uses discovery_hunt_dev.db instead of the real DB.
+
+After Skip, Quit, or finishing and dismissing the completion dialog, click **Replay Discovery Hunt (DEV)** in the bottom-right corner. This resets just the test user's hunt record and five follow digests; existing DEV preferences and real Follow selections are not reset. Save preferences again, then use five different not-yet-followed stories (or unfollow and follow again). No database deletion or code edits are needed. For testing the exact real window/one-time behavior, turn replay off; the production-style gate specifically requires sampark_sso. Do not fake production credentials or change production SSO. If a valid localhost Knox development user is unavailable, correct only DEV .env and local server.
+
+## Owner-supplied design handoff
+
+Only news-ui/src/sampark/discovery-hunt/DiscoveryHunt.jsx and discovery-hunt.css control the visual presentation/clue text. Design team can replace these without touching the useDiscoveryHunt.js controller or discoveryHuntApi.js transport/event contract. Preserve component props, the controller return contract, button actions, accessible dialog semantics, and existing five exact clues. No global UI CSS changes and no new UI dependency.
+
+## Included files / required deployment
+
+Backend:
+- main.py (router inclusion)
+- news_scrapper/application.py (one best-effort successful Follow hook)
+- news_scrapper/recommendation/router.py (successful preference and personalized feed hooks)
+- news_scrapper/discovery_hunt/__init__.py, service.py, router.py (new)
+- .env.example (documentation only; don't replace actual .env)
+
+Frontend:
+- news-ui/src/sampark/SamparkApp.jsx (mount outside retained workspaces)
+- news-ui/src/sampark/samsung-news/SamsungNewsPage.jsx (active SRI-D signal)
+- news-ui/src/sampark/shared/ArticleShareDialog.jsx (Knox launch signal)
+- news-ui/src/sampark/discovery-hunt/DiscoveryHunt.jsx, discovery-hunt.css, useDiscoveryHunt.js, discoveryHuntApi.js (new)
+
+Tests: tests/test_discovery_hunt.py, news-ui/tests/discovery-hunt.test.js.
+Run targeted tests with python -m unittest discover -s tests -p test_discovery_hunt.py -v; in news-ui, node --test tests/discovery-hunt.test.js and npm run build when dependencies are installed. Full production launch test: first visit through genuine Knox, Skip survives reload, start/resume across routes, 5 distinct follows incl duplicate, share launch, actual SRI-D internal, completion and timer, no second popup, independent different Knox, after expiry no UI, disabled/missing config safe, optional API failure doesn't log employee out. Check gateway/Knox path and UI on actual DEV and Sampark before activation. No production deployment is performed by this commit.
