@@ -1,7 +1,13 @@
 # TechAXis production migration — live engineering checkpoint
 
-Updated: 2026-12-17 IST. Owner: Vineet Singh.
+Updated: 2026-12-18 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
+
+## CURRENT FOLLOW-UP — 2026-12-18 IST — original PDF download, frontend-only
+
+Owner reports the original PDF opens in Adobe Reader but not browser/internal viewers; requested that View PDF download instead of opening a new tab. Implemented a targeted two-file frontend patch in SriDDocumentModal.jsx and shared ArticleModal.jsx: authenticated complete binary download with original filename, Download PDF label, busy/error/cancellation handling, no inline tab/Range probe or PDF parsing. Existing document route/auth/backend/data unchanged. Component/download byte-preservation checks and JSX parsing passed; live Sampark download/full build pending. Share only this two-file patch with the Sampark team for integration into their current deployed frontend. Discovery Hunt remains staged; no authorization to deploy the whole Phoenix bundle or restart Linux for this patch.
+
+The guarded content installer previously rejected the selected file's PDF header in prepare, before live mutations. A simpler owner-requested copy was issued; owner then reported missing images. Media repair normalizing Windows ZIP member separators and recovering missing media from backups was issued, but no result/confirmed recovery has been supplied. The protected/reader-compatible file is not proven corrupt merely by the earlier header test. See the latest dated section in [the detailed handoff](TECHAXIS_LINUX_CONTENT_LAUNCH_HANDOFF_2026-12-17.md) for exact evidence and limitations. No additional host actions performed by assistant.
 
 ## CURRENT HANDOFF — 2026-12-17 IST — Linux launch content / PDF attachment preparation
 

@@ -164,3 +164,26 @@ Issue the data-only installer with the known ZIP/hash. Wait for actual terminal 
 ## Suggested continuation prompt
 
 Continue Samsung TechAXis on Phoenix. Read docs/TECHAXIS_LINUX_CONTENT_LAUNCH_HANDOFF_2026-12-17.md, docs/TECHAXIS_DISCOVERY_HUNT.md and the latest migration checkpoint first. Discovery Hunt through 9b2ff711 is staged only; do not deploy it. Current priority is cleaning already deployed Samsung News > SRI-D business content and restoring a PDF to an existing published contribution, preserving its ID and Linux-owned employee state. Use the recorded storage contract and latest verified December 17 corpus/sync evidence; do not restart the migration or repeat unrelated validations.
+
+## 18 December — Download original PDF instead of opening browser viewer
+
+Owner reports that the original opens in Adobe Reader but not the browser/internal PDF viewers. Treat this as a viewer/possibly enterprise protection compatibility issue; absence of a conventional PDF header in the earlier snapshot preflight is not definitive proof of a corrupt document if the approved desktop reader opens it. No document conversion or content repair is requested.
+
+Current Phoenix source confirmed SriDDocumentModal opens an about:blank tab synchronously, adds inline=1 and makes a Range probe before navigating the browser viewer to the original. The established backend document route already uses FileResponse(filename=...), with default attachment disposition, and the same existing record visibility controls.
+
+Frontend-only patch:
+- news-ui/src/sampark/samsung-news/SriDDocumentModal.jsx now downloads the complete unchanged original with fetchWithTimeout, same-origin credentials and the established gateway/expected-principal handling. It uses a temporary Blob URL with an anchor download attribute and the original stored display filename. No new tab, inline request, Range probe, PDF parsing or re-encoding.
+- Button label Download PDF (Download Document for a non-PDF source), Downloading state, duplicate-click guard, HTTP error notice and abort on close/record switch.
+- news-ui/src/news-scrapper/components/modals/ArticleModal.jsx accepts optional documentActionLabel/documentDownloading presentation props, disables a busy download action and removes the misleading external-tab icon. Default label remains View Document for existing callers.
+- No backend, PDF bytes, contribution JSON, media, SSO configuration, intelligence DB or Discovery Hunt changes.
+
+Use only this targeted two-file patch in the Sampark team's currently deployed frontend and rebuild there. It is not authorization to ship the entire current Phoenix bundle, whose Discovery Hunt feature remains staged. No Linux backend restart is needed for this frontend-only change. Actual Sampark rollout and browser download are pending; desktop PDF opening follows employee/browser/OS settings and cannot be forced by the portal.
+
+Verification: temporary React renderer exercised unchanged binary/protected-file byte preservation, original filename, gateway prefix/expected-principal header, no Range/inline/new-tab behavior, HTTP 404/401/500 errors, busy action, duplicate clicks, close cancellation, non-PDF label and shared button rendering. JSX parses. Full frontend build and live Sampark/Adobe workflow were not tested here.
+
+Content-transfer incident since prior checkpoint:
+- The original guarded installer stopped in prepare with "code-migration attachment is not a PDF" before any backend stop or live replacement.
+- At owner's request, a simplified data copy was then issued using ZipFile.extractall, scoped backups under srid_copy_*, media folder replacement and JSON publication, without content/PDF checks. Owner subsequently reported missing images.
+- A likely cause identified was Windows ZIP backslash member names not being normalized by that simplified extraction. This is a hypothesis, not archive inspection or proven live root cause.
+- A media-only repair was issued to normalize member separators and restore cover/original basenames from the uploaded archive, plus recover missing media from the srid_copy_* backups. It preserves cleaned JSON and other employee stores. No terminal result or image recovery confirmation was supplied.
+- Current record: owner is now discussing PDF downloads and reports Adobe can open the document. Do not infer a completed image-recovery check, full content parity or successful guarded installer execution from that statement.

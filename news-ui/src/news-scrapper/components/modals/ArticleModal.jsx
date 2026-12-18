@@ -83,7 +83,7 @@ function WorkflowBlock({ item, onSelect, onApprove, onRemove, onHide, onRestore,
   );
 }
 
-function ForYouActions({ item, onHide, onVote, onSave, onViewDocument, isSaved, isDocument = false, documentNotice = '', reactionReady = true, onRetryReaction }) {
+function ForYouActions({ item, onHide, onVote, onSave, onViewDocument, isSaved, isDocument = false, documentNotice = '', documentActionLabel = 'View Document', documentDownloading = false, reactionReady = true, onRetryReaction }) {
   const reactions = item?.reactions || {};
   const current = reactions.viewer_reaction || 'neutral';
   const likes = Number(reactions.like_count || 0);
@@ -122,12 +122,13 @@ function ForYouActions({ item, onHide, onVote, onSave, onViewDocument, isSaved, 
         {onViewDocument && (
           <button
             className="dossier-inline-action is-follow"
+            disabled={documentDownloading}
+            aria-busy={documentDownloading}
             onClick={() => onViewDocument(item)}
             type="button"
           >
             <Icon name="file" size={16} />
-            <span>View Document</span>
-            <Icon name="external" size={13} />
+            <span>{documentDownloading ? 'Downloading…' : documentActionLabel}</span>
           </button>
         )}
         {onSave && (
@@ -278,6 +279,8 @@ export default function ArticleModal({
   onWhyThisStory,
   onViewDocument,
   documentNotice = '',
+  documentActionLabel = 'View Document',
+  documentDownloading = false,
   reactionReady = true,
   onRetryReaction,
   hideWhyThisMatters = false,
@@ -542,7 +545,7 @@ export default function ArticleModal({
 
             {isStreamlined && (
               <>
-                {hasArticleActions && <ForYouActions item={item} onHide={onHide} onVote={onVote} onSave={onSave} onViewDocument={isDocument ? onViewDocument : undefined} isDocument={isDocument} isSaved={isSaved} documentNotice={documentNotice} reactionReady={reactionReady} onRetryReaction={onRetryReaction} />}
+                {hasArticleActions && <ForYouActions item={item} onHide={onHide} onVote={onVote} onSave={onSave} onViewDocument={isDocument ? onViewDocument : undefined} isDocument={isDocument} isSaved={isSaved} documentNotice={documentNotice} documentActionLabel={documentActionLabel} documentDownloading={documentDownloading} reactionReady={reactionReady} onRetryReaction={onRetryReaction} />}
                 {isForYou && item.recommendation?.reasons?.length > 0 && (
                   <section className="dossier-section dossier-why-seen">
                     <button
