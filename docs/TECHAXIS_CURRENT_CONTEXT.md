@@ -1,5 +1,29 @@
 # Samsung TechAXis — current conversation context / resume here
 
+## Latest staged update — Settings leaderboard, Knox labels and SQ06
+
+Owner requested a Settings View leaderboard button, clearer leaderboard/completion presentation, verified Knox IDs instead of Explorer/directory names, and making SQ06's whole-image click open the leaderboard.
+
+Root cause confirmed: participants already stores normalized verified knox_id; leaderboard router was replacing it using optional EMPLOYEE_DIRECTORY.search and falling back to Explorer rank. Removed that lookup. API now emits knox_id and compatibility name=knox_id directly from stored rows. Identity still comes from resolve_knox_id on the authenticated Sampark gateway request, never from a user-supplied display-name/Knox JSON field. Existing and future participants use the same stored IDs. No DB migration, reset, extra name column, demo seeding or launch-window change needed. Existing start/end timestamps produce duration_ms; progress/status metadata remains necessary.
+
+During the active Hunt window, any authenticated employee can now READ the board, including before finishing/skipped participants. Only completed participants appear in ranks. Top10 plus current ranked employee outside top10 remains. No row for an unranked viewer; UI explains how to join. This is the intentional access expansion for the requested Settings entry. Untrusted/unauthenticated requests remain denied. After expiry Settings hides the entry and the dedicated board view expires using server timing.
+
+Frontend: new shared HuntLeaderboard.jsx used by /discovery-leaderboard route in SamparkApp and SQ06 completion modal. Settings shows View leaderboard while authenticated Hunt availability is true, using a read-only state call (never claims/reoffers an invitation). Existing settings close/cancel behavior retained. SQ06 click and its button both open the shared leaderboard; back returns to completion, Return to TechAXis remains separately available. Completion time/rank now use larger two-column cards and show resolved Knox ID. Shared board has navy header, light readable table, rank/time summary, top3 rank accents, green YOU row, loading/empty/error/expiry/refresh/back states. No new UI package or route outside the existing SPA.
+
+Runtime files for THIS incremental update:
+- news_scrapper/discovery_hunt/service.py
+- news_scrapper/discovery_hunt/router.py
+- news-ui/src/sampark/SamparkApp.jsx
+- news-ui/src/sampark/SamparkSettingsModal.jsx
+- news-ui/src/sampark/discovery-hunt/DiscoveryHunt.jsx
+- news-ui/src/sampark/discovery-hunt/HuntLeaderboard.jsx (NEW)
+- news-ui/src/sampark/discovery-hunt/discovery-hunt.css
+
+Deploy backend pair before new UI; compatibility name already contains Knox ID for the prior UI. Rebuild/integrate the five frontend files through Sampark team. Preserve current .env, production participation DB and fixed Dec18 14:31:15 IST start/Dec25 expiry. Do NOT rerun the previous six-file installer for this small patch: it forces Hunt disabled and could revert new files. No Traxon/sync/media/artwork changes. No deployment of this patch has been performed by assistant.
+
+Verification: 16 focused backend tests passed, including verified-ID labels, authenticated unranked read, rejected untrusted peer, and ignoring a browser-supplied impersonation identity on Start. Temporary real React renderer checked top10+rank15, Knox ID/own row highlighting, unranked state, expiry, navigation back, SQ06 click opening the shared board and returning to completion. All edited JSX/CSS parses. Full portal/Vite build, Settings browser interaction and actual Sampark deployment remain pending.
+
+
 ## Hunt activation confirmed — 18 December 2026, 14:31:15 IST
 
 Actual owner output: backend PID 3404134; HUNT ACTIVATED — backend listening.

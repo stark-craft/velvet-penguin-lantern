@@ -1,3 +1,4 @@
+import HuntLeaderboard from './HuntLeaderboard.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from '../../news-scrapper/components/Icon.jsx';
@@ -55,7 +56,7 @@ function Compass({ complete = false }) {
   </div>;
 }
 
-function Modal({ label, onCancel, children, artwork = false, ratio, completion = false }) {
+function Modal({ label, onCancel, children, artwork = false, ratio, completion = false, leaderboard = false }) {
   const ref = useRef(null);
   useEffect(() => {
     const node = ref.current;
@@ -63,7 +64,7 @@ function Modal({ label, onCancel, children, artwork = false, ratio, completion =
     if (!node.open) node.showModal();
     return () => { if (node.open) node.close(); if (previous?.isConnected) previous.focus?.(); };
   }, []);
-  return <dialog ref={ref} className={'dh-modal' + (artwork ? ' dh-art-modal' : '') + (completion ? ' dh-art-completion' : '')}
+  return <dialog ref={ref} className={'dh-modal' + (artwork ? ' dh-art-modal' : '') + (completion ? ' dh-art-completion' : '') + (leaderboard ? ' dh-ranking-modal' : '')}
     style={ratio ? { '--dh-art-ratio': ratio } : undefined} aria-label={label}
     onCancel={e => { e.preventDefault(); onCancel(); }}>{children}</dialog>;
 }
@@ -108,42 +109,28 @@ function Completion({ snapshot, onClose }) {
   const [board, setBoard] = useState(null);
   const [showBoard, setShowBoard] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
   useEffect(() => {
     let active = true;
     getHuntLeaderboard().then(result => { if (active) setBoard(result.items || []); })
-      .catch(() => { if (active) setError('Leaderboard unavailable. Please try again.'); });
+      .catch(() => { if (active) setError('Your rank is temporarily unavailable. Open the leaderboard to retry.'); });
     return () => { active = false; };
   }, []);
-  const load = async () => {
-    setShowBoard(true); setLoading(true); setError('');
-    try { setBoard((await getHuntLeaderboard()).items || []); }
-    catch { setError('Leaderboard unavailable. Please try again.'); }
-    finally { setLoading(false); }
-  };
   const you = board?.find(row => row.is_you);
-  if (showBoard) return <Modal label="Discovery Hunt leaderboard" onCancel={() => setShowBoard(false)}>
-    <section className="dh-board-page">
-      <span className="dh-board-eyebrow">SAMSUNG TechAXis</span>
-      <h1>Discovery explorers</h1><p>Top 10 · ranked by time</p>
-      {you && <div className="dh-your-rank"><span>Your rank</span><strong>#{you.rank}</strong><span>{formatTime(you.duration_ms)}</span></div>}
-      {loading && <p role="status">Updating leaderboard…</p>}
-      {board && <ol className="dh-board-list">{board.map(row => <li key={row.rank} className={row.is_you ? 'is-you' : ''}>
-        <span className="dh-board-rank">#{row.rank}</span><span>{row.name}{row.is_you && <strong className="dh-you-label">YOU</strong>}</span><strong>{formatTime(row.duration_ms)}</strong>
-      </li>)}</ol>}
-      {error && <p role="alert" className="dh-error">{error}</p>}
-      <button className="dh-primary" type="button" disabled={loading} onClick={load}>Refresh leaderboard</button>
-      <button className="dh-secondary" type="button" onClick={() => setShowBoard(false)}>Back to completion</button>
-    </section>
+  if (showBoard) return <Modal label="Discovery Hunt leaderboard" onCancel={() => setShowBoard(false)} leaderboard>
+    <HuntLeaderboard onBack={() => setShowBoard(false)}/>
   </Modal>;
   return <Modal label="Samsung TechAXis Explorer" onCancel={onClose} artwork completion ratio={ratio}>
-    <ArtworkButton number={6} onRatio={setRatio} onClick={onClose}
-      label="Samsung TechAXis Explorer. Return to TechAXis."
-      fallback={<span className="dh-artwork-fallback"><span className="dh-fallback-title">Samsung TechAXis Explorer</span><span>All five missions complete</span></span>}/>
-    <div className="dh-welcome-body dh-art-completion-body">
-      <p className="dh-completion-time">Time taken: <strong>{formatTime(snapshot.ended_at - snapshot.started_at)}</strong>{you && <> · Your rank: <strong>#{you.rank}</strong></>}</p>
+    <ArtworkButton number={6} onRatio={setRatio} onClick={() => setShowBoard(true)}
+      label="Samsung TechAXis Explorer. View leaderboard."
+      fallback={<span className="dh-artwork-fallback"><span className="dh-fallback-title">Samsung TechAXis Explorer</span><span>All five missions complete</span><span className="dh-fallback-cta">View leaderboard</span></span>}/>
+    <div className="dh-welcome-body dh-art-completion-body dh-finish-panel">
+      <div className="dh-finish-stats">
+        <div><span>Your time</span><strong>{formatTime(snapshot.ended_at - snapshot.started_at)}</strong></div>
+        <div><span>Your rank</span><strong>{you ? '#' + you.rank : error ? '—' : board ? '—' : 'Loading…'}</strong></div>
+      </div>
+      {you?.knox_id && <p className="dh-finish-identity">{you.knox_id}</p>}
       {error && <p role="alert" className="dh-error">{error}</p>}
-      <button className="dh-primary" type="button" onClick={load}>View top explorers</button>
+      <button className="dh-primary" type="button" onClick={() => setShowBoard(true)}>View leaderboard</button>
       <button className="dh-secondary" type="button" onClick={onClose}>Return to TechAXis</button>
     </div>
   </Modal>;

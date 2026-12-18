@@ -224,8 +224,7 @@ class HuntStore:
         employee = normalize_knox_id(employee)
         with self.transaction() as db:
             now = now_ms() if now is None else now
-            row = self._row(db, employee)
-            if not window.active(now) or not row or row["status"] != "completed":
+            if not window.active(now):
                 return []
             return [dict(r) for r in db.execute("""
                 WITH ranked AS (

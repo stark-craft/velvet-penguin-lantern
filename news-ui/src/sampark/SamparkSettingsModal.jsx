@@ -1,3 +1,4 @@
+import { readHunt } from './discovery-hunt/discoveryHuntApi.js';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../news-scrapper/components/Icon.jsx';
@@ -45,6 +46,15 @@ function ToggleRow({ checked, children, onChange, focusKey }) {
 }
 
 export default function SamparkSettingsModal({ capabilities, privilegedSessionActive, sessionRole, onAccessChanged, onClose, onSaved, open, settings, viewer }) {
+  const [huntAvailable, setHuntAvailable] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setHuntAvailable(false);
+    if (open && isKnoxMode(viewer?.identity_mode)) {
+      readHunt().then(result => { if (active) setHuntAvailable(Boolean(result.available)); }).catch(() => {});
+    }
+    return () => { active = false; };
+  }, [open, viewer?.principal, viewer?.identity_mode]);
   const [draft, setDraft] = useState(settings);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advancedConfig, setAdvancedConfig] = useState(null);
@@ -275,7 +285,7 @@ export default function SamparkSettingsModal({ capabilities, privilegedSessionAc
           <label className="settings-field"><span>Theme (preview now, keep with Save Settings)</span><select aria-label="Color theme" onChange={(event) => { const next = event.target.value; setTheme(next); applySamparkTheme(next); }} value={theme}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
           <p className="settings-note">Applies to dialogs, cards, tables, and controls on this browser. Choosing a theme previews it; Cancel restores the previous theme.</p>
         </section>
-        <section className="settings-section"><h3><Icon name="layers" size={16} />Workspaces</h3><div className="settings-links"><Link to="/following" onClick={cancelWithoutSave}>Saved & Following</Link><Link to="/hidden" onClick={cancelWithoutSave}>Hidden News</Link><Link to="/history" onClick={cancelWithoutSave}>Briefing Archives</Link><Link to="/voc" onClick={cancelWithoutSave}>Feedback</Link>{capabilities?.includes('voc.review') && <Link to="/voc?view=review" onClick={cancelWithoutSave}>VOC Review Inbox</Link>}{capabilities?.includes('review.news.view') && <Link to="/review" onClick={cancelWithoutSave}>Review Queue</Link>}{capabilities?.includes('approved.view') && <Link to="/approved" onClick={cancelWithoutSave}>Approved Briefing</Link>}{capabilities?.includes('gatekeeper.review') && <Link to="/gatekeeper" onClick={cancelWithoutSave}>Gatekeeper Review</Link>}{capabilities?.includes('sources.view') && <Link to="/sources" onClick={cancelWithoutSave}>Source Control</Link>}{capabilities?.includes('scheduler.view') && <Link to="/scheduler" onClick={cancelWithoutSave}>Scheduler</Link>}{capabilities?.includes('analytics.view') && <Link to="/analytics" onClick={cancelWithoutSave}>Analytics</Link>}{capabilities?.includes('access.manage') && <Link to="/access" onClick={cancelWithoutSave}>Access Management</Link>}</div></section>
+        <section className="settings-section"><h3><Icon name="layers" size={16} />Workspaces</h3><div className="settings-links">{huntAvailable && <Link to="/discovery-leaderboard" onClick={cancelWithoutSave}>View leaderboard</Link>}<Link to="/following" onClick={cancelWithoutSave}>Saved & Following</Link><Link to="/hidden" onClick={cancelWithoutSave}>Hidden News</Link><Link to="/history" onClick={cancelWithoutSave}>Briefing Archives</Link><Link to="/voc" onClick={cancelWithoutSave}>Feedback</Link>{capabilities?.includes('voc.review') && <Link to="/voc?view=review" onClick={cancelWithoutSave}>VOC Review Inbox</Link>}{capabilities?.includes('review.news.view') && <Link to="/review" onClick={cancelWithoutSave}>Review Queue</Link>}{capabilities?.includes('approved.view') && <Link to="/approved" onClick={cancelWithoutSave}>Approved Briefing</Link>}{capabilities?.includes('gatekeeper.review') && <Link to="/gatekeeper" onClick={cancelWithoutSave}>Gatekeeper Review</Link>}{capabilities?.includes('sources.view') && <Link to="/sources" onClick={cancelWithoutSave}>Source Control</Link>}{capabilities?.includes('scheduler.view') && <Link to="/scheduler" onClick={cancelWithoutSave}>Scheduler</Link>}{capabilities?.includes('analytics.view') && <Link to="/analytics" onClick={cancelWithoutSave}>Analytics</Link>}{capabilities?.includes('access.manage') && <Link to="/access" onClick={cancelWithoutSave}>Access Management</Link>}</div></section>
         {message && <p className="settings-message" role={message.includes('could not') || message.startsWith('Enter') || message.includes('Failed') ? 'alert' : 'status'}>{message}</p>}
         {(sectionStatus.profile || sectionStatus.feed || sectionStatus.history) && (
           <ul className="settings-section-status" aria-label="Per-section save status">

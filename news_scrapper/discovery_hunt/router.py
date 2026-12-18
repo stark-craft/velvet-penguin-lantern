@@ -81,20 +81,12 @@ def leaderboard(request: Request, response: Response):
     if not window:
         return {"available": False, "items": []}
     rows = store_for(window).leaderboard(employee, window)
-    items = []
-    for row in rows:
-        rank = row['rank']
-        label = f"Explorer {rank}"
-        if window.preview and row["knox_id"].startswith("discovery.demo."):
-            label = f"Demo Explorer {row['knox_id'].rsplit('.', 1)[-1]}"
-        try:
-            from news_scrapper.application import EMPLOYEE_DIRECTORY
-            match = next((p for p in EMPLOYEE_DIRECTORY.search(row["knox_id"])
-                          if p["id"].casefold() == row["knox_id"]), None)
-            if match and match["name"].casefold() != row["knox_id"]:
-                label = match["name"]
-        except Exception:
-            pass
-        items.append({"rank": rank, "name": label, "duration_ms": row["duration_ms"],
-                      "is_you": row["knox_id"] == employee})
-    return {"available": True, "items": items}
+    items = [{
+        "rank": row["rank"],
+        "knox_id": row["knox_id"],
+        "name": row["knox_id"],  # Compatibility for the previous frontend.
+        "duration_ms": row["duration_ms"],
+        "is_you": row["knox_id"] == employee,
+    } for row in rows]
+    return {"available": True, "items": items,
+            "server_now": now_ms(), "ends_at": None if window.preview else window.end}

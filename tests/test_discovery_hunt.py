@@ -130,8 +130,35 @@ class HuntTests(unittest.TestCase):
         self.finish(OTHER, START+100)
         rows = self.store.leaderboard(USER, WINDOW, now=START+900)
         self.assertEqual([r["knox_id"] for r in rows], [OTHER, USER])
-        self.assertEqual(self.store.leaderboard("not.played", WINDOW, now=START+900), [])
+        self.assertEqual(len(self.store.leaderboard("not.played", WINDOW, now=START+900)), 2)
         self.assertEqual(self.store.leaderboard(USER, WINDOW, now=WINDOW.end), [])
+
+    def test_leaderboard_returns_verified_knox_ids_without_directory_lookup(self):
+        self.finish(USER, START+500)
+        self.finish(OTHER, START+100)
+        env = {"TECHAXIS_IDENTITY_MODE":"sampark_sso", "TECHAXIS_SSO_AUTH_METHOD":"trusted_gateway",
+               "TECHAXIS_SSO_TRUSTED_GATEWAY_IPS":"192.0.2.5"}
+        with patch.dict(os.environ, env), patch.object(api, "configured_window", return_value=WINDOW), \
+             patch.object(api, "now_ms", return_value=START+900), patch.object(api, "store_for", return_value=self.store), patch("news_scrapper.discovery_hunt.service.now_ms", return_value=START+900):
+            result = api.leaderboard(request(employee=USER), Response())
+            self.assertEqual([row["knox_id"] for row in result["items"]], [OTHER, USER])
+            self.assertTrue(all(row["name"] == row["knox_id"] for row in result["items"]))
+            self.assertEqual([row["rank"] for row in result["items"] if row["is_you"]], [2])
+            observer = api.leaderboard(request(employee="not.played"), Response())
+            self.assertEqual(len(observer["items"]), 2)
+            self.assertFalse(any(row["is_you"] for row in observer["items"]))
+            with self.assertRaises(HTTPException):
+                api.leaderboard(request(peer="192.0.2.6"), Response())
+
+    def test_start_cannot_replace_authenticated_identity_with_browser_name(self):
+        env = {"TECHAXIS_IDENTITY_MODE":"sampark_sso", "TECHAXIS_SSO_AUTH_METHOD":"trusted_gateway",
+               "TECHAXIS_SSO_TRUSTED_GATEWAY_IPS":"192.0.2.5"}
+        with patch.dict(os.environ, env), patch.object(api, "configured_window", return_value=WINDOW), \
+             patch.object(api, "now_ms", return_value=START+1), patch.object(api, "store_for", return_value=self.store), patch("news_scrapper.discovery_hunt.service.now_ms", return_value=START+900):
+            api.offer(request(employee=USER), Response())
+            api.action(request(employee=USER), Response(), {"action":"start", "knox_id":OTHER, "name":OTHER})
+        self.assertEqual(self.store.state(USER, WINDOW, now=START+2)["status"], "playing")
+        self.assertEqual(self.store.state(OTHER, WINDOW, now=START+2)["status"], "unseen")
 
     def test_dev_replay_separate_and_only_local_row(self):
         self.finish()
