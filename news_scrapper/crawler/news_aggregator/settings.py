@@ -157,6 +157,8 @@ LOG_LEVEL = "WARNING"
 # "undetectable" because it is not magic. It only shapes headers so requests
 # resemble ordinary browser navigation.
 DOWNLOADER_MIDDLEWARES = {
+    # Before RobotsTxtMiddleware (100); shared per-crawl host failure state.
+    "news_aggregator.middlewares.SourceAvailabilityMiddleware": 90,
     # Priority 100 means this middleware runs early in the downloader chain.
     # Lower numbers run earlier. Running early lets it set missing headers
     # before later downloader components process the request.
@@ -224,6 +226,11 @@ DOWNLOAD_DELAY = 0.25
 # - Scans fail fast on slow sites.
 # - Some legitimate slow articles may be missed.
 DOWNLOAD_TIMEOUT = 20
+
+# Robots probes get one bounded attempt; unreachable hosts are skipped for the
+# rest of this crawl, with fresh attempts on the next scheduler run.
+SOURCE_ROBOTS_TIMEOUT = 8
+SOURCE_DISCOVERY_RETRIES = 1
 
 # AutoThrottle lets Scrapy adapt speed based on observed latency and server
 # responses.

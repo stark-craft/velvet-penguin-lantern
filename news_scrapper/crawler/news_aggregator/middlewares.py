@@ -29,6 +29,97 @@ than "be invisible."
 """
 
 from scrapy import signals
+from scrapy.exceptions import IgnoreRequest
+from scrapy.http import Response
+from urllib.parse import urlsplit
+from twisted.internet.error import (
+    ConnectionLost, ConnectionRefusedError, DNSLookupError, TCPTimedOutError,
+    TimeoutError,
+)
+from twisted.web.client import ResponseFailed
+
+
+class SourceAvailabilityMiddleware:
+    """Bound discovery waits and isolate an unreachable host for this crawl.
+
+    A failed robots download becomes a deny-all robots response, never permission
+    to crawl unchecked. The next scheduled crawl starts with fresh host state.
+    """
+
+    NETWORK_ERRORS = (TimeoutError, TCPTimedOutError, DNSLookupError,
+                      ConnectionRefusedError, ConnectionLost, ResponseFailed)
+    DISCOVERY_CALLBACKS = {"parse_source_response", "parse_feed", "parse_listing_page"}
+
+    def __init__(self, crawler):
+        self.crawler = crawler
+        self.blocked_hosts = set()
+        self.robots_timeout = max(1.0, crawler.settings.getfloat("SOURCE_ROBOTS_TIMEOUT", 8))
+        self.discovery_retries = max(0, crawler.settings.getint("SOURCE_DISCOVERY_RETRIES", 1))
+
+    @classmethod
+    def from_crawler(cls, crawler):
+        return cls(crawler)
+
+    @staticmethod
+    def host(request):
+        return urlsplit(request.url).netloc.lower()
+
+    @staticmethod
+    def is_robots(request):
+        # Only the framework's internal robots fetch, not an ordinary article.
+        return (request.meta.get("dont_obey_robotstxt")
+                and urlsplit(request.url).path == "/robots.txt")
+
+    def block(self, request, reason):
+        host = self.host(request)
+        if host not in self.blocked_hosts:
+            self.blocked_hosts.add(host)
+            self.crawler.stats.inc_value("source_availability/hosts_skipped")
+            self.crawler.spider.logger.warning(
+                "Source %s unavailable (%s); skipping this host for this crawl; "
+                "will retry next crawl.", host, reason,
+            )
+
+    @staticmethod
+    def deny_robots(request):
+        return Response(request.url, status=200,
+                        body=b"User-agent: *\nDisallow: /\n", request=request,
+                        headers={"Content-Type": "text/plain"})
+
+    def process_request(self, request, spider=None):
+        if self.host(request) in self.blocked_hosts:
+            request.meta["source_unavailable"] = True
+            self.crawler.stats.inc_value("source_availability/requests_skipped")
+            if self.is_robots(request):
+                return self.deny_robots(request)
+            raise IgnoreRequest("Source unavailable for this crawl")
+        if self.is_robots(request):
+            request.meta["download_timeout"] = self.robots_timeout
+            request.meta["dont_retry"] = True
+        elif request.meta.get("common_feed_probe"):
+            request.meta.setdefault("download_timeout", self.robots_timeout)
+            request.meta["dont_retry"] = True
+        elif getattr(request.callback, "__name__", "") in self.DISCOVERY_CALLBACKS:
+            request.meta.setdefault("max_retry_times", self.discovery_retries)
+
+    def process_response(self, request, response, spider=None):
+        if self.is_robots(request) and (response.status >= 400 and response.status not in (404, 410)):
+            self.block(request, f"robots HTTP {response.status}")
+            self.crawler.stats.inc_value("source_availability/robots_unavailable")
+            return self.deny_robots(request)
+        return response
+
+    def process_exception(self, request, exception, spider=None):
+        # Runs after RetryMiddleware on the exception path: ordinary requests
+        # retain their configured retry allowance before opening this circuit.
+        if not isinstance(exception, self.NETWORK_ERRORS):
+            return None
+        self.block(request, type(exception).__name__)
+        request.meta["source_unavailable"] = True
+        if self.is_robots(request):
+            self.crawler.stats.inc_value("source_availability/robots_unavailable")
+            return self.deny_robots(request)
+        return None
 
 
 class NewsAggregatorSpiderMiddleware:
