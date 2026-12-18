@@ -5,7 +5,11 @@ Repository: stark-craft/velvet-penguin-lantern.
 Working branch: test/phoenix-workstation-truth-20261112 (Phoenix).
 Latest application/feature commit at this checkpoint: f80cc002bff01e44af9a183926c68a7203bdb449.
 
-## Resume instruction and current stopping point
+## Latest deployment decision — 18 December, Linux backup first
+
+Owner now authorizes preparing the first production Hunt backend rollout, superseding the earlier deployment hold **only for this requested rollout**. Sampark UI files have been shared; actual frontend deployment is unconfirmed. First take the scoped Linux baseline backup; no replacement/restart yet. Read [TECHAXIS_HUNT_LINUX_DEPLOYMENT_ROLLBACK.md](TECHAXIS_HUNT_LINUX_DEPLOYMENT_ROLLBACK.md) for candidate six files, backup command, state preservation and recovery sequence. Exact backup path and execution output are pending. Latest candidate is 54bcac36, including owner's 18px inset / 21px overlap / #040c2e panel settings. Preserve Traxon and sync.
+
+## Historical resume instruction and stopping point (superseded above)
 
 Read this document FIRST, then TECHAXIS_DISCOVERY_HUNT.md and TECHAXIS_LINUX_CONTENT_LAUNCH_HANDOFF_2026-12-17.md for detail. TECHAXIS_MIGRATION_PROGRESS.md contains the long historical execution log. Its older instructions are not automatically the next step.
 

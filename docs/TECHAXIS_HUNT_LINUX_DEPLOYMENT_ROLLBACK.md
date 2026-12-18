@@ -1,0 +1,111 @@
+# Discovery Hunt — Linux backend deployment and rollback cheatsheet
+
+Updated 18 December 2026 IST. Owner authorized preparing production Hunt deployment and explicitly requested backup first, context persistence, then source replacement and controlled backend restart.
+
+## Status and next action
+Candidate source: Phoenix 54bcac3604ecbf3c68ea6696236d7cd5f0f56eab.
+Sampark frontend files have been shared according to owner; actual frontend rebuild/deployment not confirmed.
+Linux backend backup command below is ISSUED, NOT YET CONFIRMED EXECUTED.
+No backend replacement, configuration change, Hunt activation or restart has been performed by assistant. Obtain BACKUP READY path before replacement, record it here, and do not overwrite that baseline backup on retries. Commands execute on the owner's private Linux host, not this assistant's environment.
+
+## Scope
+Linux release /data/AUTO/s.vineet/techaxis/releases/production, source under backend.
+Six candidate runtime source files:
+- main.py
+- news_scrapper/application.py
+- news_scrapper/recommendation/router.py
+- news_scrapper/discovery_hunt/__init__.py
+- news_scrapper/discovery_hunt/service.py
+- news_scrapper/discovery_hunt/router.py
+
+.env is edited locally only after source/frontend are ready, never replaced by a DEV .env. Source files that already exist must be restored from the host baseline on rollback; do not assume every discovery_hunt file was absent. Existing local customizations in the three composition/product files must be preserved when integrating the Hunt hooks; copying entire Phoenix files may also bring unrelated source differences. Do not perform a whole-repository git pull into production to deploy just this feature.
+
+## Baseline backup
+Private timestamped directory under production/backups/hunt_before_deploy_<timestamp>. Contains files/ copies of all existing target files including .env, manifest recording existed/absent states and copied-file hashes, original backend PID/arguments, configured Hunt DB path and its existence. Existing production Hunt DB, if any, is backed up using SQLite's online backup API, not a raw live DB/WAL copy. Protected umask/private parent keeps the actual .env backup off GitHub and out of shared output.
+This is a scoped feature backup, not an entire production-system or employee-data backup.
+
+Run on Linux:
+```bash
+/data/AUTO/s.vineet/techaxis/venv/bin/python -B - <<'PY'
+from pathlib import Path
+from datetime import datetime
+from dotenv import dotenv_values
+import hashlib, json, os, re, shutil, sqlite3, subprocess
+
+os.umask(0o077)
+release = Path("/data/AUTO/s.vineet/techaxis/releases/production")
+backend = release / "backend"
+paths = [".env", "main.py", "news_scrapper/application.py",
+         "news_scrapper/recommendation/router.py",
+         "news_scrapper/discovery_hunt/__init__.py",
+         "news_scrapper/discovery_hunt/service.py",
+         "news_scrapper/discovery_hunt/router.py"]
+output = subprocess.check_output(["ss", "-ltnp", "sport = :18080"], text=True)
+pids = set(re.findall(r"pid=(\d+)", output))
+if len(pids) != 1:
+    raise SystemExit("Expected the existing backend on 18080; nothing changed.")
+pid = int(pids.pop())
+process = Path(f"/proc/{pid}")
+if (process / "cwd").resolve() != backend.resolve():
+    raise SystemExit("Backend path differs; nothing changed.")
+argv = [x.decode() for x in (process / "cmdline").read_bytes().split(b"\0") if x]
+backup = release / "backups" / ("hunt_before_deploy_" + datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
+backup.mkdir(parents=True, mode=0o700)
+manifest = {"backend": str(backend), "pid": pid, "argv": argv, "files": []}
+for relative in paths:
+    source = backend / relative
+    entry = {"path": relative, "existed": source.is_file()}
+    if source.is_file():
+        saved = backup / "files" / relative
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, saved)
+        entry["sha256"] = hashlib.sha256(saved.read_bytes()).hexdigest()
+    manifest["files"].append(entry)
+config = dotenv_values(backend / ".env")
+runtime = Path(config["NEWSSCRAPPER_RUNTIME_DIR"])
+database = runtime / "discovery_hunt/discovery_hunt.db"
+manifest["hunt_database"] = str(database)
+manifest["hunt_database_existed"] = database.is_file()
+if database.is_file():
+    with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as source:
+        with sqlite3.connect(backup / "discovery_hunt.db") as destination:
+            source.backup(destination)
+(backup / "manifest.json").write_text(json.dumps(manifest, indent=2))
+print("BACKUP READY:", backup)
+print("Backend still running. No files replaced or settings changed.")
+PY
+```
+
+Only paste the BACKUP READY path and success text; never paste .env contents.
+
+## Replacement and startup order — prepare after backup result
+1. Record the exact host baseline path from above in this document.
+2. Stage candidate six files separately, maintaining relative paths. Compile Python candidates before changing the live set; this is the essential import/syntax gate, not an extended validation campaign.
+3. Pause only the existing Linux Uvicorn process using its captured identity; preserve launcher/cwd/host/port/workers/proxy options. If the actual service is managed, use its manager. Do not kill all Python processes.
+4. Replace the six source files as one backed-up release operation. Preserve all unrelated source/runtime files. On ordinary copy/import/start failure, restore the baseline source/.env set before retrying.
+5. Leave existing production environment, sampark_sso/trusted gateways, scheduler=false and pipeline=false unchanged. No DEV identity, no demo seeding, no DEV DB transfer.
+6. Set DISCOVERY_HUNT_ENABLED=true, DISCOVERY_HUNT_DEV_REPLAY=false and one explicit approved timezone-aware DISCOVERY_HUNT_START_AT only when frontend/backend are ready. Generate the real launch timestamp once if launching immediately, then preserve it on restarts. Exactly seven days from that timestamp. No approved exact timestamp recorded yet.
+7. Restart using the original backend launch settings and normal logging. Confirm listener/startup result, then use Sampark for one launch flow; do not repeatedly reset live participants.
+8. Record exact installed files, configuration delta, startup log and actual outcome here. Do not mark successful from file copy alone.
+
+## Recovery if portal breaks
+Do not delete the Hunt folder first while main.py/application.py/recommendation/router.py still import it: that causes ModuleNotFoundError. Restore the complete baseline code/.env set together.
+
+- Stop only the new/affected Linux backend instance. If import/startup failed and no listener exists, do not assume the old recorded PID is still current; identify its current process or confirm it exited.
+- Read manifest.json from the baseline backup. For every listed path with existed=true, restore files/<relative path> to backend/<relative path>, creating parent directories as needed.
+- For a listed path with existed=false, remove only that newly added file from backend if present. Never recursively delete unrelated packages/runtime stores. Restore original composition files along with package files before restart.
+- Restore the baseline .env from the private backup; preserve baseline SSO/trust/admin/production settings. No need to invent a different identity mode.
+- Retain failed candidates/logs separately for diagnosis.
+- Restart using the original captured argv/cwd and the normal production environment/service manager. Keep the new startup log and baseline backup. Do not start duplicate listeners.
+- Existing Hunt participants created since rollout should normally be preserved. A code rollback does not require wiping/restoring the Hunt DB. If the Hunt DB itself is corrupt and restoring its baseline is separately authorized, stop the backend first, quarantine the current DB and WAL/SHM files, then restore the online snapshot. Such restoration can discard post-backup participants; do not do it automatically.
+- If Hunt DB was absent before launch, preserve/quarantine any newly created Hunt DB for recognition/recovery rather than silently deleting participation history. The restored old backend will simply not use it.
+- Do not restore or delete intelligence.db, analytics, VOC, reactions, preferences, saved stories, internal contributions/media, notifications or sync checkpoints as part of Hunt rollback.
+- The Sampark team must retain its previous built frontend artifact before publishing. Linux backend rollback alone is not rollback of the independently hosted Sampark frontend. If needed, the team redeploys that prior artifact; copying Linux source does not restore the Sampark UI.
+- Emergency feature disable (if backend otherwise healthy): set DISCOVERY_HUNT_ENABLED=false and perform the normal config reload/restart, preserving DB. A startup/import failure needs source rollback, not just that flag.
+
+## Traxon
+No worker files/.env/runtime or forward-sync settings change for this Hunt deployment. Leave the headless intelligence producer running normally. No Hunt database replication.
+
+## Related references
+TECHAXIS_CURRENT_CONTEXT.md, TECHAXIS_DISCOVERY_HUNT.md and TECHAXIS_LINUX_CONTENT_LAUNCH_HANDOFF_2026-12-17.md.
+PDF download is a separate Sampark two-file patch (SriDDocumentModal.jsx and ArticleModal.jsx), not a Linux backend dependency.
