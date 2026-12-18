@@ -1,5 +1,16 @@
 # Discovery Hunt — Linux backend deployment and rollback cheatsheet
 
+## Hunt activation confirmed — 18 December 2026, 14:31:15 IST
+
+Actual owner output: backend PID 3404134; HUNT ACTIVATED — backend listening.
+Starts 2026-12-18T14:31:15+05:30; ends 2026-12-25T14:31:15+05:30.
+Log /data/AUTO/s.vineet/techaxis/releases/production/backups/hunt_before_deploy_20261218_132400_937493/backend_activation_20261218_143115_210481.log.
+Activation .env backup /data/AUTO/s.vineet/techaxis/releases/production/backups/hunt_before_deploy_20261218_132400_937493/env_before_activation_20261218_143115_210481.
+Original pre-deployment source/.env rollback baseline remains hunt_before_deploy_20261218_132400_937493. Hunt enabled, DEV replay false. No employee DB reset or demo production entries authorized.
+
+This supersedes earlier pending/disabled statements. Backend installation and activation/listener are confirmed by owner output; actual SQ00 display, mission completion, real production leaderboard and Sampark frontend asset/gateway acceptance are not yet observed. Owner says UI merge done; exact deployed bundle/artwork loading remains conditional until browser result. Next simply refresh Sampark as a first eligible production Knox employee. If missing, inspect the EXISTING discovery-hunt/open request/response in DevTools Network after reload: no request suggests frontend mount/bundle/identity loading; 404 route/gateway; 401/403 identity forwarding; available=false window/config; show_intro=false can mean invitation previously claimed, skipped/quit/completed, or playing tracker resume. Do not manually POST /open for diagnosis: it claims the one-time invitation. Never clear all participant state to troubleshoot one user's popup. Do not regenerate the fixed start timestamp or rerun the installer (it disables Hunt) for routine restarts.
+
+
 ## Confirmed Linux backend installation — 18 December 2026, 14:00 IST
 
 Owner supplied successful terminal output:
