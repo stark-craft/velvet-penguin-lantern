@@ -7,7 +7,7 @@ Latest application/feature commit at this checkpoint: f80cc002bff01e44af9a183926
 
 ## Latest deployment decision — 18 December, Linux backup first
 
-Owner now authorizes preparing the first production Hunt backend rollout, superseding the earlier deployment hold **only for this requested rollout**. Sampark UI files have been shared; actual frontend deployment is unconfirmed. First take the scoped Linux baseline backup; no replacement/restart yet. Read [TECHAXIS_HUNT_LINUX_DEPLOYMENT_ROLLBACK.md](TECHAXIS_HUNT_LINUX_DEPLOYMENT_ROLLBACK.md) for candidate six files, backup command, state preservation and recovery sequence. Exact backup path and execution output are pending. Latest candidate is 54bcac36, including owner's 18px inset / 21px overlap / #040c2e panel settings. Preserve Traxon and sync.
+Owner now authorizes preparing the first production Hunt backend rollout, superseding the earlier deployment hold **only for this requested rollout**. Sampark UI files have been shared; actual frontend deployment is unconfirmed. First take the scoped Linux baseline backup; no replacement/restart yet. Read [TECHAXIS_HUNT_LINUX_DEPLOYMENT_ROLLBACK.md](TECHAXIS_HUNT_LINUX_DEPLOYMENT_ROLLBACK.md) for candidate six files, backup command, state preservation and recovery sequence. Owner now supplied BACKUP READY: `/data/AUTO/s.vineet/techaxis/releases/production/backups/hunt_before_deploy_20261218_132400_937493`; backend still running and files/settings unchanged. Package upload, source replacement and restart remain pending. Use that baseline for rollback. Latest candidate is 54bcac36, including owner's 18px inset / 21px overlap / #040c2e panel settings. Preserve Traxon and sync.
 
 ## Historical resume instruction and stopping point (superseded above)
 

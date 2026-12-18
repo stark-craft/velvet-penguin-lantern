@@ -5,8 +5,11 @@ Updated 18 December 2026 IST. Owner authorized preparing production Hunt deploym
 ## Status and next action
 Candidate source: Phoenix 54bcac3604ecbf3c68ea6696236d7cd5f0f56eab.
 Sampark frontend files have been shared according to owner; actual frontend rebuild/deployment not confirmed.
-Linux backend backup command below is ISSUED, NOT YET CONFIRMED EXECUTED.
-No backend replacement, configuration change, Hunt activation or restart has been performed by assistant. Obtain BACKUP READY path before replacement, record it here, and do not overwrite that baseline backup on retries. Commands execute on the owner's private Linux host, not this assistant's environment.
+**BACKUP CONFIRMED by owner terminal output at 13:24 IST:**
+`/data/AUTO/s.vineet/techaxis/releases/production/backups/hunt_before_deploy_20261218_132400_937493`
+
+Owner supplied BACKUP READY and “Backend still running. No files replaced or settings changed.” Manifest/PID details were intentionally not pasted. Use this exact baseline for this rollout; do not substitute a newer backup taken after replacement. Candidate upload/replacement/restart remain pending.
+No backend replacement, configuration change, Hunt activation or restart has been performed by assistant. The BACKUP READY path is recorded above. Preserve it throughout installation and rollback. Commands execute on the owner's private Linux host, not this assistant's environment.
 
 ## Scope
 Linux release /data/AUTO/s.vineet/techaxis/releases/production, source under backend.
@@ -24,7 +27,7 @@ Six candidate runtime source files:
 Private timestamped directory under production/backups/hunt_before_deploy_<timestamp>. Contains files/ copies of all existing target files including .env, manifest recording existed/absent states and copied-file hashes, original backend PID/arguments, configured Hunt DB path and its existence. Existing production Hunt DB, if any, is backed up using SQLite's online backup API, not a raw live DB/WAL copy. Protected umask/private parent keeps the actual .env backup off GitHub and out of shared output.
 This is a scoped feature backup, not an entire production-system or employee-data backup.
 
-Run on Linux:
+Historical backup command (already completed; do not rerun to replace the baseline after deploying):
 ```bash
 /data/AUTO/s.vineet/techaxis/venv/bin/python -B - <<'PY'
 from pathlib import Path
@@ -109,3 +112,9 @@ No worker files/.env/runtime or forward-sync settings change for this Hunt deplo
 ## Related references
 TECHAXIS_CURRENT_CONTEXT.md, TECHAXIS_DISCOVERY_HUNT.md and TECHAXIS_LINUX_CONTENT_LAUNCH_HANDOFF_2026-12-17.md.
 PDF download is a separate Sampark two-file patch (SriDDocumentModal.jsx and ArticleModal.jsx), not a Linux backend dependency.
+
+## Current continuation after backup acknowledgement
+
+Stage exactly the six candidate source files from pinned Phoenix application revision 54bcac3604ecbf3c68ea6696236d7cd5f0f56eab into a Windows packet named techaxis-hunt-backend-54bcac36.zip; upload to the existing Linux user's home. Do not include .env, images, DEV/demo DBs, or an entire runtime/repository. Uploaded packet should preserve the six relative paths listed above. Windows Compress-Archive can emit backslash member separators: Linux installation MUST normalize backslashes before mapping entries into candidate paths, rather than blindly using extractall. This lesson follows the earlier media incident.
+
+After packet upload: stage normalized files, compile the six candidates before touching live source, use the recorded baseline manifest and current backend identity for a scoped stop/replacement/restart with rollback. Initially keep DISCOVERY_HUNT_ENABLED=false and DEV_REPLAY=false; the exact approved production launch timestamp and Sampark frontend readiness are still unconfirmed. Activation is a later explicit configuration step, not permission to use the DEV identity or demo entries. No live install/restart has occurred at this checkpoint.
