@@ -117,3 +117,7 @@ Checks: Python compilation, controller syntax, JSX parsing, focused hunt tests a
 
 ## 18 December — Adjustable panel width, gap and solid blue
 CSS-only refinement requested by owner: action panels use solid bright dark royal blue #172f96, no background image/gradient/shadow. Three custom properties at the end of discovery-hunt.css control panel inset (6px per side, selected as a small initial narrowing), overlap (0px: zero CSS gap), and color. Increase inset to narrow more; set 0px for the full PNG canvas width. Positive overlap can cover transparent bottom padding already inside the original PNG; CSS margins cannot remove pixels embedded in the file. The PNGs have not been inspected, so exact visible-edge matching still needs DEV adjustment. Only the stylesheet needs replacing/rebuilding for this revision. No backend or Linux deployment.
+
+## 18 December — Owner-supplied artwork alignment values
+
+Owner reports local adjustment for transparent PNG padding: --dh-panel-inset: 18px; --dh-panel-overlap: 21px; --dh-panel-color: #040c2e. Saved these exact values as the stylesheet defaults, superseding the earlier 6px/0px/#172f96 choices. No other layout or behavior changes; no deployment performed.

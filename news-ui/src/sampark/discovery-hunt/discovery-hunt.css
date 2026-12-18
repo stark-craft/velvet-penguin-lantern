@@ -231,9 +231,9 @@
 
 /* Owner-adjustable image/action-panel join. Positive overlap hides PNG padding. */
 .dh-art-modal {
-  --dh-panel-inset: 6px;
-  --dh-panel-overlap: 0px;
-  --dh-panel-color: #172f96;
+  --dh-panel-inset: 18px;
+  --dh-panel-overlap: 21px;
+  --dh-panel-color: #040c2e;
 }
 .dh-artwork-button, .dh-artwork-image { margin:0; padding:0; }
 .dh-artwork-image { display:block; }
