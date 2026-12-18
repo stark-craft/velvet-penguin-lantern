@@ -1,5 +1,18 @@
 # Samsung TechAXis — current conversation context / resume here
 
+## Confirmed Linux backend installation — 18 December 2026, 14:00 IST
+
+Owner supplied successful terminal output:
+- Backend PID 3187677.
+- Log: /data/AUTO/s.vineet/techaxis/releases/production/backups/hunt_before_deploy_20261218_132400_937493/backend_install_20261218_140037.log.
+- HUNT BACKEND INSTALLED — backend listening; Hunt disabled pending activation.
+- Rollback baseline: /data/AUTO/s.vineet/techaxis/releases/production/backups/hunt_before_deploy_20261218_132400_937493.
+
+This confirms the local six-file package installation command completed and its new process/listener check passed. It does not independently prove the entire portal flow, latest frontend deployment or active Hunt. Installer set DISCOVERY_HUNT_ENABLED=false and DISCOVERY_HUNT_DEV_REPLAY=false, preserving other .env settings and employee/Hunt database state. No Traxon or intelligence-sync change.
+
+Next: establish whether Sampark team deployed the updated frontend with all seven SQ00–SQ06 images. Only then issue the production activation command with one explicit real launch timestamp and seven-day window. No exact launch timestamp chosen yet; do not reset it on later restarts. No additional standalone validation requested. Existing local rollback helper: /data/AUTO/s.vineet/techaxis/venv/bin/python -B ~/deploy_hunt_backend_local.py --rollback. Baseline contains private .env and launch_environment.json; never paste/upload their contents.
+
+
 Updated: 18 December 2026, IST. Owner: Vineet Singh.
 Repository: stark-craft/velvet-penguin-lantern.
 Working branch: test/phoenix-workstation-truth-20261112 (Phoenix).
