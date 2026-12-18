@@ -70,7 +70,6 @@ from news_scrapper.intelligence_store import (
 )
 from news_scrapper.briefing_repository import BriefingRepository
 from news_scrapper.employee_directory import EmployeeDirectory
-from news_scrapper.discovery_hunt.service import record_best_effort as record_discovery_hunt
 from news_scrapper.article_sharing import SHARE_ID, shared_workspace
 from news_scrapper.newsroom_visibility import general_news_items, is_regional_newsroom_only
 from news_scrapper.recommendation.identity import bind_viewer_request, set_viewer_cookie
@@ -108,6 +107,12 @@ load_dotenv(PROJECT_ROOT / ".env", override=False)
 from core.deployment_role import deployment_role, require_worker_entry
 SCHEDULER_ONLY = deployment_role() == "scheduler_worker"
 require_worker_entry()
+if SCHEDULER_ONLY:
+    # The headless worker does not ship or serve the employee Hunt feature.
+    def record_discovery_hunt(*_args, **_kwargs):
+        return None
+else:
+    from news_scrapper.discovery_hunt.service import record_best_effort as record_discovery_hunt
 ensure_runtime_directories()
 _sqlite_authoritative_requested = os.environ.get("INTELLIGENCE_SQLITE_AUTHORITATIVE", "").strip().lower() in {"1","true","yes","on"}
 migrate_legacy_news_runtime(migrate_history=not _sqlite_authoritative_requested)
