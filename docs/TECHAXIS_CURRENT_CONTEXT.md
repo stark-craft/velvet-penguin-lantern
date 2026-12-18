@@ -1,0 +1,199 @@
+# Samsung TechAXis — current conversation context / resume here
+
+Updated: 18 December 2026, IST. Owner: Vineet Singh.
+Repository: stark-craft/velvet-penguin-lantern.
+Working branch: test/phoenix-workstation-truth-20261112 (Phoenix).
+Latest application/feature commit at this checkpoint: f80cc002bff01e44af9a183926c68a7203bdb449.
+
+## Resume instruction and current stopping point
+
+Read this document FIRST, then TECHAXIS_DISCOVERY_HUNT.md and TECHAXIS_LINUX_CONTENT_LAUNCH_HANDOFF_2026-12-17.md for detail. TECHAXIS_MIGRATION_PROGRESS.md contains the long historical execution log. Its older instructions are not automatically the next step.
+
+Owner asked to save all context before giving the next task. That next task has NOT been provided. Do not initiate another deployment, database deletion, scheduler change, or feature revision merely from historical pending instructions. Work only on Phoenix unless owner redirects.
+
+Owner prefers quick execution and concise, directly runnable instructions; do not repeat extensive standalone validations or ask for already known architecture. Retain the essential transaction/target/rollback correctness needed for a change. Never call an issued command completed without actual output or distinguishable owner confirmation.
+
+## Deployment boundary — critical
+
+Discovery Hunt remains committed/staged for DEV. The owner explicitly postponed Linux/Sampark deployment; no later authorization to deploy Hunt was received. Do not build and ship the entire current Phoenix frontend to production while applying a separate small fix.
+
+PDF-download behavior is a separate targeted two-file frontend patch for the Sampark team; committed but no deployment confirmation.
+
+Windows authoring contribution snapshot was uploaded to Linux; installation/image-repair outcomes remain partly unconfirmed. The original guarded installer aborted before live mutation. See the incident record below instead of asserting a clean installation.
+
+Latest briefing removal + forward sync was requested and a one-shot command issued. Owner moved on with “Great now for the quiz”; exact deleted edition and successful sync output were not pasted. Do not repeat deletion: it would remove a different/latest remaining edition.
+
+## Host and runtime map
+
+- DEV source: C:\scrappyV3. Backend main.py at this root. Virtualenv C:\scrappyV3\venv; frontend C:\scrappyV3\news-ui. Uvicorn main:app. Vite dev optional; npm run build produces news-ui/dist.
+- Traxon old portable: C:\App_Portable, backend subfolder and python_embed. Old scheduler was stopped for cutover and retained for rollback. Do not start its scheduler alongside the headless worker.
+- Active worker: C:\TechAXis_Worker; backend under backend; embedded Python python_embed/python.exe. Sole production intelligence generation owner after December 16 cutover, confirmed December 17 genuine completed cycle. Headless, no portal HTTP listener.
+- Worker intelligence DB: C:\TechAXis_Worker\backend\news_scrapper\runtime\intelligence_store\intelligence.db.
+- Existing forward publication/sync: C:\TechAXis_Worker\sync, run_sync.py, sync_config.json. source_database already points to worker DB. Task TechAXis-Intelligence-Sync, five-minute schedule; preserve generation manifests, SSH trust and receiver state.
+- Linux last documented release: /data/AUTO/s.vineet/techaxis/releases/production, backend subfolder; venv /data/AUTO/s.vineet/techaxis/venv. Shared runtime last documented under release/runtime/news_scrapper, but use the installed NEWSSCRAPPER_RUNTIME_DIR rather than assume backend-local runtime.
+- Linux API last documented 107.108.92.189:18080, one Uvicorn worker, application_server role, sampark_sso identity, scheduler and Samsung pipeline false. Current live PID/launch is not freshly inspected.
+- Sampark serves frontend and authenticated gateway. Preserve existing trusted-gateway policy, proxy/header handling, employee identity, admin choices and .env secrets. No DEV identity settings on Linux.
+- Linux owns employee analytics, preferences, reactions, saved stories, notifications, workflow, VOC, hunt participants and private stores. Intelligence replication does not copy those stores.
+- Internal contribution JSON/covers/originals are separate business content, not transported automatically by intelligence DB sync.
+- Reverse feedback/training and remote Report/Jira execution have separately recorded gates; no activation was authorized by these latest tasks.
+
+## Discovery Hunt — current functional contract
+
+Five sequential missions, no campaign ID and no numerical score:
+1. Save preferences and build the personalized For You feed.
+2. Visit the active Research route.
+3. ONE new successful Like OR ONE new successful Follow during this mission.
+4. Launch the existing valid Knox sharing action for a story. Launch does not prove message delivery.
+5. Visit active Samsung News > SRI-D internal.
+
+Server owns progress, participant state, revisions, start/end timestamps and ordering. Preference/feed/Like/Follow hooks run after authenticated product writes succeed. Direct client story_liked/story_followed hunt actions are rejected. Dislike, reaction clear, duplicate unchanged Like and failed requests do not complete mission 3.
+
+One participant per verified Knox identity. Welcome claimed once across devices/tabs. Skip, Quit and completed states suppress future ordinary invitations; playing can resume from compact tracker. Closing the browser does not reliably end timing: the timer continues until completion or explicit Quit. Start timestamp cannot be reset by repeat starts.
+
+Production window: DISCOVERY_HUNT_ENABLED plus explicit timezone-aware DISCOVERY_HUNT_START_AT, exactly seven days. No launch date has been approved here. Example dates in older docs are illustrative. Missing/invalid config fails closed.
+
+Hunt DBs are separate from intelligence.db: NEWS_RUNTIME_DIR/discovery_hunt/discovery_hunt.db and discovery_hunt_dev.db. DEV replay requires development + knox_development + DISCOVERY_HUNT_DEV_REPLAY=true. Test identity setting already discussed: TECHAXIS_DEV_KNOX_ID=discovery.test. DEV enabled/replay settings belong only on DEV.
+
+Original hunt integration: a66825ec2b1bdcd20d320a3652f28ea9abb8aa37.
+Artwork integration: 5df13435480eb48664f6af96f79b6b970fea903e.
+Mission auto-reopen/simplified presentation: b57bcff96226241c9dd3b7eb1c20bd0786f4af36.
+One Like/Follow, two-second transitions and borderless art: 9b2ff71104744c65af4681789deb690d76aa1372.
+LATEST seven-image welcome/one-second/leaderboard revision: f80cc002bff01e44af9a183926c68a7203bdb449.
+
+## Latest hunt presentation at f80cc002
+
+Owner has seven revised internal design-team PNGs:
+- SQ00: invitation/welcome, replacing the coded introductory design.
+- SQ01–SQ05: missions one through five.
+- SQ06: completion.
+These files have not been uploaded to ChatGPT or GitHub. Questions are still the same five, with the previously approved one Like/Follow mission-3 change. The images can contain embedded labels and Start buttons.
+
+Whole SQ00 image is a native clickable button calling the existing Start command. Skip quiz sits directly underneath and follows the existing permanent Skip behavior. The initial welcome is immediate after the authenticated offer response, with no artificial delay. Network/identity resolution still happens first.
+
+First mission, later mission and completion automatic transitions now wait ONE second (1000ms), replacing 2000ms. Manual tracker reopening remains immediate. Same-mission polls do not reopen a minimized clue or restart a pending timeout. Expiry, unavailable/terminal state, newer transitions and manual minimize/open prevent obsolete delayed popups.
+
+Clicking a mission artwork anywhere, including the embedded Start Mission label, minimizes it without awarding progress or changing server timing. Compact tracker shows current clue name/time and reopens the large image.
+
+Artwork and footer use the same 100% width with no margins/gap. Image keeps its proportions, with automatic height and scrolling for short viewports; footer shares the image edge, rounded outer assembly and thin border. Native/embedded PNG corner appearance must still be checked on DEV. No assumed pixel hitboxes. Warm amber Skip/Quit buttons; quit confirmation centered in the same bar, contrasting pink End hunt and mint Keep playing. Error/retry states remain conditional.
+
+Completion keeps SQ06 and elapsed time/current rank. No numerical score. View top explorers opens a separate styled leaderboard view with a personal rank panel and highlighted YOU row. Back to completion and Return to TechAXis retained.
+
+Leaderboard SQL now ranks all completed participants deterministically using duration, end time and Knox ID as final tie-break. It returns top 10 plus current employee when outside top 10, at their actual rank, without duplication. Thus a user outside top 10 sees 11 rows; a top-10 user sees at most 10. Existing completed-only/window authorization remains. API exposes display name or anonymous Explorer label, not raw employee IDs. Preview-only synthetic names clearly show Demo Explorer.
+
+Current runtime copy set for this revision:
+- news-ui/src/sampark/discovery-hunt/DiscoveryHunt.jsx
+- news-ui/src/sampark/discovery-hunt/discovery-hunt.css
+- news-ui/src/sampark/discovery-hunt/useDiscoveryHunt.js
+- news_scrapper/discovery_hunt/service.py
+- news_scrapper/discovery_hunt/router.py
+
+Supporting files:
+- scripts/copy_discovery_hunt_artwork.ps1
+- scripts/seed_discovery_hunt_dev.py
+- .gitignore
+- docs/TECHAXIS_DISCOVERY_HUNT.md
+
+DEV Uvicorn restart required after the Python changes; npm run build in news-ui for the FastAPI-served frontend, or use the local Vite development server. Do not silently replace production frontend with the DEV build.
+
+## Revised image script / demo entries
+
+Place the seven revised PNGs initially in:
+C:\scrappyV3\assets\discovery-hunt-revised
+
+From C:\scrappyV3:
+powershell -ExecutionPolicy Bypass -File .\scripts\copy_discovery_hunt_artwork.ps1
+
+The script copies to news-ui/src/sampark/discovery-hunt/artwork and canonicalizes to SQ00.png–SQ06.png. Supports extra spaces/leading zeros such as SQ 02.png or SQ002.png; expects exactly one matching PNG per screen and does not guess ambiguous duplicate mappings. Default source/root may be overridden with -Source/-Root. Only PNG input is supported in this version. Replaces all seven old local images. Source folder and Vite artwork folder are ignored by Git; never force-add the assets. Vite optionally bundles them into hashed normal static assets; missing images fall back to text.
+
+For nine fake leaderboard finishers, after opening DEV hunt once to initialize its separate DB:
+.\venv\Scripts\python.exe .\scripts\seed_discovery_hunt_dev.py
+
+To remove them:
+.\venv\Scripts\python.exe .\scripts\seed_discovery_hunt_dev.py --remove
+
+Seeder only opens discovery_hunt_dev.db with existing DEV Knox replay configuration. Adds discovery.demo.01–09 with synthetic completed times; re-running refreshes only those nine demo identities. Real test employee progress remains unchanged. No production DB insertion. Nine demos + one real completed tester yield ten entries; test an outside-top-10 case with more finishers if specifically requested later, not by expanding production fixtures.
+
+Verification at f80cc002: 14 focused backend hunt tests passed, Python compilation/controller syntax/JSX parsing passed, SQL fixtures confirmed top 10 plus a user ranked 15 produces 11 rows and a top-10 user produces 10. Full Vite build, real seven-image appearance, actual browser behavior, demo script execution and host deployment have not been confirmed. Do not call these live verified.
+
+## SRI-D snapshot, image incident and PDF behavior
+
+Business content source confirmed by owner:
+C:\App_Portable\backend\news_scrapper\runtime\internal_content\contributions.json.
+
+Owner cleaned mock records and updated MD message/title, reported the preview looked correct, and requested exact Linux replacement. contributions.json stores {version:1,items:{record_id:record}}. Preserve record IDs/status. Covers and original documents are separate UUID-named files in internal_content/covers and originals; internal_notifications.json is a separate Linux-owned store.
+
+Existing published AI code-migration story source_document.file points to da32bf2795cd46c99a9082627297c029.pdf. Source_document.name is a display/download filename, not disk path. Restoring an attachment can preserve its ID and stored basename; reimporting creates a different story. Attached bytes do not automatically update saved summary/body/cover.
+
+Actual upload:
+- techaxis-srid-20261217_190903.zip, approximately 21MB.
+- Uploaded successfully from Windows TEMP to s.vineet@107.108.92.189 home via password/keyboard-interactive SCP.
+- SHA256 c275724bcede662bf0683ca6c5404c0842a2b6fa2094d9bf4ed524f1fae273cc.
+- Scope contribution JSON + covers + originals, not notifications or an entire runtime.
+
+Guarded installer committed at 5ffd2936e4901469bb866b3d584e9ce05ec08e58:
+deploy/linux/install_srid_snapshot.py with tests/test_srid_snapshot_installer.py. Five isolated fixture tests passed, including replacement/private-state preservation, rollback, SHA/missing PDF, unsafe ZIP. It normalizes archive paths, stages before pausing the backend, captures existing standalone Uvicorn settings, backs up scoped components and restarts. Live restart was not tested.
+
+Actual owner execution FAILED in prepare with “code-migration attachment is not a PDF.” This was before backend stop/live replacement. Do not say that installer succeeded or that all source PDFs are corrupt.
+
+Owner explicitly rejected further validation and requested direct copy. A simpler inline copy was issued: ZipFile.extractall into a backup incoming folder; backup old JSON, move media into srid_copy_<timestamp> backup, replace media and atomically publish JSON, refresh .bak. No restart. User then reported no images.
+
+Likely cause identified: Windows ZIP backslash member names may not have been normalized by that simple extraction on Linux. This remains a hypothesis, not a proven archive/live inspection result. A media-only repair was issued to normalize separators and restore cover/original basenames from ZIP; additionally copy missing media from srid_copy_* backups. It leaves cleaned JSON/notifications alone. No terminal repair result or explicit recovered-image confirmation was supplied. Do not repeat destructive folder replacements or claim parity.
+
+Owner later reports original opens in Adobe Reader but fails in browser/internal viewers. A missing conventional header is not enough to declare a protected/desktop-compatible original corrupt. Requested download rather than inline view.
+
+PDF-download patch committed at 6331c5ea56332496ac355c3438aeb0efddd71a9c:
+- news-ui/src/sampark/samsung-news/SriDDocumentModal.jsx
+- news-ui/src/news-scrapper/components/modals/ArticleModal.jsx
+
+It replaces the explicit inline new-tab + range probe with a complete authenticated fetch and Blob-anchor download preserving original bytes/name. Download PDF / Download Document labels, busy/duplicate-click guard, HTTP error notices and close/record-change cancellation. Existing gateway prefix and expected-principal handling retained. No PDF parsing, conversion, byte repair, backend/config/database/media change.
+
+Share only those two frontend changes with Sampark team for their current deployed frontend rebuild; no Linux backend restart required. Current Phoenix bundle also contains staged Hunt, so do not deploy the whole bundle as an accidental side effect. Actual rollout not confirmed. Portal initiates download; browser/OS decides whether Reader auto-opens. Component checks tested unchanged binary bytes, filename/auth/prefix, no Range/inline/new tab, error statuses, busy/cancellation and JSX; full build/live Sampark test pending.
+
+## Intelligence image incident and last acknowledged full sync
+
+Original December 16 worker edition 155/155 image failures showed corporate MWG authentication redirects. Both old portable and worker probes ran on Windows with system CA enabled and got the same gateway challenge. This was not proof of Linux Internet restrictions causing the worker requests.
+
+Later clean probes: Engadget succeeded; Samsung News read timeout 12s; Android Authority HTTP 403. Earlier smoke tests that copied old payloads combined success with stale errors and were not clean proof. No verification bypass or metadata code fix was introduced.
+
+December 17 genuine worker completion:
+- briefing_2026-12-17_11-05-41.json, 168 retained articles.
+- Images fetched 68 + already present 49 = 117/168; failed 41; other 10.
+- Samsung Chat 137 attempts, 136 successful, 31 cache hits, 1 local BART fallback.
+- Cycle complete 11:58:52 IST, duration 3208.7s; next scheduled 15:58:52 was a due time, not observed completion.
+- Owner DB check integrity ok, FK errors 0, expected=actual=168, with images117.
+- A later good cycle does not retroactively fix earlier failed edition image metadata or prove every URL renders.
+
+Actual controlled sync log at 13:27 IST December 17:
+generation 1797494230161657100, snapshot-1797494230161657100.db,
+SHA256 7b6673fd7e9d352e7b8dad7b6b36a3b9bba86bd31bf5e40561425ac0a9f06fba,
+190935040 bytes, 174 briefings, 23077 occurrences, latest December17 edition.
+Transaction committed, Linux checkpoint verified, END-TO-END SYNCHRONIZATION PASSED and SYNCHRONIZATION SUCCESSFUL. This is confirmed controlled sync; later automatic task state, recurrence and unattended reboot/logoff persistence were not pasted.
+
+## Latest run deletion request — avoid accidental repeat
+
+On December18 owner asked to remove latest worker intelligence run record and sync Linux quickly, with no additional standalone validation.
+
+Issued one PowerShell block for Traxon:
+- Open existing worker intelligence.db using SQLite URI mode=rw.
+- Take online backup under sync/backups/before_latest_removal_<timestamp>.db.
+- Enable foreign_keys, BEGIN IMMEDIATE.
+- SELECT filename FROM briefings ORDER BY mtime_ns DESC, filename DESC LIMIT 1.
+- DELETE that one briefings row; briefing_articles memberships cascade.
+- Commit and close, then run existing embedded Python -B .\run_sync.py from worker/sync.
+- Stop before sync on a nonzero deletion exit; preserve existing sync transport and generation handling.
+- No deletion of every article/version or employee stores; no disabling future worker cycles.
+
+No actual deleted filename, backup path, exit code or replication log was supplied for this command. Owner then said “Great now for the quiz,” so record conversational acceptance only, not verified technical outcome. Never rerun it unless a NEW deletion is explicitly requested.
+
+## Known implementation/deployment limits
+
+- No direct assistant access to the private Windows/Linux hosts; user runs supplied commands. Repository commits are not host deployment evidence.
+- Do not publish real .env credentials, employee records, document bodies, original PDFs or restricted PNG artwork to GitHub.
+- Hunt still needs real-image DEV review and full build before release approval. Production start date and activation remain unapproved.
+- Nine fake entries are DEV-only. Board ranks by duration with deterministic sequential tie-break; no numerical score.
+- Content image recovery, exact Linux snapshot parity, PDF-download frontend rollout and latest edition deletion/sync have the evidence gaps above. Do not initiate unrelated checks now: wait for owner's next request.
+- No changes to gateway trust, admin IDs, source sync config, reverse transport gates, remote jobs or existing production serving code are implied by this checkpoint.
+
+## Prompt for a fresh chat
+
+Continue Samsung TechAXis on Phoenix. Read docs/TECHAXIS_CURRENT_CONTEXT.md first, then docs/TECHAXIS_DISCOVERY_HUNT.md and docs/TECHAXIS_LINUX_CONTENT_LAUNCH_HANDOFF_2026-12-17.md. Latest feature commit is f80cc002: seven artwork screens SQ00–SQ06, immediate welcome, one-second transitions, connected skip/quit bar, top 10 plus actual user rank and DEV-only demo/image scripts. Hunt is not authorized for Linux/Sampark deployment. Preserve the documented PDF/media incident and issued-but-unverified run-deletion/sync status. Do not repeat old commands; wait for my next task.

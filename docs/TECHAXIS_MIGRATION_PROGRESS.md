@@ -1,5 +1,10 @@
 # TechAXis production migration — live engineering checkpoint
 
+## Latest resume point — 18 December 2026 IST
+
+**Read [TECHAXIS_CURRENT_CONTEXT.md](TECHAXIS_CURRENT_CONTEXT.md) FIRST.** It supersedes older next-step instructions and records this conversation through feature commit `f80cc002bff01e44af9a183926c68a7203bdb449`. Includes latest seven-image Discovery Hunt, immediate welcome/one-second transitions, connected controls, top-10-plus-user leaderboard, image-copy/DEV-seed scripts, targeted PDF-download patch, SRI-D media incident, last confirmed intelligence sync and the issued-but-unverified latest-edition deletion command. Hunt remains staged; no Linux/Sampark Hunt deployment authorized. Do not rerun deletion or old migration procedures. Owner requested context persistence and will provide the next task; no new implementation/deployment should start yet.
+
+
 Updated: 2026-12-18 IST. Owner: Vineet Singh.
 Branch: `test/phoenix-workstation-truth-20261112` (Phoenix), repository `stark-craft/velvet-penguin-lantern`.
 
