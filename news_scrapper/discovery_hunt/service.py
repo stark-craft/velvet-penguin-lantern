@@ -227,9 +227,18 @@ class HuntStore:
             row = self._row(db, employee)
             if not window.active(now) or not row or row["status"] != "completed":
                 return []
-            return [dict(r) for r in db.execute("""SELECT knox_id, ended_at-started_at AS duration_ms
-                FROM participants WHERE status='completed'
-                ORDER BY duration_ms, ended_at, knox_id LIMIT 20""")]
+            return [dict(r) for r in db.execute("""
+                WITH ranked AS (
+                    SELECT knox_id, ended_at-started_at AS duration_ms,
+                           ROW_NUMBER() OVER (
+                               ORDER BY ended_at-started_at, ended_at, knox_id
+                           ) AS rank
+                    FROM participants WHERE status='completed'
+                )
+                SELECT * FROM ranked WHERE rank<=10 OR knox_id=?
+                ORDER BY rank
+            """, (employee,))]
+
 
 
 def record_best_effort(request, event, *, article_key=""):

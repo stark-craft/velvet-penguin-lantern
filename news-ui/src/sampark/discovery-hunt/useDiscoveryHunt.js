@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { HUNT_SIGNAL, openHunt, readHunt, huntAction, replayHunt, isSriDVisible } from './discoveryHuntApi.js';
 import { REACTION_UPDATED } from '../../news-scrapper/utils/reactionSync.js';
 
-const AUTO_POPUP_DELAY_MS = 2000;
+const AUTO_POPUP_DELAY_MS = 1000;
 
 export function formatTime(ms) {
   const seconds = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
@@ -46,7 +46,7 @@ export function useDiscoveryHunt(pathname) {
     const next = { ...value, receivedAt: performance.now() };
     stateRef.current = next;
     setSnapshot(next);
-    if (showIntro && value.show_intro) queuePopup('intro', value);
+    if (showIntro && value.show_intro && value.available) { setPopupRequest(null); setExpanded(false); setCompletion(false); setIntro(true); }
     if (!value.available || value.status !== 'offered') setIntro(false);
     // Delay automatic artwork changes, without restarting the delay for
     // same-mission polls, partial progress, or reaction synchronization.

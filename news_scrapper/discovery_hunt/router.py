@@ -82,8 +82,11 @@ def leaderboard(request: Request, response: Response):
         return {"available": False, "items": []}
     rows = store_for(window).leaderboard(employee, window)
     items = []
-    for rank, row in enumerate(rows, 1):
+    for row in rows:
+        rank = row['rank']
         label = f"Explorer {rank}"
+        if window.preview and row["knox_id"].startswith("discovery.demo."):
+            label = f"Demo Explorer {row['knox_id'].rsplit('.', 1)[-1]}"
         try:
             from news_scrapper.application import EMPLOYEE_DIRECTORY
             match = next((p for p in EMPLOYEE_DIRECTORY.search(row["knox_id"])

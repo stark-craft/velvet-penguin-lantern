@@ -70,12 +70,12 @@ function Modal({ label, onCancel, children, artwork = false, ratio, completion =
 
 // Deliberately use one native button over the entire artwork: there is
 // no dependence on an unknown pixel coordinate or image dimensions.
-function ArtworkButton({ number, label, fallback, onClick, onRatio }) {
+function ArtworkButton({ number, label, fallback, onClick, onRatio, disabled = false }) {
   const src = artworkFor(number);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(src && loaded && !failed);
-  return <button type="button" className="dh-artwork-button" onClick={onClick} aria-label={label}>
+  return <button type="button" className="dh-artwork-button" disabled={disabled} onClick={onClick} aria-label={label}>
     {src && !failed && <img src={src} alt="" className={showImage ? 'dh-artwork-image' : 'dh-artwork-image is-loading'}
       draggable={false} decoding="async"
       onLoad={event => {
@@ -90,60 +90,60 @@ function ArtworkButton({ number, label, fallback, onClick, onRatio }) {
   </button>;
 }
 
-function Welcome({ onStart, onSkip, busy, error, preview }) {
-  return <Modal label="The Great Discovery Hunt" onCancel={() => { if (!busy) onSkip(); }}>
-    <div className="dh-welcome-hero">
-      <div className="dh-wordmark">SAMSUNG <strong>TechAXis</strong></div>
-      <Compass/>
-      <h1>The Great<br/>Discovery Hunt</h1>
-      <p>5 clues. 5 discoveries. One mission:<br/>Explore beyond the obvious.</p>
-    </div>
-    <div className="dh-welcome-body">
-      <div className="dh-intro-items">
-        <span><Icon name="radar" size={18}/> Discover five missions</span>
-        <span><Icon name="clock" size={18}/> Race against the clock</span>
-      </div>
-      <p>Explore the portal to unlock each milestone. Complete all five to earn the Samsung TechAXis Explorer title and appear on the Discovery Hunt leaderboard.</p>
-      {preview && <p className="dh-preview-label">Development replay · isolated test progress</p>}
+function Welcome({ onStart, onSkip, busy, error }) {
+  const [ratio, setRatio] = useState(null);
+  return <Modal label="The Great Discovery Hunt" onCancel={() => { if (!busy) onSkip(); }} artwork ratio={ratio}>
+    <ArtworkButton number={0} onRatio={setRatio} disabled={busy} onClick={onStart}
+      label="Begin the Discovery Hunt"
+      fallback={<span className="dh-artwork-fallback"><span className="dh-fallback-title">The Great Discovery Hunt</span><span>5 clues. 5 discoveries. Explore beyond the obvious.</span><span className="dh-fallback-cta">Begin the hunt</span></span>}/>
+    <footer className="dh-art-footer">
       {error && <p className="dh-error" role="alert">{error}</p>}
-      <button className="dh-primary" disabled={busy} onClick={onStart} type="button">Begin the Hunt <Icon name="chevR" size={20}/></button>
-      <button className="dh-secondary" disabled={busy} onClick={onSkip} type="button">Skip</button>
-    </div>
+      <button className="dh-quit" disabled={busy} onClick={onSkip} type="button">Skip quiz</button>
+    </footer>
   </Modal>;
 }
 
 function Completion({ snapshot, onClose }) {
   const [ratio, setRatio] = useState(null);
   const [board, setBoard] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [showBoard, setShowBoard] = useState(false);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getHuntLeaderboard().then(result => { if (active) setBoard(result.items || []); })
+      .catch(() => { if (active) setError('Leaderboard unavailable. Please try again.'); });
+    return () => { active = false; };
+  }, []);
   const load = async () => {
-    setLoading(true); setError('');
+    setShowBoard(true); setLoading(true); setError('');
     try { setBoard((await getHuntLeaderboard()).items || []); }
     catch { setError('Leaderboard unavailable. Please try again.'); }
     finally { setLoading(false); }
   };
+  const you = board?.find(row => row.is_you);
+  if (showBoard) return <Modal label="Discovery Hunt leaderboard" onCancel={() => setShowBoard(false)}>
+    <section className="dh-board-page">
+      <span className="dh-board-eyebrow">SAMSUNG TechAXis</span>
+      <h1>Discovery explorers</h1><p>Top 10 · ranked by time</p>
+      {you && <div className="dh-your-rank"><span>Your rank</span><strong>#{you.rank}</strong><span>{formatTime(you.duration_ms)}</span></div>}
+      {loading && <p role="status">Updating leaderboard…</p>}
+      {board && <ol className="dh-board-list">{board.map(row => <li key={row.rank} className={row.is_you ? 'is-you' : ''}>
+        <span className="dh-board-rank">#{row.rank}</span><span>{row.name}{row.is_you && <strong className="dh-you-label">YOU</strong>}</span><strong>{formatTime(row.duration_ms)}</strong>
+      </li>)}</ol>}
+      {error && <p role="alert" className="dh-error">{error}</p>}
+      <button className="dh-primary" type="button" disabled={loading} onClick={load}>Refresh leaderboard</button>
+      <button className="dh-secondary" type="button" onClick={() => setShowBoard(false)}>Back to completion</button>
+    </section>
+  </Modal>;
   return <Modal label="Samsung TechAXis Explorer" onCancel={onClose} artwork completion ratio={ratio}>
     <ArtworkButton number={6} onRatio={setRatio} onClick={onClose}
-      label="Samsung TechAXis Explorer. All five missions complete. Return to TechAXis."
-      fallback={<span className="dh-artwork-fallback dh-fallback-complete">
-        <span className="dh-fallback-emblem"><Icon name="check2" size={48}/></span>
-        <span className="dh-fallback-title">Samsung TechAXis Explorer</span>
-        <span className="dh-fallback-description">Five discoveries. One incredible journey.</span>
-        <span className="dh-fallback-cta">Return to TechAXis <Icon name="chevR" size={18}/></span>
-      </span>}/>
+      label="Samsung TechAXis Explorer. Return to TechAXis."
+      fallback={<span className="dh-artwork-fallback"><span className="dh-fallback-title">Samsung TechAXis Explorer</span><span>All five missions complete</span></span>}/>
     <div className="dh-welcome-body dh-art-completion-body">
-      <p className="dh-completion-time">Time taken: <strong>{formatTime(snapshot.ended_at - snapshot.started_at)}</strong></p>
-      {board && <section className="dh-leaderboard" aria-label="Discovery Hunt leaderboard">
-        <h2>Discovery Hunt leaderboard</h2>
-        {board.length ? <ol>{board.map(row => <li key={row.rank}>
-          <span className="dh-rank">{row.rank}</span>
-          <span>{row.name}{row.is_you ? ' (You)' : ''}</span>
-          <strong>{formatTime(row.duration_ms)}</strong>
-        </li>)}</ol> : <p>No explorers to display yet.</p>}
-      </section>}
+      <p className="dh-completion-time">Time taken: <strong>{formatTime(snapshot.ended_at - snapshot.started_at)}</strong>{you && <> · Your rank: <strong>#{you.rank}</strong></>}</p>
       {error && <p role="alert" className="dh-error">{error}</p>}
-      <button className="dh-primary" type="button" disabled={loading} onClick={load}>{loading ? 'Loading…' : board ? 'Refresh leaderboard' : 'View leaderboard'} <Icon name="chevR" size={18}/></button>
+      <button className="dh-primary" type="button" onClick={load}>View top explorers</button>
       <button className="dh-secondary" type="button" onClick={onClose}>Return to TechAXis</button>
     </div>
   </Modal>;
