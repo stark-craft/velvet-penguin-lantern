@@ -228,3 +228,23 @@
 .dh-board-list li > span:nth-child(2) { overflow-wrap:anywhere; }
 .dh-board-rank { color:#b4ccec; font-variant-numeric:tabular-nums; }
 .dh-you-label { display:inline-block; margin-left:7px; color:#a2f7d5; font-size:10px; letter-spacing:.08em; }
+
+/* Owner-adjustable image/action-panel join. Positive overlap hides PNG padding. */
+.dh-art-modal {
+  --dh-panel-inset: 6px;
+  --dh-panel-overlap: 0px;
+  --dh-panel-color: #172f96;
+}
+.dh-artwork-button, .dh-artwork-image { margin:0; padding:0; }
+.dh-artwork-image { display:block; }
+.dh-art-footer, .dh-art-completion-body {
+  box-sizing:border-box;
+  width:calc(100% - var(--dh-panel-inset) - var(--dh-panel-inset));
+  max-width:100%;
+  margin:calc(0px - var(--dh-panel-overlap)) auto 0;
+  position:relative;
+  background:var(--dh-panel-color);
+  background-image:none;
+  box-shadow:none;
+  border-color:#4564d0;
+}
