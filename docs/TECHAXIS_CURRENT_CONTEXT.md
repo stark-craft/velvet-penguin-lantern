@@ -1,3 +1,11 @@
+# Latest checkpoint — 18 December 2026: scheduler publication guard (code ready, not deployed)
+
+New scheduler editions require BOTH >=20 distinct stories and >=102400 JSON bytes. Tiny, empty, or duplicate-filled results are rejected before archive/publication; previous intelligence.db edition remains live; diagnostic JSON goes to intelligence_store/rejected and existing failed-run retry applies. Independent publish_file gate prevents direct scheduled staging bypass. Historical migration and admin edits remain unchanged. Copy ONLY news_scrapper/application.py and news_scrapper/intelligence_store.py from Phoenix to the idle/stopped TechAXis Worker backend with dated backups, then restart its existing launcher. No Linux, Sampark UI, sync config, DB reset, or Hunt changes needed. Optional Worker .env keys: BRIEFING_PUBLISH_MIN_ARTICLES=20 and BRIEFING_PUBLISH_MIN_BYTES=102400; defaults apply without edits. See docs/TECHAXIS_BRIEFING_PUBLICATION_GUARD.md. 25 focused tests passed plus Python syntax checks; live rollout pending.
+
+Production Hunt operational note: user confirmed leaderboard patch/restart and Hunt DB reset with backup hunt_leaderboard_before_1797587075963605047. A later reset attempt stopped the backend then failed because Linux helper functions had different names; that attempt did not reach database movement. A self-contained recovery/reset command using saved launch.json was issued; execution result has NOT been provided. Do not claim the later recovery succeeded without the user's output; prioritize recovery if still down. Do not reset any other database.
+
+---
+
 # Samsung TechAXis — current conversation context / resume here
 
 ## Latest staged update — Settings leaderboard, Knox labels and SQ06

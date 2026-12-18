@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 
 from news_scrapper.intelligence_store import IntelligenceStore
@@ -14,6 +15,11 @@ from news_scrapper.archive_projection import project_archive_reader
 
 class IntelligenceCutoverTests(unittest.TestCase):
     def setUp(self):
+        # These lifecycle fixtures intentionally publish one tiny article.
+        policy = patch.dict(os.environ, {"BRIEFING_PUBLISH_MIN_ARTICLES": "1",
+                                         "BRIEFING_PUBLISH_MIN_BYTES": "1"})
+        policy.start()
+        self.addCleanup(policy.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.history = self.root / "history"

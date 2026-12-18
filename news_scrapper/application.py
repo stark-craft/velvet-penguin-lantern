@@ -65,7 +65,9 @@ from news_scrapper.runtime_safety import (
 )
 from news_scrapper.personalization import PersonalizationService
 from news_scrapper.activity_store import ActivityStore, CLIENT_ACTIVITY
-from news_scrapper.intelligence_store import IntelligenceStore
+from news_scrapper.intelligence_store import (
+    IntelligenceStore, BriefingPublicationRejected, validate_scheduler_publication,
+)
 from news_scrapper.briefing_repository import BriefingRepository
 from news_scrapper.employee_directory import EmployeeDirectory
 from news_scrapper.discovery_hunt.service import record_best_effort as record_discovery_hunt
@@ -3771,9 +3773,17 @@ def run_scheduler_for_profile(profile: str, capabilities=None, stage_metrics=Non
             results, profile, use_chat=capabilities["chat"],
             local_workers=SCHEDULER_IO_WORKERS,
         )
-        if not results:
-            print(f"[SCHEDULER:{profile}] Finished but no news was found.")
-            return True
+        try:
+            step("publication_quality_gate", validate_scheduler_publication, results)
+        except BriefingPublicationRejected as rejection:
+            # Outside history/pending: neither shadow import nor serving readers
+            # can discover this diagnostic output as a published edition.
+            rejected = (Path(INTELLIGENCE_STORE_DIR) / "rejected" / secrets.token_hex(8)
+                        / f"briefing_{today.strftime('%Y-%m-%d_%H-%M-%S')}.json")
+            atomic_publish(rejected, results)
+            print(f"[SCHEDULER:{profile}] PUBLICATION REJECTED: {rejection}. "
+                  f"Previous edition retained; diagnostic JSON: {rejected}", flush=True)
+            return False
         step("archive_logging", learner.log_search_data, config["keywords"], results)
         edition = today.strftime("%Y-%m-%d_%H-%M-%S")
         history_path = os.path.join(history_dir, f"briefing_{edition}.json")

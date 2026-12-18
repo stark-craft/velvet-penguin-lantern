@@ -5,6 +5,7 @@ Stable public share IDs are separate from existing viewer identities.
 from contextlib import closing, contextmanager
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 try:
@@ -61,6 +62,35 @@ def read_snapshot(path):
     ):
         raise ValueError("Invalid briefing payload")
     return articles, after.st_mtime_ns, after.st_size
+
+
+class BriefingPublicationRejected(ValueError):
+    """An incomplete scheduler result must not replace the current edition."""
+
+
+def validate_scheduler_publication(articles, *, size=None):
+    """Quality gate for new scheduler editions, not historical/admin edits.
+
+    Count distinct article identities so repeated stories or one huge article
+    cannot satisfy the minimum. Invalid configuration fails closed.
+    """
+    minimum_articles = int(os.environ.get("BRIEFING_PUBLISH_MIN_ARTICLES", "20"))
+    minimum_bytes = int(os.environ.get("BRIEFING_PUBLISH_MIN_BYTES", "102400"))
+    if minimum_articles < 1 or minimum_bytes < 1:
+        raise ValueError("Briefing publication minimums must be positive integers")
+    if not isinstance(articles, list) or any(
+        not isinstance(a, dict) or not str(a.get("title") or "").strip() for a in articles
+    ):
+        raise BriefingPublicationRejected("Invalid briefing payload")
+    # Match atomic_publish's JSON representation. Also reject non-finite JSON.
+    encoded = json.dumps(articles, indent=4, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    size = len(encoded) if size is None else size
+    distinct = len({article_identity(article) for article in articles})
+    if distinct < minimum_articles or size < minimum_bytes:
+        raise BriefingPublicationRejected(
+            f"{len(articles)} rows / {distinct} distinct stories / {size} bytes; "
+            f"requires >= {minimum_articles} distinct stories AND >= {minimum_bytes} bytes"
+        )
 
 
 class IntelligenceStore:
@@ -215,6 +245,7 @@ class IntelligenceStore:
         articles, mtime_ns, size = read_snapshot(path)
         if not self.is_authoritative():
             raise RuntimeError("Activate intelligence database before publication")
+        validate_scheduler_publication(articles, size=size)
         return self._write_snapshot(Path(path).name, articles, mtime_ns, size, cutoff_ns=cutoff_ns)
 
     def replace_briefing(self, filename, articles):
