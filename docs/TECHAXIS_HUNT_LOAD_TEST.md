@@ -224,3 +224,60 @@ Candidate 400 max 455.6ms vs old 2863.7ms; candidate passed all latency criteria
 old missed at 400. This is local smoke/experiment, not a production capacity
 result; only target Linux comparison with identical load can estimate improvement.
 No production files, DB or process changed. Await target result.
+
+## Optimized candidate target Linux result — 21 December 2026 (observed)
+
+User ran candidate service (SHA256 reported
+7ffcd9661841fb5904f1eaf58d319b3f29960b3e0bb1eb926496a7e87f941433), same
+50-player increments, two-second think time, 1000 seeded completed rows, one
+round, stop-on error. Test ran to first failure at 900. Table from user output:
+
+| Concurrent | Completed | RPS | p50 ms | p95 ms | p99 ms | Max ms | Reliable | Latency pass |
+|---:|---:|---:|---:|---:|---:|---:|---|---|
+| 50 | 50 | 63.20 | 5.8 | 17.3 | 498.4 | 533.1 | Yes | No |
+| 100 | 100 | 127.48 | 6.8 | 149.3 | 196.4 | 205.3 | Yes | Yes |
+| 150 | 150 | 142.10 | 96.0 | 689.5 | 1915.8 | 2118.5 | Yes | No |
+| 200 | 200 | 192.22 | 102.5 | 691.4 | 899.6 | 935.5 | Yes | No |
+| 250 | 250 | 219.79 | 259.7 | 966.9 | 1236.7 | 1304.0 | Yes | No |
+| 300 | 300 | 239.04 | 383.7 | 1320.1 | 1609.5 | 1687.9 | Yes | No |
+| 350 | 350 | 242.36 | 544.8 | 1557.5 | 1906.0 | 1990.3 | Yes | No |
+| 400 | 400 | 227.27 | 837.4 | 1898.2 | 2277.4 | 2375.6 | Yes | No |
+| 450 | 450 | 215.67 | 1116.3 | 2199.4 | 2564.1 | 2877.7 | Yes | No |
+| 500 | 500 | 239.04 | 1151.7 | 1948.6 | 2298.7 | 2346.8 | Yes | No |
+| 550 | 550 | 272.96 | 969.4 | 1938.8 | 2285.2 | 2543.3 | Yes | No |
+| 600 | 600 | 275.07 | 1142.9 | 2139.1 | 2510.6 | 2658.9 | Yes | No |
+| 650 | 650 | 268.57 | 1198.4 | 3325.9 | 4163.1 | 4588.7 | Yes | No |
+| 700 | 700 | 268.20 | 1179.9 | 4247.4 | 4858.5 | 5026.5 | Yes | No |
+| 750 | 750 | 206.02 | 2206.3 | 5750.8 | 6737.7 | 7055.0 | Yes | No |
+| 800 | 800 | 201.92 | 2365.7 | 7196.3 | 8409.0 | 8632.0 | Yes | No |
+| 850 | 850 | 180.11 | 2755.3 | 8911.3 | 10611.5 | 11133.6 | Yes | No |
+| 900 | 888 | 161.88 | 3385.6 | 10503.8 | 14293.1 | 15002.0 | No | No |
+
+8550 synthetic player flows attempted, 8538 completed; 136800 request attempts,
+136788 HTTP 200, 12 transport timeouts. No lost step-3 progress was reported.
+At 900, 12/900 timed out (1.33%), client threshold 15 seconds. No server crash
+observed. 850 largest error-free stage vs 200 before (4.25x observed), first
+failure stage 900 vs 250 (3.6x). Maximum measured throughput 275.07 req/s at
+600, versus 205.35 old run at 250 (old ramp stopped there so not theoretical peak).
+At matched 250: 250/250 vs 249/250, RPS 219.79 vs 205.35, p95 966.9 vs 1170.3,
+p99 1236.7 vs 2249.4, max 1304 vs 5315.4. Largest latency passing stage still
+100; 50 candidate missed offer p95 (514.3ms), although aggregate p95 17.3ms;
+one round only and test host background load may vary. 150 candidate slower on
+aggregate than old 150; don't claim uniform speed improvement. This is reliability
+improvement under test load, not 850 comfortable simultaneous portal users.
+
+Leaderboard endpoint p95 rises from 60.2 ms at 200 and 100.1 at 250 to 2576.7 at
+600, 8535.8 at 800 and 14798.1 at 900; the current window ranking query scans
+and ranks all completed participants on each request. The database accumulates
+completions across stages, with 8650 seeded/prior completions entering the
+900-player stage (1000 + sum(50..850)). Query growth, threadpool queueing and
+shared hardware contention are plausible causes. No endpoint attribution for
+individual timeouts from aggregate report. Next candidate optimization could
+use indexed top-10 and indexed personal rank with deterministic ordering,
+then repeat an isolated target benchmark, optionally fixed seed per stage for
+capacity-vs-data-size separation. No need to continue increasing load beyond
+observed 900 failure. No production deployment yet; preserve existing DB.
+
+Linux report: ~/techaxis-hunt-loadtests/run-20261221-161236-076c68/report.json
+and report.csv. The temporary process ended automatically. Synthetic DB remains
+for analysis; reports can be retained and only isolated DB cleaned later.
