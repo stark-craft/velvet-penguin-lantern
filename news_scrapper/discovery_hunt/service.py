@@ -1,7 +1,7 @@
 """Server-owned, one-shot discovery hunt state. Never part of corpus replication."""
 from __future__ import annotations
 
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 import hashlib
@@ -9,6 +9,7 @@ import logging
 import os
 from pathlib import Path
 import sqlite3
+import threading
 import time
 
 
@@ -16,6 +17,8 @@ LOGGER = logging.getLogger(__name__)
 WEEK_MS = 7 * 24 * 60 * 60 * 1000
 TOTAL_MISSIONS = 5
 TRUE = {"1", "true", "yes", "on"}
+_STORES_LOCK = threading.Lock()
+_STORES = {}
 
 
 def now_ms():
@@ -70,27 +73,53 @@ def configured_window():
 def store_for(window):
     from core.settings import NEWS_RUNTIME_DIR
     name = "discovery_hunt_dev.db" if window.preview else "discovery_hunt.db"
-    return HuntStore(Path(NEWS_RUNTIME_DIR) / "discovery_hunt" / name)
+    path = (Path(NEWS_RUNTIME_DIR) / "discovery_hunt" / name).resolve()
+    # One store per runtime/database in this process, not one per request.
+    with _STORES_LOCK:
+        if path not in _STORES:
+            _STORES[path] = HuntStore(path)
+        return _STORES[path]
 
 
 class HuntStore:
     """Single launch, one row per verified employee, no campaign or score fields.
 
-    BEGIN IMMEDIATE serializes simultaneous tabs, actions, and completion.
+    Writers serialize simultaneous tabs, actions, and completion. Read snapshots
+    use WAL and a deferred read transaction, so polling does not queue for the
+    writer lock. Each operation still owns its own SQLite connection.
     A successful Like or Follow completes mission three. Only a new Follow
     stores a story digest; older rows remain compatible without a DB reset.
     """
     def __init__(self, path):
         self.path = Path(path)
+        self._init_lock = threading.Lock()
+        self._write_lock = threading.Lock()
+        self._initialized = False
 
-    @contextmanager
-    def transaction(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(str(self.path), timeout=5)) as db:
+    def _connect(self):
+        db = sqlite3.connect(str(self.path), timeout=5)
+        try:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA busy_timeout=5000")
-            with db:
+            db.execute("PRAGMA synchronous=FULL")
+            return db
+        except BaseException:
+            db.close()
+            raise
+
+    def initialize(self):
+        if self._initialized:
+            return
+        with self._init_lock:
+            if self._initialized:
+                return
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with closing(self._connect()) as db, db:
+                mode = db.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+                if mode.lower() != "wal":
+                    raise RuntimeError("Discovery Hunt requires SQLite WAL support")
+                db.execute("BEGIN IMMEDIATE")
                 db.execute("""CREATE TABLE IF NOT EXISTS participants (
                     knox_id TEXT PRIMARY KEY,
                     status TEXT NOT NULL CHECK(status IN ('offered','playing','skipped','quit','completed')),
@@ -107,7 +136,18 @@ class HuntStore:
                     followed_at INTEGER NOT NULL,
                     PRIMARY KEY(knox_id, article_digest)
                 )""")
-                db.execute("BEGIN IMMEDIATE")
+            self._initialized = True
+
+    @contextmanager
+    def transaction(self, *, write=True):
+        self.initialize()
+        # The deployment has one web process. Queue local writers before they
+        # contend inside SQLite; the DB still arbitrates cross-process access.
+        with (self._write_lock if write else nullcontext()):
+            with closing(self._connect()) as db, db:
+                if not write:
+                    db.execute("PRAGMA query_only=ON")
+                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 yield db
 
     @staticmethod
@@ -137,7 +177,7 @@ class HuntStore:
 
     def state(self, employee, window, *, now=None):
         employee = normalize_knox_id(employee)
-        with self.transaction() as db:
+        with self.transaction(write=False) as db:
             now = now_ms() if now is None else now
             return self._snapshot(db, employee, window, now)
 
@@ -222,7 +262,7 @@ class HuntStore:
 
     def leaderboard(self, employee, window, *, now=None):
         employee = normalize_knox_id(employee)
-        with self.transaction() as db:
+        with self.transaction(write=False) as db:
             now = now_ms() if now is None else now
             if not window.active(now):
                 return []
@@ -257,4 +297,12 @@ def record_best_effort(request, event, *, article_key=""):
             return
         store_for(window).record(employee, window, event, article_key=article_key)
     except Exception as error:
-        LOGGER.warning("Discovery hunt progress write failed: %s", type(error).__name__)
+        # Older Python SQLite bindings omit sqlite_errorname. Classify only a
+        # few safe messages; never log SQL/payloads, file paths or employee IDs.
+        reason = ""
+        if isinstance(error, sqlite3.OperationalError):
+            if "locked" in str(error).lower() or "busy" in str(error).lower():
+                reason = " (SQLite busy/locked)"
+            else:
+                reason = " (SQLite operational failure)"
+        LOGGER.warning("Discovery hunt progress write failed: %s%s", type(error).__name__, reason)

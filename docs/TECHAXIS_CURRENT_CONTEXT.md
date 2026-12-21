@@ -1,3 +1,9 @@
+# Hunt database contention candidate — 21 December 2026 (not deployed)
+
+User confirmed isolated failure log `Discovery hunt progress write failed: OperationalError` after the 250-player first failure. Exact SQLite error omitted; lock contention strongly suspected. Candidate service.py caches store per path, initializes schema once, enables WAL with FULL durability, uses query-only deferred reads for state/leaderboard and serialized writes before BEGIN IMMEDIATE; logs safe busy/locked classification. Existing schema, progress, mission and auth unchanged. New runner --hunt-service path loads pinned candidate only inside isolated subprocess, records variant and hash. Copy new runner and service.py as candidate_service.py to ~/hunt_stress_test, test with --hunt-service candidate path and same 50 increments to 1000, 2s think, 1000 seed, stop-on error. No live deployment yet. 19 tests passed; local A/B at 400 (0.3s think) old 728.56 RPS p95 531.9 p99 1138; candidate 999.27 RPS p95 363 p99 382.8, both complete. Do not extrapolate local to Linux production. See docs/TECHAXIS_HUNT_LOAD_TEST.md.
+
+---
+
 # Linux Hunt first operational failure measured — 21 December 2026
 
 Error-mode ramp 50,100,150,200,250 with 2s think, 1000 seed: first flow failure at 250 (249/250 complete, one Progress mismatch at step 3) despite all 3995 HTTP responses being 200. Across all stages 749/750 completes, 11995 HTTP 200. Largest error-free stage 200; largest latency pass 100; 150 already misses endpoint p95. At 200 RPS 187.53/p95 906.4 ms; at 250 RPS 205.35/p95 1170.3/p99 2249.4/max 5315.4 ms. Likely SQLite contention and swallowed hook error (not confirmed). Target isolated log ~/techaxis-hunt-loadtests/run-20261221-155329-2a82e5/server.log; grep progress write failed/OperationalError/database is locked. Detailed table and next optimization proposal in docs/TECHAXIS_HUNT_LOAD_TEST.md. No crash observed, no production changes. Test covers Hunt API/storage only.

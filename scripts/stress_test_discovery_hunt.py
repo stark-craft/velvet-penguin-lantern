@@ -10,11 +10,13 @@ import csv
 from datetime import datetime, timezone
 import hashlib
 import hmac
+import importlib.util
 import json
 import os
 from pathlib import Path
 import random
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -26,7 +28,7 @@ SHARE = 'a' * 32
 HOOKS = {'preferences_saved', 'personalized_feed', 'story_followed'}
 
 
-def serve(backend, run):
+def serve(backend, run, candidate=None):
     # Avoid eager application/package imports and production dotenv loading.
     # Only these explicit test boundaries are substituted; router/service,
     # identity validation, rate limiter and SQLite code are deployed source.
@@ -44,6 +46,14 @@ def serve(backend, run):
                       DISCOVERY_HUNT_START_AT=datetime.now(timezone.utc).isoformat())
     from fastapi import FastAPI, Request, Response, HTTPException
     import uvicorn
+    if candidate is not None:
+        # Substitute only the Hunt service in this isolated subprocess. Never
+        # overwrite the deployed backend or modify its import path on disk.
+        name = 'news_scrapper.discovery_hunt.service'
+        spec = importlib.util.spec_from_file_location(name, candidate)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
     from news_scrapper.discovery_hunt import router as api
     from news_scrapper.discovery_hunt.service import configured_window, store_for, record_best_effort
     from news_scrapper.recommendation.knox_identity import resolve_knox_id, knox_principal
@@ -221,13 +231,14 @@ def main():
     parser.add_argument('--rounds', type=int, default=1, help='Consecutive fresh cohorts at each level')
     parser.add_argument('--stop-on', choices=('latency', 'error'), default='latency',
                         help='error: continue beyond latency targets until an HTTP/flow failure')
+    parser.add_argument('--hunt-service', type=Path, help='Candidate service.py for isolated A/B benchmark')
     parser.add_argument('--serve', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.version_info < (3, 9):
         parser.error('Python 3.9 or later is required for the test client')
     backend = args.backend.resolve()
     if args.serve:
-        return serve(backend, args.serve.resolve())
+        return serve(backend, args.serve.resolve(), args.hunt_service)
     levels = [int(v) for v in args.levels.split(',')]
     if not levels or levels != sorted(set(levels)) or min(levels)<1 or max(levels)>2000:
         parser.error('levels must be increasing distinct counts from 1 to 2000')
@@ -251,6 +262,17 @@ def main():
     if run.is_relative_to(backend):
         parser.error('output directory must be outside the backend')
     run.mkdir(parents=True, exist_ok=False)
+    deployed = backend/'news_scrapper/discovery_hunt/service.py'
+    service_source = args.hunt_service.resolve() if args.hunt_service else deployed
+    if not service_source.is_file():
+        parser.error('Hunt service source not found')
+    service_hash = hashlib.sha256(service_source.read_bytes()).hexdigest()
+    child_args = []
+    if args.hunt_service:
+        pinned = run/'candidate_service.py'
+        shutil.copy2(service_source, pinned)
+        service_hash = hashlib.sha256(pinned.read_bytes()).hexdigest()
+        child_args = ['--hunt-service', str(pinned)]
     secret = secrets.token_hex(32)
     env = {k:v for k,v in os.environ.items() if not k.startswith(('TECHAXIS_', 'DISCOVERY_HUNT_', 'NEWSSCRAPPER_', 'PYTHONPATH'))}
     env.update(TECHAXIS_SSO_ASSERTION_SECRET=secret, HUNT_LOAD_SEED=str(args.seed_completed))
@@ -258,8 +280,9 @@ def main():
     stop_key = 'reliable' if args.stop_on == 'error' else 'passed'
     stop_reason = 'maximum configured level reached'
     print('Isolated test directory:', run, flush=True)
+    print('Hunt service:', 'candidate' if args.hunt_service else 'deployed', service_hash, flush=True)
     with (run/'server.log').open('wb') as log:
-        child = subprocess.Popen([sys.executable,'-B',str(Path(__file__).resolve()),'--backend',str(backend),'--serve',str(run)], cwd=run, env=env, stdout=log, stderr=subprocess.STDOUT)
+        child = subprocess.Popen([sys.executable,'-B',str(Path(__file__).resolve()),'--backend',str(backend),'--serve',str(run),*child_args], cwd=run, env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
             import urllib.request
             for _ in range(150):
@@ -280,7 +303,7 @@ def main():
                     result = asyncio.run(stage(port,secret,count,index*args.rounds+round_index,args.think_seconds))
                     result['round'] = round_index+1
                     results.append(result)
-                    (run/'report.json').write_text(json.dumps({'scope':'isolated Hunt API and DB; synthetic product hooks and share lookup','seeded_completions':args.seed_completed,'think_seconds':args.think_seconds,'rounds_per_level':args.rounds,'stop_on':args.stop_on,'results':results}, indent=2))
+                    (run/'report.json').write_text(json.dumps({'scope':'isolated Hunt API and DB; synthetic product hooks and share lookup','service_variant':'candidate' if args.hunt_service else 'deployed','service_sha256':service_hash,'seeded_completions':args.seed_completed,'think_seconds':args.think_seconds,'rounds_per_level':args.rounds,'stop_on':args.stop_on,'results':results}, indent=2))
                     with (run/'report.csv').open('w', newline='', encoding='utf-8') as csv_file:
                         fields = ('concurrent_players', 'round', 'completed', 'requests', 'seconds',
                                   'requests_per_second', 'successful_requests_per_second', 'p50_ms',

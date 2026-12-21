@@ -3,6 +3,7 @@ import ast
 import __future__
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -54,6 +55,34 @@ class HuntTests(unittest.TestCase):
             responses = list(pool.map(lambda _: self.store.offer(USER.upper(), WINDOW, now=START), range(16)))
         self.assertEqual(sum(r["show_intro"] for r in responses), 1)
         self.assertTrue(self.store.offer(OTHER, WINDOW, now=START)["show_intro"])
+
+    def test_read_snapshot_completes_while_writer_has_uncommitted_change(self):
+        self.play()
+        with self.store.transaction() as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            db.execute("UPDATE participants SET step=1 WHERE knox_id=?", (USER,))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                result = pool.submit(self.store.state, USER, WINDOW, now=START+10).result(timeout=2)
+                board = pool.submit(self.store.leaderboard, USER, WINDOW, now=START+10).result(timeout=2)
+            self.assertEqual(result["step"], 0)  # no dirty read
+            self.assertEqual(board, [])
+        self.assertEqual(self.store.state(USER, WINDOW, now=START+10)["step"], 1)
+
+    def test_reads_cannot_write(self):
+        self.play()
+        with self.assertRaises(sqlite3.OperationalError):
+            with self.store.transaction(write=False) as db:
+                db.execute("DELETE FROM participants")
+        self.assertEqual(self.store.state(USER, WINDOW, now=START+10)["status"], "playing")
+
+    def test_concurrent_independent_full_flows(self):
+        users = [f"load.test.{i}" for i in range(80)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=32) as pool:
+            states = list(pool.map(self.finish, users))
+        self.assertTrue(all(state["status"] == "completed" and state["step"] == 5 for state in states))
+        with self.store.transaction(write=False) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM participants WHERE status='completed'").fetchone()[0], 80)
+            self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok")
 
     def test_skip_and_quit_are_terminal(self):
         self.store.offer(USER, WINDOW, now=START)

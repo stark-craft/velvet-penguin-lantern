@@ -165,3 +165,62 @@ leaderboard/read performance, and ensure transient hook errors do not silently
 lose progress. Test improvements in an isolated instance with deployed-equivalent
 code before any production rollout. No production code change yet. The load
 shape is intentionally compressed and not full Sampark capacity.
+
+## Candidate database optimization — 21 December 2026 (not deployed)
+
+The user inspected the isolated 250-player failure log and reported:
+`Discovery hunt progress write failed: OperationalError`. This confirms an
+SQLite operational error in the best-effort progress hook; the previous log
+omits the exact reason. The observed timing and write-only transaction design
+make lock contention a strong hypothesis, not an exact proof.
+
+Candidate changes, only news_scrapper/discovery_hunt/service.py for runtime:
+- Cache a HuntStore per resolved database path in the process. Schema initializes
+  once per store with a lock and WAL activation; no repeated CREATE TABLE per request.
+- Keep one connection per operation with foreign keys, 5s busy timeout and FULL
+  synchronization. Separate query-only deferred read snapshots for state and
+  leaderboard from serialized writes. In-process writer queue avoids simultaneous
+  threads racing for BEGIN IMMEDIATE; SQLite still enforces cross-process locks.
+- Preserve identity, timer, rollback, existing schema/rows and all mission rules.
+- Safe diagnostic classification distinguishes SQLite busy/locked from other
+  operational failures without logging user details. Best-effort hook still does
+  not fail the underlying product request; this is contention mitigation, not a
+  guarantee against all dropped events or external failures.
+
+WAL changes only the Hunt DB journal mode when this service initializes; it
+requires WAL-compatible local filesystem. Do not deploy until isolated target
+benchmark succeeds. Existing participants remain compatible, no reset needed.
+If eventually rolling back the code, old service supports the unchanged schema
+and can read WAL DB. Follow existing backup/restart procedure; do not discard WAL
+sidecars or restore stale DB snapshots just to roll back code.
+
+The load runner adds --hunt-service <candidate_service.py> to pin and load a
+candidate in the isolated subprocess. Records variant and SHA-256 in report.
+Deployed source is not overwritten; all other modules reference real deployed
+code and all state remains synthetic. The runner without option is still the
+baseline. Copy candidate service.py (rename candidate_service.py) and the new
+runner to ~/hunt_stress_test, then run:
+
+```bash
+/data/AUTO/s.vineet/techaxis/venv/bin/python -B \
+  ~/hunt_stress_test/stress_test_discovery_hunt.py \
+  --backend /data/AUTO/s.vineet/techaxis/releases/production/backend \
+  --hunt-service ~/hunt_stress_test/candidate_service.py \
+  --levels "$(seq -s, 50 50 1000)" --stop-on error --think-seconds 2 --seed-completed 1000
+````
+
+19 local Hunt tests passed (new tests: read snapshot concurrent with live writer,
+query-only enforcement, 80 independent concurrent complete flows). Same local
+host/runner, one round at each level, 0.3s think time, seed 1000, 100/250/400,
+old and candidate both 750/750 complete; comparison:
+
+| Players | Old RPS | Candidate RPS | Old p95 ms | Candidate p95 ms | Old p99 ms | Candidate p99 ms |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 505.17 | 511.55 | 63.8 | 52.5 | 123.7 | 84.2 |
+| 250 | 699.56 | 930.63 | 339.9 | 192.7 | 871.9 | 217.2 |
+| 400 | 728.56 | 999.27 | 531.9 | 363.0 | 1138.0 | 382.8 |
+
+Candidate 400 max 455.6ms vs old 2863.7ms; candidate passed all latency criteria,
+old missed at 400. This is local smoke/experiment, not a production capacity
+result; only target Linux comparison with identical load can estimate improvement.
+No production files, DB or process changed. Await target result.
