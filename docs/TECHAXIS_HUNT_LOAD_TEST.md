@@ -281,3 +281,7 @@ observed 900 failure. No production deployment yet; preserve existing DB.
 Linux report: ~/techaxis-hunt-loadtests/run-20261221-161236-076c68/report.json
 and report.csv. The temporary process ended automatically. Synthetic DB remains
 for analysis; reports can be retained and only isolated DB cleaned later.
+
+## Production rollout note (pending)
+
+Shareable current-only results in [TECHAXIS_DISCOVERY_HUNT_CAPACITY_REPORT_2026-12-21.md](TECHAXIS_DISCOVERY_HUNT_CAPACITY_REPORT_2026-12-21.md). User plans to copy the candidate into DEV and Linux production. Only `news_scrapper/discovery_hunt/service.py` is a runtime change. Keep the exact tested candidate already on Linux; verify its reported file SHA-256 before a guarded copy. Back up existing service.py, stop the existing backend gracefully, atomically replace the file, start with identical cwd/argv/environment and port. Preserve .env, dates, participant rows and other databases. SQLite has no separate server; no DB restart/delete/import required. WAL is enabled when the candidate initializes the Hunt store. Old code remains compatible with WAL and the unchanged schema; code-only rollback should retain all player progress. Never remove WAL sidecars or restore older DB snapshots merely for code rollback. If startup fails, restore backed-up service.py and relaunch existing backend settings. Test-run database cleanup is separate and only after the run is finished. Production remains unchanged by this report.
