@@ -1,3 +1,9 @@
+# Linux Hunt first operational failure measured — 21 December 2026
+
+Error-mode ramp 50,100,150,200,250 with 2s think, 1000 seed: first flow failure at 250 (249/250 complete, one Progress mismatch at step 3) despite all 3995 HTTP responses being 200. Across all stages 749/750 completes, 11995 HTTP 200. Largest error-free stage 200; largest latency pass 100; 150 already misses endpoint p95. At 200 RPS 187.53/p95 906.4 ms; at 250 RPS 205.35/p95 1170.3/p99 2249.4/max 5315.4 ms. Likely SQLite contention and swallowed hook error (not confirmed). Target isolated log ~/techaxis-hunt-loadtests/run-20261221-155329-2a82e5/server.log; grep progress write failed/OperationalError/database is locked. Detailed table and next optimization proposal in docs/TECHAXIS_HUNT_LOAD_TEST.md. No crash observed, no production changes. Test covers Hunt API/storage only.
+
+---
+
 # Discovery Hunt error-limit ramp — 21 December 2026 (runner updated; Linux test pending)
 
 User wants first failing concurrency in 50-player increments, regardless of latency. Added --stop-on error, separates latency pass from error-free completion, records successful throughput, p50/p95/p99/max and endpoints, saves report.json and report.csv each round. Default mode unchanged. Test runner raises its own fd soft limit within hard cap when needed; no production changes. Run --levels "$(seq -s, 50 50 1000)" --stop-on error --think-seconds 2 --seed-completed 1000 from uploaded updated script. First operational failure under synthetic workload, not necessarily crash; 1000 is bounded cap. Shared host resources require low traffic. Local smoke passed, target run pending. See docs/TECHAXIS_HUNT_LOAD_TEST.md.

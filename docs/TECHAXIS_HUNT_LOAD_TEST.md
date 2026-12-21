@@ -126,3 +126,42 @@ generator exhaustion may also be the cause of failures; inspect logs before
 attribution. Although it uses separate storage and loopback port, the server
 and client share CPU/disk/memory with the live portal; use low traffic and stop
 with Ctrl+C if production performance degrades. No production code/db changes.
+
+## Linux operational failure ramp — 21 December 2026 (observed)
+
+Updated --stop-on error runner, 50 increments, 2 sec think, 1000 seed, one round.
+
+| Players | Completed | HTTP 200 | RPS | P50 ms | P95 ms | P99 ms | Max ms | Reliable | Latency pass |
+|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| 50 | 50 | 800 | 63.87 | 6.3 | 18.4 | 31.3 | 73.3 | Yes | Yes |
+| 100 | 100 | 1600 | 123.56 | 8.7 | 113.8 | 540.0 | 1043.7 | Yes | Yes |
+| 150 | 150 | 2400 | 170.0 | 14.1 | 352.0 | 972.2 | 2050.4 | Yes | No |
+| 200 | 200 | 3200 | 187.53 | 92.4 | 906.4 | 1679.3 | 3070.5 | Yes | No |
+| 250 | 249 | 3995 | 205.35 | 243.9 | 1170.3 | 2249.4 | 5315.4 | No | No |
+
+750 players across stages, 749 complete; 11995 HTTP responses all 200. At 250,
+one player experienced Progress mismatch at step 3 (follow mission). No HTTP
+failure or process crash observed. Largest error-free stage 200; first observed
+flow failure 250 (0.4% of players in that cohort); largest latency-passing 100.
+150 missed per-endpoint p95 even though aggregate p95 was 352 ms (offer 781.5,
+test hook 501.8). Throughput growth slows sharply above 150. At 250 p95 by route:
+offer 1498.5, action 1277.2, state 1137.6, test hook 1111.8, leaderboard 417.2 ms.
+
+HuntStore uses BEGIN IMMEDIATE for reads as well as writes; busy_timeout 5000 ms.
+record_best_effort catches/logs exceptions without propagating them. A 5315 ms
+maximum and a dropped step-3 follow hook are consistent with lock-related
+OperationalError, but this is an inference, not proven. Check isolated log for
+'Discovery hunt progress write failed' or SQLite errors before optimizing:
+
+```bash
+grep -Ei 'progress write failed|database is locked|operationalerror|traceback' \
+  ~/techaxis-hunt-loadtests/run-20261221-155329-2a82e5/server.log
+```
+
+Report: ~/techaxis-hunt-loadtests/run-20261221-155329-2a82e5/report.json and
+report.csv. No more load needed to establish this first failure. Proposed next
+work: split read/write transactions, initialize schema once, WAL, examine
+leaderboard/read performance, and ensure transient hook errors do not silently
+lose progress. Test improvements in an isolated instance with deployed-equivalent
+code before any production rollout. No production code change yet. The load
+shape is intentionally compressed and not full Sampark capacity.
