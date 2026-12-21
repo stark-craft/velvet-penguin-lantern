@@ -6,6 +6,7 @@ Run on Linux using the deployed Python environment; standard-library client.
 import argparse
 import asyncio
 from collections import Counter
+import csv
 from datetime import datetime, timezone
 import hashlib
 import hmac
@@ -204,7 +205,9 @@ async def stage(port, secret, count, index, think):
               'http_statuses': dict(statuses), 'errors': dict(errors),
               'endpoint_p95_ms': {path:percentile([ms for p,ms in samples if p==path],.95)
                                   for path in sorted({p for p,_ in samples})}}
-    report['passed'] = completed == count and statuses.get('200',0)==len(values) and report['p95_ms']<=500 and report['p99_ms']<=2000 and max(report['endpoint_p95_ms'].values(),default=0)<=500
+    report['reliable'] = completed == count and statuses.get('200',0)==len(values) and not errors
+    report['successful_requests_per_second'] = round(statuses.get('200',0)/elapsed,2)
+    report['passed'] = report['reliable'] and report['p95_ms']<=500 and report['p99_ms']<=2000 and max(report['endpoint_p95_ms'].values(),default=0)<=500
     return report
 
 
@@ -216,6 +219,8 @@ def main():
     parser.add_argument('--think-seconds', type=float, default=2)
     parser.add_argument('--seed-completed', type=int, default=1000)
     parser.add_argument('--rounds', type=int, default=1, help='Consecutive fresh cohorts at each level')
+    parser.add_argument('--stop-on', choices=('latency', 'error'), default='latency',
+                        help='error: continue beyond latency targets until an HTTP/flow failure')
     parser.add_argument('--serve', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.version_info < (3, 9):
@@ -230,6 +235,16 @@ def main():
         parser.error('invalid think time or seed count')
     if not (backend/'news_scrapper/discovery_hunt/service.py').is_file():
         parser.error('deployed Hunt service not found')
+    # Avoid mistaking the benchmark client's inherited descriptor cap for the
+    # application limit. Only this process and its child inherit this change.
+    if sys.platform.startswith('linux'):
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        needed = max(levels) + 128
+        if soft != resource.RLIM_INFINITY and soft < needed:
+            if hard != resource.RLIM_INFINITY and hard < needed:
+                parser.error(f'file descriptor hard limit {hard} is below test requirement {needed}; lower max level')
+            resource.setrlimit(resource.RLIMIT_NOFILE, (needed, hard))
     os.umask(0o077)
     run = (args.output_dir / ('run-'+datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(3))).resolve()
     # Never put load-test state into a production backend tree.
@@ -240,6 +255,8 @@ def main():
     env = {k:v for k,v in os.environ.items() if not k.startswith(('TECHAXIS_', 'DISCOVERY_HUNT_', 'NEWSSCRAPPER_', 'PYTHONPATH'))}
     env.update(TECHAXIS_SSO_ASSERTION_SECRET=secret, HUNT_LOAD_SEED=str(args.seed_completed))
     results = []
+    stop_key = 'reliable' if args.stop_on == 'error' else 'passed'
+    stop_reason = 'maximum configured level reached'
     print('Isolated test directory:', run, flush=True)
     with (run/'server.log').open('wb') as log:
         child = subprocess.Popen([sys.executable,'-B',str(Path(__file__).resolve()),'--backend',str(backend),'--serve',str(run)], cwd=run, env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -263,12 +280,20 @@ def main():
                     result = asyncio.run(stage(port,secret,count,index*args.rounds+round_index,args.think_seconds))
                     result['round'] = round_index+1
                     results.append(result)
-                    (run/'report.json').write_text(json.dumps({'scope':'isolated Hunt API and DB; synthetic product hooks and share lookup','seeded_completions':args.seed_completed,'think_seconds':args.think_seconds,'rounds_per_level':args.rounds,'results':results}, indent=2))
+                    (run/'report.json').write_text(json.dumps({'scope':'isolated Hunt API and DB; synthetic product hooks and share lookup','seeded_completions':args.seed_completed,'think_seconds':args.think_seconds,'rounds_per_level':args.rounds,'stop_on':args.stop_on,'results':results}, indent=2))
+                    with (run/'report.csv').open('w', newline='', encoding='utf-8') as csv_file:
+                        fields = ('concurrent_players', 'round', 'completed', 'requests', 'seconds',
+                                  'requests_per_second', 'successful_requests_per_second', 'p50_ms',
+                                  'p95_ms', 'p99_ms', 'max_ms', 'passed', 'reliable', 'http_statuses', 'errors')
+                        writer = csv.DictWriter(csv_file, fieldnames=fields, extrasaction='ignore')
+                        writer.writeheader()
+                        writer.writerows(results)
                     print(json.dumps(result), flush=True)
-                    if not result['passed']:
+                    if not result[stop_key]:
                         break
-                if not result['passed']:
-                    print('Stopping ramp: latency/error/completion target missed.', flush=True)
+                if not result[stop_key]:
+                    stop_reason = f'{count} players: ' + ('HTTP or flow failure' if not result['reliable'] else 'latency target missed')
+                    print('Stopping ramp:', stop_reason, flush=True)
                     break
                 time.sleep(2)
         finally:
@@ -279,8 +304,12 @@ def main():
                 except subprocess.TimeoutExpired:
                     child.kill(); child.wait()
     passing = [count for count in levels if sum(r['passed'] for r in results if r['concurrent_players']==count)==args.rounds]
+    reliable = [count for count in levels if sum(r['reliable'] for r in results if r['concurrent_players']==count)==args.rounds]
     print('Largest passing stage:', max(passing, default=0), flush=True)
+    print('Largest error-free stage:', max(reliable, default=0), flush=True)
+    print('Stop reason:', stop_reason, flush=True)
     print('Report:',run/'report.json', flush=True)
+    print('CSV:',run/'report.csv', flush=True)
 
 
 if __name__ == '__main__':

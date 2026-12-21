@@ -94,3 +94,35 @@ Report on Linux: ~/techaxis-hunt-loadtests/run-20261221-154518-10baed/report.jso
 Next suggested test: --levels 100,125,150,175,200 --rounds 3 with the same think
 time and seed to locate and repeat the latency knee. Run during low traffic.
 No live database/backend changes were required for the test.
+
+## Error-limit ramp (21 December 2026)
+
+The user wants to find the first operational failure rather than stop at the
+latency target. Use the updated runner with --stop-on error and 50-player
+increments. Default latency-based mode remains unchanged. At each level all
+requests and players must still succeed to be classified as reliable; p95/p99
+acceptance is reported separately. HTTP failures, client timeouts, or bad Hunt
+progress stop the ramp after the affected cohort finishes. Report both largest
+passing stage (latency SLA) and largest error-free stage. Record attempted and
+successful requests/sec, p50/p95/p99/max and per-endpoint p95; JSON and CSV are
+saved after each round. The runner raises its own descriptor soft limit when
+necessary within the existing hard limit; it does not change OS or production
+service settings. Smoke tested with error-mode cohorts of 5 and 10 and CSV with
+2 players. Actual Linux error-limit run pending.
+
+Suggested first run (during a low-traffic window):
+
+```bash
+/data/AUTO/s.vineet/techaxis/venv/bin/python -B \
+  ~/hunt_stress_test/stress_test_discovery_hunt.py \
+  --backend /data/AUTO/s.vineet/techaxis/releases/production/backend \
+  --levels "$(seq -s, 50 50 1000)" --stop-on error --think-seconds 2 --seed-completed 1000
+````
+
+The limit is the first observed failing workload under this specific test pattern,
+not a universal break point or proof of server crash. If the cap passes, the
+actual limit is still unknown. A process-local file descriptor limit or load
+generator exhaustion may also be the cause of failures; inspect logs before
+attribution. Although it uses separate storage and loopback port, the server
+and client share CPU/disk/memory with the live portal; use low traffic and stop
+with Ctrl+C if production performance degrades. No production code/db changes.
