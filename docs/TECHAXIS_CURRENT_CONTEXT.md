@@ -1,3 +1,9 @@
+# Discovery Hunt measured Linux baseline — 21 December 2026
+
+User supplied actual isolated load-test output after the Python compatibility fix. 25/50/100/200 all completed with zero errors (6000 HTTP 200 total). 100 largest passing stage: p95 47.5 ms, p99 1088.9 ms. 200 completed 200/200 at 208.78 requests/s but p95 630.1 ms, above 500 ms target; p99 1239.9 ms, max 2544.6 ms. Ramp stopped; 400 untested. Test on same Linux host but separate process/DB, synthetic hooks and share lookup, not full Sampark. Report ~/techaxis-hunt-loadtests/run-20261221-154518-10baed/report.json. SQLite BEGIN IMMEDIATE on reads is a plausible bottleneck, not proven. Suggested repeated stages 100,125,150,175,200, --rounds 3. No production modifications. Detailed evidence in docs/TECHAXIS_HUNT_LOAD_TEST.md.
+
+---
+
 # Discovery Hunt capacity test — 21 December 2026 (runner ready, Linux execution pending)
 
 User requested real-time simultaneous quiz capacity. Added scripts/stress_test_discovery_hunt.py and docs/TECHAXIS_HUNT_LOAD_TEST.md. Separate single-worker loopback HTTP server uses deployed Hunt router/store, identity verification and rate limiter; synthetic preference/feed/follow action hooks and share lookup; fresh test DB, 1000 synthetic completed rows, no production .env/DB/port changes. Default ramp 25,50,100,200,400, 2-second jittered think time, progress/state/leaderboard checks, stop at failed stage (100% completed/HTTP 200, p95 total and per route <=500ms, p99 <=2000ms). --rounds 3 repeats each level. Local smoke 50/50 complete, 800 successful requests at 0.3s think time; this does not establish target capacity. Upload script from local PC and run using Linux venv; see guide. Full Sampark performance requires isolated end-to-end staging beyond this Hunt-only test. No production feature code changes. Linux capacity result pending.

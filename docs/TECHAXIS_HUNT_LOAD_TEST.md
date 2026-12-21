@@ -65,3 +65,32 @@ passed; 25 and 50 players with 1000 seeded completions and 0.3 second think time
 passed. At 50: 50 complete, 800 HTTP 200 responses, p95 54.3 ms, p99 78.1 ms.
 The first target Linux attempt stopped at argument validation because the original runner required Python 3.11. Replaced asyncio.timeout with asyncio.wait_for; the updated client supports Python 3.9+ syntax/APIs. A 5-player smoke run after this change completed 80 successful requests on Python 3.12. Actual target run remains pending. Do not treat smoke numbers as the
 capacity of TechAXis production.
+
+## Target Linux baseline — 21 December 2026 (observed output)
+
+The Python compatibility fix was applied to the uploaded script and the isolated
+Linux test ran successfully. Single Uvicorn process, 1000 seeded completions,
+2-second jittered think time, one fresh cohort per level, 16 requests per player.
+
+| Concurrent players | Completed | HTTP 200 | Requests/s | p50 ms | p95 ms | p99 ms | Max ms | Acceptance |
+|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 25 | 25 | 400 | 32.33 | 6.2 | 16.9 | 43.7 | 48.7 | Pass |
+| 50 | 50 | 800 | 65.27 | 5.6 | 24.1 | 92.6 | 443.6 | Pass |
+| 100 | 100 | 1600 | 125.48 | 4.7 | 47.5 | 1088.9 | 1642.0 | Pass |
+| 200 | 200 | 3200 | 208.78 | 24.7 | 630.1 | 1239.9 | 2544.6 | Fail (latency only) |
+
+Across all stages: 375/375 completed, 6000/6000 HTTP 200 responses, zero errors.
+The 200-player stage lasted 15.33 seconds and missed the proposed 500 ms p95
+threshold. Endpoint p95 at 200: offer 745.3 ms, test hook 738.0, state 639.3,
+leaderboard 540.3, action 293.5. The 400-player stage was not attempted. Largest
+passing stage is 100, not a hard server limit. 200 users completed despite the
+latency miss. The test is a short isolated Hunt workload, not end-to-end Sampark.
+The existing HuntStore.transaction uses BEGIN IMMEDIATE and schema checks even
+for state/leaderboard reads; SQLite writer contention is a plausible contributor,
+not yet established by profiling. Threadpool scheduling/disk/CPU could also play
+a part. No code tuning made based solely on this run.
+
+Report on Linux: ~/techaxis-hunt-loadtests/run-20261221-154518-10baed/report.json.
+Next suggested test: --levels 100,125,150,175,200 --rounds 3 with the same think
+time and seed to locate and repeat the latency knee. Run during low traffic.
+No live database/backend changes were required for the test.
