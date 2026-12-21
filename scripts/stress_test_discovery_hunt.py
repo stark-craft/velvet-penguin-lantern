@@ -110,30 +110,32 @@ class Client:
     async def request(self, path, payload=None):
         started = time.perf_counter()
         status = 'transport_error'
+        async def exchange():
+            nonlocal status
+            if self.writer is None or self.writer.is_closing() or self.reader.at_eof():
+                await self.close()
+                self.reader, self.writer = await asyncio.open_connection('127.0.0.1', self.port)
+            stamp = str(int(time.time()))
+            sig = hmac.new(self.secret.encode(), f'techaxis-sso-v1\n{self.user}\n{stamp}'.encode(), hashlib.sha256).hexdigest()
+            body = b'' if payload is None else json.dumps(payload).encode()
+            method = 'GET' if payload is None else 'POST'
+            headers = (f'{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n'
+                       f'x-techaxis-knox-id: {self.user}\r\nx-techaxis-sso-timestamp: {stamp}\r\n'
+                       f'x-techaxis-sso-signature: {sig}\r\nContent-Type: application/json\r\n'
+                       f'Content-Length: {len(body)}\r\nConnection: keep-alive\r\n\r\n').encode()
+            self.writer.write(headers + body)
+            await self.writer.drain()
+            head = (await self.reader.readuntil(b'\r\n\r\n')).decode('iso-8859-1').split('\r\n')
+            status = head[0].split()[1]
+            fields = {line.split(':', 1)[0].lower(): line.split(':', 1)[1].strip() for line in head[1:] if ':' in line}
+            data = await self.reader.readexactly(int(fields['content-length']))
+            if fields.get('connection') == 'close':
+                await self.close()
+            if status != '200':
+                raise RuntimeError(f'HTTP {status} at {path}')
+            return json.loads(data)
         try:
-            async with asyncio.timeout(15):
-                if self.writer is None or self.writer.is_closing() or self.reader.at_eof():
-                    await self.close()
-                    self.reader, self.writer = await asyncio.open_connection('127.0.0.1', self.port)
-                stamp = str(int(time.time()))
-                sig = hmac.new(self.secret.encode(), f'techaxis-sso-v1\n{self.user}\n{stamp}'.encode(), hashlib.sha256).hexdigest()
-                body = b'' if payload is None else json.dumps(payload).encode()
-                method = 'GET' if payload is None else 'POST'
-                headers = (f'{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n'
-                           f'x-techaxis-knox-id: {self.user}\r\nx-techaxis-sso-timestamp: {stamp}\r\n'
-                           f'x-techaxis-sso-signature: {sig}\r\nContent-Type: application/json\r\n'
-                           f'Content-Length: {len(body)}\r\nConnection: keep-alive\r\n\r\n').encode()
-                self.writer.write(headers + body)
-                await self.writer.drain()
-                head = (await self.reader.readuntil(b'\r\n\r\n')).decode('iso-8859-1').split('\r\n')
-                status = head[0].split()[1]
-                fields = {line.split(':', 1)[0].lower(): line.split(':', 1)[1].strip() for line in head[1:] if ':' in line}
-                data = await self.reader.readexactly(int(fields['content-length']))
-                if fields.get('connection') == 'close':
-                    await self.close()
-                if status != '200':
-                    raise RuntimeError(f'HTTP {status} at {path}')
-                return json.loads(data)
+            return await asyncio.wait_for(exchange(), timeout=15)
         finally:
             self.samples.append((path, 1000 * (time.perf_counter() - started)))
             self.statuses[status] += 1
@@ -216,8 +218,8 @@ def main():
     parser.add_argument('--rounds', type=int, default=1, help='Consecutive fresh cohorts at each level')
     parser.add_argument('--serve', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if sys.version_info < (3, 11):
-        parser.error('Python 3.11 or later is required for the test client')
+    if sys.version_info < (3, 9):
+        parser.error('Python 3.9 or later is required for the test client')
     backend = args.backend.resolve()
     if args.serve:
         return serve(backend, args.serve.resolve())

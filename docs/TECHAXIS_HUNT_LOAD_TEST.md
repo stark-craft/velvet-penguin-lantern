@@ -21,7 +21,7 @@ Copy the script from local Windows source to the Linux home directory, for examp
 scp C:\scrappyV3\scripts\stress_test_discovery_hunt.py s.vineet@107.108.92.189:~/
 ```
 
-Use the existing backend virtual environment (Python 3.11+; FastAPI and Uvicorn
+Use the existing backend virtual environment (Python 3.9+; FastAPI and Uvicorn
 already supplied by the deployment). Start with a small ramp when portal traffic
 is low. This is isolated but shares the same host CPU, memory and disk:
 
@@ -63,5 +63,5 @@ production identity endpoints or the live Hunt DB.
 Smoke runs on the chat environment (not the production server): 3 and 10 players
 passed; 25 and 50 players with 1000 seeded completions and 0.3 second think time
 passed. At 50: 50 complete, 800 HTTP 200 responses, p95 54.3 ms, p99 78.1 ms.
-The target Linux test has not yet been run. Do not treat smoke numbers as the
+The first target Linux attempt stopped at argument validation because the original runner required Python 3.11. Replaced asyncio.timeout with asyncio.wait_for; the updated client supports Python 3.9+ syntax/APIs. A 5-player smoke run after this change completed 80 successful requests on Python 3.12. Actual target run remains pending. Do not treat smoke numbers as the
 capacity of TechAXis production.
